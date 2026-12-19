@@ -196,6 +196,31 @@ final class IDEMergeSession {
         return (result.range(ofLines: chunk.left), text)
     }
 
+    /// The conflict that holds `resultLine` (0-based), else the first open one after it, else the first.
+    func conflictIndex(near resultLine: Int) -> Int? {
+        let open = leftChunks.indices.filter { isConflicting(leftChunkAt: $0) }
+        return open.first { leftChunks[$0].right.contains(resultLine) }
+            ?? open.first { leftChunks[$0].right.lowerBound >= resultLine }
+            ?? open.first
+    }
+
+    /// What replaces a conflict when both sides are kept: the left lines, then every right change that
+    /// overlaps it, in place of all the result lines they cover.
+    func bothReplacement(forConflictAt index: Int) -> (range: NSRange, text: String)? {
+        guard leftChunks.indices.contains(index), isConflicting(leftChunkAt: index) else { return nil }
+        let chunk = leftChunks[index]
+        let rights = rightChunks.filter { Self.overlaps(chunk.right, $0.left) }
+        let lower = ([chunk.right.lowerBound] + rights.map(\.left.lowerBound)).min() ?? chunk.right.lowerBound
+        let upper = ([chunk.right.upperBound] + rights.map(\.left.upperBound)).max() ?? chunk.right.upperBound
+        func lines(_ text: IDEDiffText, _ range: Range<Int>) -> String {
+            let piece = (text.string as NSString).substring(with: text.range(ofLines: range))
+            return piece.isEmpty || piece.hasSuffix("\n") || piece.hasSuffix("\r") ? piece : piece + "\n"
+        }
+        var text = lines(left, chunk.left)
+        for right in rights { text += lines(self.right, right.right) }
+        return (result.range(ofLines: lower..<upper), text)
+    }
+
     // MARK: - Apply
 
     func apply() {

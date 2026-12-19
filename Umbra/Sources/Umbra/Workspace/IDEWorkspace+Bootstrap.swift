@@ -21,6 +21,9 @@ extension IDEWorkspace {
         gitStatus.onWorkingTreeChanged = { [weak self] in
             self?.reloadOpenEditorsAfterGitChange()
         }
+        gitStatus.onWorktreesChanged = { [weak self] in
+            self?.gitWorkspace.reloadWorktrees()
+        }
         gitStatus.onShowComparison = { [weak self] in
             self?.bottomTabs.show(.sourceControl)
         }

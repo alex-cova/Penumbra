@@ -148,7 +148,7 @@ extension IDEGitStatusModel {
             runGitAction({ repo in
                 _ = try await repo.reset(to: hash, mode: mode)
                 return "Reset to \(hash.prefix(7)) (\(mode.rawValue))"
-            }, onSuccess: { [weak self] in self?.onWorkingTreeChanged?() })
+            }, journal: "Reset", onSuccess: { [weak self] in self?.onWorkingTreeChanged?() })
         }
     }
 
@@ -156,7 +156,7 @@ extension IDEGitStatusModel {
         runGitAction({ repo in
             try await repo.undoLastCommit()
             return "Last commit undone; its changes are staged"
-        })
+        }, journal: "Undo commit")
     }
 
     func requestEditMessage(of commit: IDEGitCommit) {
@@ -186,7 +186,7 @@ extension IDEGitStatusModel {
             runGitAction({ repo in
                 try await repo.amendMessage(message)
                 return "Message changed"
-            })
+            }, journal: "Edit commit message")
             return
         }
         runPlan(startingAt: commit.hash, label: "Reword") { $0.rewording(commit.hash, to: message) }
@@ -320,7 +320,7 @@ extension IDEGitStatusModel {
     // MARK: - Plumbing
 
     /// A merge/rebase-like action: a stop (conflicts, an `edit` step) is reported, not failed.
-    private func runIntegrationAction(
+    func runIntegrationAction(
         _ name: String, _ operation: @escaping @Sendable (GitRepository) async throws -> GitIntegrationResult
     ) {
         runGitAction({ repo in
@@ -334,7 +334,7 @@ extension IDEGitStatusModel {
                     ? "\(name) stopped: \(count) \(count == 1 ? "file has" : "files have") conflicts"
                     : "\(name) stopped: continue or abort from the banner"
             }
-        }, onSuccess: { [weak self] in
+        }, journal: name, onSuccess: { [weak self] in
             self?.onWorkingTreeChanged?()
         }, onFailure: { [weak self] _ in
             self?.onWorkingTreeChanged?()

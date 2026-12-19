@@ -14,16 +14,6 @@ struct IDEChangesPanel: View {
         self._gitStatus = Bindable(wrappedValue: gitStatus)
     }
 
-    private var hasCommitContent: Bool {
-        gitStatus.commitOptions.amend || gitStatus.changes.contains { $0.staged != nil && $0.staged != .conflicted }
-    }
-
-    private var canCommit: Bool {
-        !gitStatus.isBusy
-            && !gitStatus.commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && hasCommitContent
-    }
-
     var body: some View {
         let _ = IDEBodyDiagnostics.note("IDEChangesPanel")
         let showsChanges = IDEGitChrome.showsCommitControls(gitStatus.refreshState)
@@ -140,146 +130,21 @@ struct IDEChangesPanel: View {
     }
 
     private var commitComposer: some View {
-        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-            HStack(spacing: IDEAppearance.Spacing.xs) {
-                Text("Commit message")
-                    .font(IDEAppearance.Typography.sectionHeader)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
-                    .lineLimit(1)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                commitOptionsMenu
-            }
-            messageField
-            commitRow
-                .padding(.top, IDEAppearance.Spacing.xs)
-        }
-        .padding(.horizontal, IDEAppearance.Spacing.md)
-        .padding(.top, IDEAppearance.Spacing.xs)
-        .padding(.bottom, IDEAppearance.Spacing.sm)
-    }
-
-    private var messageField: some View {
-        TextField(
-            "Commit message",
-            text: $gitStatus.commitMessage,
-            prompt: Text("Describe your changes"),
-            axis: .vertical
+        IDEGitCommitComposer(
+            gitStatus: gitStatus,
+            style: .compact,
+            focus: $messageFocused,
+            onArrowDown: {
+                let rows = IDEGitChangeRows.listed(in: gitStatus.changes)
+                guard !rows.isEmpty else { return false }
+                if gitStatus.selectedChange == nil {
+                    gitStatus.moveChangeSelection(by: 1, in: rows)
+                }
+                isListFocused = true
+                return true
+            },
+            onEscape: { workspace.focusActiveEditor() }
         )
-        .textFieldStyle(.plain)
-        .font(IDEAppearance.Typography.body)
-        .foregroundStyle(IDEAppearance.ColorToken.foreground)
-        .lineLimit(2...5)
-        .focused($messageFocused)
-        .onKeyPress(keys: [.return], phases: .down) { press in
-            guard press.modifiers.contains(.command) else { return .ignored }
-            if canCommit { gitStatus.commit() }
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            let rows = IDEGitChangeRows.listed(in: gitStatus.changes)
-            guard !rows.isEmpty else { return .ignored }
-            if gitStatus.selectedChange == nil {
-                gitStatus.moveChangeSelection(by: 1, in: rows)
-            }
-            isListFocused = true
-            return .handled
-        }
-        .onKeyPress(.escape) {
-            workspace.focusActiveEditor()
-            return .handled
-        }
-        .padding(.horizontal, IDEAppearance.Spacing.sm)
-        .padding(.vertical, IDEAppearance.Spacing.snug)
-        .background {
-            RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous)
-                .fill(IDEAppearance.ColorToken.editor)
-                .strokeBorder(
-                    messageFocused ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.border,
-                    lineWidth: 1
-                )
-        }
-        .accessibilityLabel("Commit message")
-        .accessibilityHint("Press Command-Return to commit staged changes")
-    }
-
-    private var commitRow: some View {
-        HStack(spacing: IDEAppearance.Spacing.sm) {
-            Button(action: gitStatus.commit) {
-                Text(gitStatus.commitOptions.amend ? "Amend" : "Commit")
-                    .fixedSize()
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(IDEAppearance.ColorToken.accent)
-            .help(hasCommitContent ? "Commit the staged files (⌘↩)" : "Stage files to commit them")
-
-            Button(action: commitAndPush) {
-                ViewThatFits(in: .horizontal) {
-                    Text("Commit & Push…")
-                        .fixedSize()
-                    Image(systemName: "arrow.up.circle")
-                }
-            }
-            .buttonStyle(.bordered)
-            .accessibilityLabel("Commit and Push…")
-            .help("Commit, then open the push dialog (⌥⌘K)")
-            .keyboardShortcut("k", modifiers: [.command, .option])
-        }
-        .disabled(!canCommit)
-    }
-
-    private func commitAndPush() {
-        var options = gitStatus.commitOptions
-        options.pushAfter = true
-        gitStatus.requestCommit(options: options)
-    }
-
-    /// Amend, sign-off, hooks, recent messages and the fixup!/squash! prefixes.
-    private var commitOptionsMenu: some View {
-        IDEIconMenu(
-            systemImage: "checklist",
-            help: "Commit options: amend, sign off, hooks, recent messages",
-            isActive: gitStatus.commitOptions.amend || gitStatus.commitOptions.signoff || gitStatus.commitOptions.skipHooks
-        ) {
-            Toggle("Amend Last Commit", isOn: Binding(
-                get: { gitStatus.commitOptions.amend },
-                set: { gitStatus.setAmend($0) }
-            ))
-            Toggle("Sign Off", isOn: Binding(
-                get: { gitStatus.commitOptions.signoff },
-                set: { gitStatus.commitOptions.signoff = $0 }
-            ))
-            Toggle("Skip Hooks (--no-verify)", isOn: Binding(
-                get: { gitStatus.commitOptions.skipHooks },
-                set: { gitStatus.commitOptions.skipHooks = $0 }
-            ))
-            Toggle("Analyze Code Before Commit", isOn: Binding(
-                get: { gitStatus.analyzesCodeBeforeCommit },
-                set: { gitStatus.analyzesCodeBeforeCommit = $0 }
-            ))
-            .help("Inspect the staged Java files with the active inspection profile and warn about errors and warnings")
-            Divider()
-            Menu("Recent Messages") {
-                ForEach(gitStatus.recentCommitMessages, id: \.self) { message in
-                    Button(message.split(separator: "\n").first.map(String.init) ?? message) {
-                        gitStatus.commitMessage = message
-                    }
-                }
-            }
-            .disabled(gitStatus.recentCommitMessages.isEmpty)
-            Menu("Prefix with fixup!, squash! or amend!") {
-                ForEach(gitStatus.prefixCandidates) { commit in
-                    Menu("\(commit.shortHash) \(commit.subject)") {
-                        Button("fixup!") { gitStatus.applyCommitPrefix("fixup", to: commit) }
-                        Button("squash!") { gitStatus.applyCommitPrefix("squash", to: commit) }
-                        Button("amend!") { gitStatus.applyCommitPrefix("amend", to: commit) }
-                    }
-                }
-            }
-            .disabled(gitStatus.prefixCandidates.isEmpty)
-        }
-        .accessibilityLabel("Commit options")
     }
 
     /// Everything that is not the common path: staging in bulk, revert, refresh and the branch.

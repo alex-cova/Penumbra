@@ -7,7 +7,10 @@ struct IDEGitStashPanel: View {
     let gitStatus: IDEGitStatusModel
     @State private var typeahead = IDETypeaheadBuffer()
     @State private var fileTypeahead = IDETypeaheadBuffer()
-    @State private var selectedFileID: String?
+    private var selectedFileID: String? {
+        get { gitStatus.selectedStashFileID }
+        nonmutating set { gitStatus.selectedStashFileID = newValue }
+    }
     @FocusState private var isListFocused: Bool
     @FocusState private var isFilesFocused: Bool
 
@@ -47,9 +50,6 @@ struct IDEGitStashPanel: View {
             .padding(.bottom, IDEAppearance.Spacing.panelGap)
         }
         .onAppear { gitStatus.loadStashes() }
-        .onChange(of: gitStatus.selectedStashHash) { _, _ in
-            selectedFileID = nil
-        }
     }
 
     private var list: some View {

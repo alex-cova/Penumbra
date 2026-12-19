@@ -83,6 +83,7 @@ extension IDEWorkspace {
         { workspace, _, url in workspace.recents.recordFile(url) },
         { workspace, _, _ in workspace.agent.dismissPage() },
         { workspace, _, _ in workspace.mode.leaveTerminalModeForEditor() },
+        { workspace, _, _ in workspace.mode.leaveGitModeForEditor() },
     ]
 
     /// The tab is on screen and its text is synced to the language services.

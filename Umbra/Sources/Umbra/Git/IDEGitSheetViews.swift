@@ -31,6 +31,12 @@ struct IDEGitSheetHost: View {
                 IDEGitResetSheet(request: request, sheetID: sheet.id)
             case .rebase(let request):
                 IDEGitRebaseSheet(request: request, sheetID: sheet.id)
+            case .operation(let request):
+                IDEGitOperationSheet(request: request, sheetID: sheet.id)
+            case .undo(let request):
+                IDEGitUndoSheet(request: request, sheetID: sheet.id)
+            case .newWorktree(let request):
+                IDEGitNewWorktreeSheet(request: request, sheetID: sheet.id)
             case .commitChecks(let request):
                 IDEGitCommitChecksSheet(request: request, sheetID: sheet.id)
             case .clone(let request):
@@ -739,6 +745,223 @@ struct IDEGitResetSheet: View {
     }
 }
 
+// MARK: - New worktree
+
+struct IDEGitNewWorktreeSheet: View {
+    @Environment(IDEWorkspace.self) private var workspace
+    let request: IDEGitNewWorktreeRequest
+    let sheetID: String
+    @State private var branch = ""
+    @State private var startPoint: String
+    @State private var folderText = ""
+    @State private var folderEdited = false
+    @State private var opensWindow = true
+
+    init(request: IDEGitNewWorktreeRequest, sheetID: String) {
+        self.request = request
+        self.sheetID = sheetID
+        _startPoint = State(initialValue: request.startPoint)
+    }
+
+    private var folder: URL { URL(fileURLWithPath: (folderText as NSString).expandingTildeInPath, isDirectory: true) }
+    private var problem: String? {
+        IDEGitWorktreeNaming.problem(branch: branch, folder: folder, repositoryRoot: request.repositoryRoot)
+    }
+
+    var body: some View {
+        IDEGitSheetLayout(
+            title: "New Worktree",
+            subtitle: "Another working folder of this repository, on its own new branch. Your current files are not touched."
+        ) {
+            VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
+                IDETextField(text: $branch, placeholder: "New branch name", font: IDEAppearance.Typography.body)
+                    .onChange(of: branch) { updateFolder() }
+                IDETextField(text: $startPoint, placeholder: "Start from (branch, tag or commit)", font: IDEAppearance.Typography.body)
+                HStack {
+                    IDETextField(text: $folderText, placeholder: "Folder", font: IDEAppearance.Typography.monoSmall)
+                        .onChange(of: folderText) { if folder.path != IDEGitWorktreeNaming.defaultFolder(repositoryRoot: request.repositoryRoot, branch: branch).path { folderEdited = true } }
+                    Button("Choose…") { chooseParent() }
+                }
+                Toggle("Open it in a new window", isOn: $opensWindow)
+                if let problem, !branch.isEmpty {
+                    Text(problem)
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.error)
+                }
+            }
+        } buttons: {
+            Button("Cancel") { workspace.gitStatus.sheets.finish(sheetID) }
+                .keyboardShortcut(.cancelAction)
+            Button("Create") {
+                workspace.gitStatus.sheets.finish(sheetID)
+                workspace.gitStatus.addWorktree(branch: branch, startPoint: startPoint, folder: folder, open: opensWindow)
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(problem != nil)
+        }
+        .onAppear { updateFolder() }
+    }
+
+    private func updateFolder() {
+        guard !folderEdited else { return }
+        folderText = IDEGitWorktreeNaming.defaultFolder(repositoryRoot: request.repositoryRoot, branch: branch).path
+    }
+
+    private func chooseParent() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Choose the folder the worktree goes in."
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        let leaf = IDEGitWorktreeNaming.defaultFolder(repositoryRoot: request.repositoryRoot, branch: branch).lastPathComponent
+        folderText = parent.appendingPathComponent(leaf, isDirectory: true).path
+        folderEdited = true
+    }
+}
+
+// MARK: - Undo
+
+/// What undoing an operation would do, or why it cannot be done; a blocked one can still be recovered
+/// into a new branch.
+struct IDEGitUndoSheet: View {
+    @Environment(IDEWorkspace.self) private var workspace
+    let request: IDEGitUndoRequest
+    let sheetID: String
+
+    private var assessment: GitUndoAssessment { request.assessment }
+
+    var body: some View {
+        IDEGitSheetLayout(
+            title: "Undo \(request.record.title)?",
+            subtitle: IDEGitUndoPresentation.when(request.record.date)
+        ) {
+            VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
+                ForEach(IDEGitUndoPresentation.lines(for: assessment), id: \.self) { line in
+                    Text(line)
+                        .font(IDEAppearance.Typography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(assessment.blockers, id: \.self) { blocker in
+                    Label(blocker, systemImage: "xmark.octagon")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(assessment.warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.gitConflict)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !assessment.isAvailable, request.record.recoveryPoint != nil {
+                    Text("You can still keep the old state: Recover as New Branch puts a branch at \(request.record.recoveryPoint.map { String($0.prefix(7)) } ?? "") and changes nothing else.")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } buttons: {
+            Button("Cancel") { workspace.gitStatus.sheets.finish(sheetID) }
+                .keyboardShortcut(.cancelAction)
+            if request.record.recoveryPoint != nil {
+                Button("Recover as New Branch…") {
+                    workspace.gitStatus.sheets.finish(sheetID)
+                    workspace.gitStatus.requestRecoveryBranch(for: request.record)
+                }
+            }
+            Button("Undo") {
+                workspace.gitStatus.sheets.finish(sheetID)
+                workspace.gitStatus.performUndo(request.record)
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(!assessment.isAvailable)
+        }
+    }
+}
+
+// MARK: - Visual operations
+
+/// The consequences of a merge, rebase, cherry-pick or branch move, before it runs.
+struct IDEGitOperationSheet: View {
+    @Environment(IDEWorkspace.self) private var workspace
+    let request: IDEGitOperationRequest
+    let sheetID: String
+
+    private var summary: IDEGitOperationSummary { request.summary }
+
+    var body: some View {
+        IDEGitSheetLayout(title: summary.title, subtitle: subtitle) {
+            VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
+                ForEach(summary.facts, id: \.self) { fact in
+                    Text(fact)
+                        .font(IDEAppearance.Typography.body)
+                        .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !request.preview.commits.isEmpty { commitList("Commits", request.preview.commits, total: request.preview.commitCount) }
+                if !request.preview.droppedCommits.isEmpty {
+                    commitList("Left behind", request.preview.droppedCommits, total: request.preview.droppedCount)
+                }
+                ForEach(summary.warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(summary.isDestructive ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.gitConflict)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !summary.conflictFiles.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(summary.conflictFiles, id: \.self) { file in
+                            Text(file)
+                                .font(IDEAppearance.Typography.monoSmall)
+                                .foregroundStyle(IDEAppearance.ColorToken.gitConflict)
+                        }
+                    }
+                    .padding(.leading, IDEAppearance.Spacing.md)
+                }
+            }
+        } buttons: {
+            Button("Cancel") { workspace.gitStatus.sheets.finish(sheetID) }
+                .keyboardShortcut(.cancelAction)
+            Button(summary.confirmTitle, role: summary.isDestructive ? .destructive : nil) {
+                workspace.gitStatus.sheets.finish(sheetID)
+                workspace.gitStatus.perform(request.preview)
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(!summary.canConfirm)
+        }
+    }
+
+    private var subtitle: String {
+        let preview = request.preview
+        return "\(preview.sourceName) \(preview.sourceHash.prefix(7)) → \(preview.destinationName) \(preview.destinationHash.prefix(7))"
+    }
+
+    private func commitList(_ title: String, _ commits: [GitCommit], total: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(title) (\(total))")
+                .font(IDEAppearance.Typography.sectionHeader)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            ForEach(commits.prefix(6)) { commit in
+                HStack(spacing: IDEAppearance.Spacing.sm) {
+                    Text(commit.shortHash)
+                        .font(IDEAppearance.Typography.monoSmall)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    Text(commit.subject)
+                        .font(IDEAppearance.Typography.body)
+                        .lineLimit(1)
+                }
+            }
+            if total > 6 {
+                Text("and \(total - 6) more")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+        }
+    }
+}
+
 // MARK: - Interactive rebase
 
 struct IDEGitRebaseSheet: View {
@@ -774,7 +997,8 @@ struct IDEGitRebaseSheet: View {
                     steps = shown.reversed()
                 }
             }
-            .frame(height: 280)
+            .frame(height: 220)
+            IDEGitRebaseOutcomeView(before: request.steps, outcome: plan.outcome())
             if let problem {
                 Text(problem)
                     .font(IDEAppearance.Typography.caption)
@@ -836,6 +1060,77 @@ struct IDEGitRebaseSheet: View {
         }
         .font(IDEAppearance.Typography.caption)
         .padding(.vertical, IDEAppearance.Spacing.xxs)
+    }
+}
+
+/// The history before the rebase beside the history after it, newest first, so the effect of the
+/// plan (squashed groups, dropped and reworded commits, a reorder) is visible before it starts.
+struct IDEGitRebaseOutcomeView: View {
+    let before: [GitRebaseStep]
+    let outcome: GitRebaseOutcome
+
+    var body: some View {
+        HStack(alignment: .top, spacing: IDEAppearance.Spacing.md) {
+            column("Before", rows: before.reversed().map { Row(id: $0.hash, text: $0.subject, tag: nil, kind: .plain) })
+            Image(systemName: "arrow.right").foregroundStyle(IDEAppearance.ColorToken.muted).padding(.top, 20)
+            column("After", rows: afterRows)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Result of the rebase: \(outcome.commits.count) commits, \(outcome.dropped.count) dropped")
+    }
+
+    private enum Kind { case plain, combined, reworded, edit, dropped }
+    private struct Row: Identifiable {
+        let id: String
+        let text: String
+        let tag: String?
+        let kind: Kind
+    }
+
+    private var afterRows: [Row] {
+        var rows = outcome.commits.reversed().map { commit -> Row in
+            let kind: Kind = commit.isCombined ? .combined : commit.isReworded ? .reworded : commit.pausesForEdit ? .edit : .plain
+            let tag: String? = commit.isCombined ? "\(commit.sources.count) → 1" : commit.isReworded ? "reworded" : commit.pausesForEdit ? "stops to edit" : nil
+            return Row(id: commit.id, text: commit.subject, tag: tag, kind: kind)
+        }
+        rows += outcome.dropped.map { Row(id: "dropped-" + $0.hash, text: $0.subject, tag: "dropped", kind: .dropped) }
+        return rows
+    }
+
+    private func column(_ title: String, rows: [Row]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title.uppercased())
+                .font(IDEAppearance.Typography.sidebarHeader)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            ForEach(rows.prefix(8)) { row in
+                HStack(spacing: IDEAppearance.Spacing.xs) {
+                    Circle().fill(color(row.kind)).frame(width: 6, height: 6)
+                    Text(row.text)
+                        .lineLimit(1)
+                        .strikethrough(row.kind == .dropped)
+                        .foregroundStyle(row.kind == .dropped ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.foreground)
+                    if let tag = row.tag {
+                        Text(tag).foregroundStyle(color(row.kind))
+                    }
+                }
+                .font(IDEAppearance.Typography.caption)
+            }
+            if rows.count > 8 {
+                Text("and \(rows.count - 8) more")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func color(_ kind: Kind) -> Color {
+        switch kind {
+        case .plain: IDEAppearance.ColorToken.muted
+        case .combined, .reworded, .edit: IDEAppearance.ColorToken.gitModified
+        case .dropped: IDEAppearance.ColorToken.error
+        }
     }
 }
 

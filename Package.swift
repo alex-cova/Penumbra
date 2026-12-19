@@ -273,7 +273,8 @@ let package = Package(
                 "LanguageSyntax",
                 "PenumbraMarkdownLanguage",
                 "PenumbraLanguages",
-                "HexKit"
+                "HexKit",
+                "GitIntelligence"
             ],
             path: "Tools/PerfHarness/Sources",
             swiftSettings: swift6

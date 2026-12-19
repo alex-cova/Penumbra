@@ -212,7 +212,7 @@ extension IDEWorkspace: IDEPaletteHost {
 
     /// Palette commands for editor splits, sidebars, and AI mode.
     func paletteViewToggleCommands() -> [EditorCommand] {
-        [
+        let commands: [EditorCommand] = [
             EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View") { [weak self] in self?.tabs.splitRight() },
             EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View") { [weak self] in self?.tabs.splitDown() },
             EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View") { [weak self] in self?.sidebar.toggleSidebar() },
@@ -239,6 +239,11 @@ extension IDEWorkspace: IDEPaletteHost {
             EditorCommand(id: "app.aiBrowserSelect", title: "AI Mode: Select an Element in the Browser", group: "View") { [weak self] in
                 self?.aiMode.startBrowserSelecting()
             }
+        ]
+        // Offered only while the preview setting is on and the window has a repository.
+        guard gitWorkspace.isAvailable else { return commands }
+        return commands + [
+            EditorCommand(id: "git.toggleWorkspace", title: "Toggle Git Workspace", group: "Git") { [weak self] in self?.gitWorkspace.toggle() }
         ]
     }
 

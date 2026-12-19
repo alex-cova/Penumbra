@@ -10,18 +10,29 @@ public struct GitWorktree: Sendable, Hashable, Equatable {
     public let branch: String?
     public let isBare: Bool
     public let isDetached: Bool
+    /// `git worktree lock`: it cannot be removed or pruned until unlocked.
+    public let isLocked: Bool
+    public let lockReason: String?
+    /// Its folder is gone (or it is on a missing drive): `git worktree prune` would forget it.
+    public let isPrunable: Bool
 
-    public init(path: String, head: String, branch: String?, isBare: Bool, isDetached: Bool) {
+    public init(
+        path: String, head: String, branch: String?, isBare: Bool, isDetached: Bool,
+        isLocked: Bool = false, lockReason: String? = nil, isPrunable: Bool = false
+    ) {
         self.path = path
         self.head = head
         self.branch = branch
         self.isBare = isBare
         self.isDetached = isDetached
+        self.isLocked = isLocked
+        self.lockReason = lockReason
+        self.isPrunable = isPrunable
     }
 }
 
 /// Parses `git worktree list --porcelain`: blank-line-separated records of `worktree`, `HEAD`,
-/// and one of `branch`, `detached` or `bare`, with optional `locked`/`prunable` lines ignored.
+/// and one of `branch`, `detached` or `bare`, with optional `locked [reason]` and `prunable [reason]`.
 public enum GitWorktreeParser {
     public static func parse(_ text: String) -> [GitWorktree] {
         var worktrees: [GitWorktree] = []
@@ -30,15 +41,20 @@ public enum GitWorktreeParser {
         var branch: String?
         var isBare = false
         var isDetached = false
+        var isLocked = false
+        var lockReason: String?
+        var isPrunable = false
         func flush() {
             guard let path, !path.isEmpty, !head.isEmpty else { return }
             worktrees.append(GitWorktree(
-                path: path, head: head, branch: branch, isBare: isBare, isDetached: isDetached))
+                path: path, head: head, branch: branch, isBare: isBare, isDetached: isDetached,
+                isLocked: isLocked, lockReason: lockReason, isPrunable: isPrunable))
         }
         for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
             if line.isEmpty {
                 flush()
                 path = nil; head = ""; branch = nil; isBare = false; isDetached = false
+                isLocked = false; lockReason = nil; isPrunable = false
             } else if line.hasPrefix("worktree ") {
                 path = String(line.dropFirst("worktree ".count))
             } else if line.hasPrefix("HEAD ") {
@@ -50,6 +66,12 @@ public enum GitWorktreeParser {
                 isBare = true
             } else if line == "detached" {
                 isDetached = true
+            } else if line == "locked" || line.hasPrefix("locked ") {
+                isLocked = true
+                let reason = line.dropFirst("locked".count).trimmingCharacters(in: .whitespaces)
+                lockReason = reason.isEmpty ? nil : reason
+            } else if line == "prunable" || line.hasPrefix("prunable ") {
+                isPrunable = true
             }
         }
         flush()

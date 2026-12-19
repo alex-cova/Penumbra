@@ -1,6 +1,7 @@
 import AppKit
 import GitIntelligence
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Changes file list. Its body does not read `commitMessage`. The parent passes the snapshot
 /// the list paints, and `EquatableView` skips this body when a commit-field edit leaves that
@@ -20,7 +21,10 @@ struct IDEChangesFileList: View, Equatable {
     nonisolated let listIsFocused: Bool
     var isListFocused: FocusState<Bool>.Binding
     var messageFocused: FocusState<Bool>.Binding
+    /// The Git workspace always shows Staged and Unstaged, so a file can be dragged into an empty one.
+    nonisolated var showsEmptySections = false
 
+    @State private var dropTarget: IDEGitChangeSection?
     @State private var typeahead = IDETypeaheadBuffer()
     @State private var scrollToken: String?
 
@@ -31,6 +35,7 @@ struct IDEChangesFileList: View, Equatable {
             && lhs.refreshState == rhs.refreshState
             && lhs.isBusy == rhs.isBusy
             && lhs.listIsFocused == rhs.listIsFocused
+            && lhs.showsEmptySections == rhs.showsEmptySections
     }
 
     var body: some View {
@@ -41,7 +46,7 @@ struct IDEChangesFileList: View, Equatable {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                     if !conflicted.isEmpty {
-                        sectionHeader("Conflicts", count: conflicted.count)
+                        sectionHeader("Conflicts", count: conflicted.count, section: nil)
                         ForEach(conflicted) { change in
                             IDEConflictRow(
                                 change: change,
@@ -61,11 +66,12 @@ struct IDEChangesFileList: View, Equatable {
                             .id(IDEGitChangeListIdentity.id(section: .conflict, path: change.path))
                         }
                     }
-                    if staged.isEmpty && unstaged.isEmpty && conflicted.isEmpty {
+                    if staged.isEmpty && unstaged.isEmpty && conflicted.isEmpty && !showsEmptySections {
                         IDEEmptyState(symbol: "checkmark.circle", title: "No changes")
                     } else {
-                        if !staged.isEmpty {
-                            sectionHeader("Staged Changes", count: staged.count)
+                        if !staged.isEmpty || showsEmptySections {
+                            sectionHeader("Staged Changes", count: staged.count, section: .staged)
+                            if staged.isEmpty { emptySectionHint("Drag files here to stage them", section: .staged) }
                             ForEach(staged) { change in
                                 IDESourceControlChangeRow(
                                     change: change,
@@ -85,11 +91,14 @@ struct IDEChangesFileList: View, Equatable {
                                     onUnstage: { gitStatus.unstage(paths: actionPaths(from: change, section: .staged)) },
                                     onRevert: { revert(from: change, section: .staged) }
                                 )
+                                .onDrag { dragProvider(for: change, section: .staged) }
+                                .modifier(SectionDrop(list: self, section: .staged))
                                 .id(IDEGitChangeListIdentity.id(section: .staged, path: change.path))
                             }
                         }
-                        if !unstaged.isEmpty {
-                            sectionHeader("Unstaged Changes", count: unstaged.count)
+                        if !unstaged.isEmpty || showsEmptySections {
+                            sectionHeader("Unstaged Changes", count: unstaged.count, section: .unstaged)
+                            if unstaged.isEmpty { emptySectionHint(conflicted.isEmpty && staged.isEmpty ? "No changes" : "Everything is staged", section: .unstaged) }
                             ForEach(unstaged) { change in
                                 IDESourceControlChangeRow(
                                     change: change,
@@ -109,6 +118,8 @@ struct IDEChangesFileList: View, Equatable {
                                     onUnstage: {},
                                     onRevert: { revert(from: change, section: .unstaged) }
                                 )
+                                .onDrag { dragProvider(for: change, section: .unstaged) }
+                                .modifier(SectionDrop(list: self, section: .unstaged))
                                 .id(IDEGitChangeListIdentity.id(section: .unstaged, path: change.path))
                             }
                         }
@@ -239,7 +250,7 @@ struct IDEChangesFileList: View, Equatable {
         workspace.revertChanges(actionPaths(from: change, section: section))
     }
 
-    private func sectionHeader(_ title: String, count: Int) -> some View {
+    private func sectionHeader(_ title: String, count: Int, section: IDEGitChangeSection?) -> some View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
             Text(title)
                 .font(IDEAppearance.Typography.sectionHeader)
@@ -252,7 +263,76 @@ struct IDEChangesFileList: View, Equatable {
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.top, IDEAppearance.Spacing.sm)
         .padding(.bottom, IDEAppearance.Spacing.xs)
+        .background(dropTarget != nil && dropTarget == section ? IDEAppearance.ColorToken.accent.opacity(0.18) : Color.clear)
+        .modifier(SectionDrop(list: self, section: section))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func emptySectionHint(_ text: String, section: IDEGitChangeSection) -> some View {
+        Text(text)
+            .font(IDEAppearance.Typography.caption)
+            .foregroundStyle(IDEAppearance.ColorToken.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, IDEAppearance.Spacing.md)
+            .padding(.vertical, IDEAppearance.Spacing.sm)
+            .background(dropTarget == section ? IDEAppearance.ColorToken.accent.opacity(0.18) : Color.clear)
+            .modifier(SectionDrop(list: self, section: section))
+    }
+
+    // MARK: Drag and drop
+
+    /// The row is dragged as its file URL, so dropping it on the editor opens the file; the whole
+    /// selection it belongs to travels in `IDEGitChangeDrag`.
+    private func dragProvider(for change: IDEGitChange, section: IDEGitChangeSection) -> NSItemProvider {
+        IDEGitChangeDrag.shared.begin(from: section, paths: actionPaths(from: change, section: section))
+        return NSItemProvider(object: URL(fileURLWithPath: change.path) as NSURL)
+    }
+
+    private func drop(_ providers: [NSItemProvider], onto section: IDEGitChangeSection) -> Bool {
+        let providers = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !providers.isEmpty else { return false }
+        let group = DispatchGroup()
+        let lock = NSLock()
+        nonisolated(unsafe) var paths: [String] = []
+        for provider in providers {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) { item, _ in
+                defer { group.leave() }
+                let url: URL? = (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) } ?? (item as? URL)
+                if let url { lock.lock(); paths.append(url.path); lock.unlock() }
+            }
+        }
+        let status = gitStatus
+        let current = changes
+        group.notify(queue: .main) {
+            MainActor.assumeIsolated {
+                let drag = IDEGitChangeDrag.shared
+                let targets = drag.targets(dropped: paths, onto: section, changes: current)
+                drag.end()
+                guard !targets.isEmpty else { return }
+                if section == .staged { status.stage(paths: targets) } else { status.unstage(paths: targets) }
+            }
+        }
+        return true
+    }
+
+    /// Makes a header, row or hint a place to drop changed files onto.
+    private struct SectionDrop: ViewModifier {
+        let list: IDEChangesFileList
+        let section: IDEGitChangeSection?
+
+        func body(content: Content) -> some View {
+            if let section, section != .conflict {
+                content.onDrop(of: [.fileURL], isTargeted: Binding(
+                    get: { list.dropTarget == section },
+                    set: { targeted in
+                        if targeted { list.dropTarget = section } else if list.dropTarget == section { list.dropTarget = nil }
+                    }
+                )) { providers in list.drop(providers, onto: section) }
+            } else {
+                content
+            }
+        }
     }
 }

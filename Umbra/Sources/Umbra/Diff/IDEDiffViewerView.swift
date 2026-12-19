@@ -90,6 +90,9 @@ final class IDEDiffViewerView: NSView {
                 return self.handleKeyDown(event, in: textView)
             }
         }
+        for textView in [leftTextView, rightTextView, unifiedTextView] {
+            textView.contextMenuItemsProvider = { [weak self] _ in self?.lineStagingMenuItems() ?? [] }
+        }
         toolbarModel.viewer = self
         isHidden = true
     }
@@ -637,6 +640,47 @@ final class IDEDiffViewerView: NSView {
             rightTextView.replace(target, withText: replacement)
         }
         session.rightTextDidChange()
+    }
+
+    // MARK: - Selected lines
+
+    /// The 0-based lines of `textView` the selection covers: every line a non-empty range touches,
+    /// or the caret's line when `caretCounts` and nothing is selected.
+    private func selectedLines(in textView: TextView, caretCounts: Bool) -> Set<Int> {
+        var lines = Set<Int>()
+        for range in textView.selectedRanges {
+            if range.length == 0 {
+                if caretCounts, let line = textView.textLocation(at: range.location)?.lineNumber { lines.insert(line) }
+                continue
+            }
+            guard let first = textView.textLocation(at: range.location)?.lineNumber,
+                  let last = textView.textLocation(at: NSMaxRange(range) - 1)?.lineNumber, first <= last else { continue }
+            lines.formUnion(first ... last)
+        }
+        return lines
+    }
+
+    /// What the selection stands for in the two texts, whichever layout is showing.
+    func selectedSourceLines() -> (left: Set<Int>, right: Set<Int>) {
+        if session?.settings.layout == .unified {
+            guard let layout = unifiedLayout else { return ([], []) }
+            return layout.sourceLines(ofRows: selectedLines(in: unifiedTextView, caretCounts: true))
+        }
+        let active = activeTextView
+        return (selectedLines(in: leftTextView, caretCounts: active === leftTextView),
+                selectedLines(in: rightTextView, caretCounts: active === rightTextView))
+    }
+
+    /// "Stage Selected Lines" / "Unstage Selected Lines", offered when the selection touches a change
+    /// of an index comparison.
+    private func lineStagingMenuItems() -> [NSMenuItem] {
+        guard let session, session.state == .ready, let action = session.request.indexAction else { return [] }
+        let selection = selectedSourceLines()
+        guard !session.chunkIndexes(touchingLeft: selection.left, right: selection.right).isEmpty else { return [] }
+        let title = action == .stage ? "Stage Selected Lines" : "Unstage Selected Lines"
+        return [IDEClosureMenuItem(title: title) { [weak self] in
+            self?.session?.applySelectedLines(left: selection.left, right: selection.right)
+        }]
     }
 
     // MARK: - Keys

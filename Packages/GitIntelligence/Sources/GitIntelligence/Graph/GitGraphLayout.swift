@@ -20,6 +20,19 @@ public struct GitGraphRow: Sendable, Hashable {
     public let isMerge: Bool
     public let segments: [GitGraphSegment]
     public let laneCount: Int
+    /// The commit HEAD names (see ``GitGraphLayout/headHash``).
+    public let isHead: Bool
+    /// The uncommitted-changes row ``GitGraphLayout/appendWorkingTree(parent:)`` lays out: drawn dashed.
+    public let isWorkingTree: Bool
+
+    /// A node with no lines, for a list that is a search result rather than ancestry: the commits shown
+    /// are not neighbours, so no line may join them.
+    public static func isolated(isMerge: Bool, isHead: Bool = false, colorIndex: Int = 0) -> GitGraphRow {
+        GitGraphRow(
+            nodeLane: 0, colorIndex: colorIndex, isMerge: isMerge, segments: [], laneCount: 1,
+            isHead: isHead, isWorkingTree: false
+        )
+    }
 }
 
 /// Incremental lane assignment for a commit graph. Feed commits in `--date-order` (children
@@ -33,12 +46,32 @@ public struct GitGraphLayout: Sendable {
     private var lanes: [Lane?] = []
     private var nextColor = 0
 
-    public init() {}
+    /// The commit HEAD names: its row is flagged `isHead`.
+    public var headHash: String?
+
+    public init(headHash: String? = nil) {
+        self.headHash = headHash
+    }
+
+    /// The hash the working-tree row stands for. It never collides with a commit id.
+    public static let workingTreeHash = "working-tree"
+
+    /// Lays out the uncommitted-changes row: a node on top of `parent` (HEAD), joined to it by a line
+    /// drawn dashed. Feed it before any commit, since it is newer than all of them.
+    public mutating func appendWorkingTree(parent: String?) -> GitGraphRow {
+        append(
+            GitCommit(
+                hash: Self.workingTreeHash, parents: parent.map { [$0] } ?? [], author: "", email: "",
+                date: .distantFuture, refs: [], subject: ""
+            ),
+            isWorkingTree: true
+        )
+    }
 
     public mutating func append(_ commits: [GitCommit]) -> [GitGraphRow] {
         var rows: [GitGraphRow] = []
         rows.reserveCapacity(commits.count)
-        for commit in commits { rows.append(append(commit)) }
+        for commit in commits { rows.append(append(commit, isWorkingTree: false)) }
         return rows
     }
 
@@ -53,7 +86,7 @@ public struct GitGraphLayout: Sendable {
         return lanes.count - 1
     }
 
-    private mutating func append(_ commit: GitCommit) -> GitGraphRow {
+    private mutating func append(_ commit: GitCommit, isWorkingTree: Bool) -> GitGraphRow {
         var segments: [GitGraphSegment] = []
         let before = lanes
 
@@ -114,7 +147,9 @@ public struct GitGraphLayout: Sendable {
             colorIndex: nodeColor,
             isMerge: commit.parents.count > 1,
             segments: segments,
-            laneCount: laneCountForRow
+            laneCount: laneCountForRow,
+            isHead: !isWorkingTree && headHash == commit.hash,
+            isWorkingTree: isWorkingTree
         )
     }
 }

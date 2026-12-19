@@ -81,6 +81,7 @@ final class IDEWindowModeController {
 
     var isAIMode: Bool { current == .ai }
     var isTerminalMode: Bool { current == .terminal }
+    var isGitMode: Bool { current == .git }
 
     private func noteChanged() {
         guard !isRestoring else {
@@ -111,6 +112,10 @@ final class IDEWindowModeController {
             host?.focusActiveEditor()
         case .terminal:
             leaveTerminalModeForEditor(focusEditor: true)
+        case .git:
+            current = .editor
+            host?.refreshEditorKeyLoop()
+            host?.focusActiveEditor()
         }
     }
 
@@ -143,6 +148,34 @@ final class IDEWindowModeController {
             return
         }
         current = .editor
+    }
+
+    // MARK: - Git mode
+
+    /// Shows the Git workspace over the window. The editor stays mounted underneath, so its tabs, carets
+    /// and scroll positions survive. Does nothing without a repository to show.
+    func showGitMode() {
+        guard current != .git else {
+            return
+        }
+        if current == .terminal { leaveTerminalModeForEditor() }
+        host?.prepareForAIMode()
+        current = .git
+        host?.releaseKeyFocus()
+    }
+
+    func toggleGitMode() {
+        if isGitMode { showEditorMode() } else { showGitMode() }
+    }
+
+    /// What the editor-side opens do first: a file or a diff tab is shown in the editor, so the Git
+    /// workspace steps aside.
+    func leaveGitModeForEditor() {
+        guard current == .git else {
+            return
+        }
+        current = .editor
+        host?.refreshEditorKeyLoop()
     }
 
     // MARK: - Terminal mode

@@ -40,6 +40,28 @@ struct IDEGitCommit: Identifiable, Equatable, Sendable {
     var id: String { hash }
 }
 
+extension IDEGitCommit {
+    nonisolated(unsafe) private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter
+    }()
+
+    /// A log row for `commit`: what the Log's actions take.
+    init(_ commit: GitCommit, graph: GitGraphRow? = nil) {
+        self.init(
+            graph: graph,
+            hash: commit.hash,
+            shortHash: commit.shortHash,
+            author: commit.author,
+            relativeDate: Self.relativeFormatter.localizedString(for: commit.date, relativeTo: Date()),
+            refs: commit.refs.map(\.name).filter { $0 != "HEAD" }.joined(separator: ", "),
+            parents: commit.parents,
+            subject: commit.subject
+        )
+    }
+}
+
 /// Resumes a trust question's continuation once, whichever of confirm, cancel or close comes first.
 @MainActor
 private final class TrustAnswer {
@@ -138,6 +160,8 @@ final class IDEGitStatusModel {
     var stashes: [GitStash] = []
     /// The stash the Stashes tab has selected (by commit, since indices shift), and its files.
     var selectedStashHash: String?
+    /// The file of the selected stash the Stashes list and the inspector show.
+    var selectedStashFileID: String?
     var stashFiles: [GitStashChange] = []
     /// Sheets the git features present, one at a time, in the window's root view.
     let sheets = IDEGitSheetQueue()
@@ -147,7 +171,13 @@ final class IDEGitStatusModel {
     @ObservationIgnored var onActionReport: (@MainActor (_ message: String, _ isFailure: Bool) -> Void)?
     /// False when `actionStatus` is a successful git report rather than a failure.
     private(set) var actionFailed = false
-    var commitMessage = ""
+    var commitMessage = "" {
+        didSet { if commitMessage != oldValue { scheduleDraftSave() } }
+    }
+    /// Where the message typed and not committed is kept, per repository (`IDEGitCommitDrafts`).
+    @ObservationIgnored var commitDrafts = IDEGitCommitDrafts()
+    @ObservationIgnored private var draftSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var isRestoringDraft = false
     /// Amend, sign-off and skip-hooks, kept between commits in this window.
     var commitOptions = IDEGitCommitOptions()
     /// Inspects the given staged Java and Swift files for the commit check ("Analyze Code"); set by the window,
@@ -243,6 +273,8 @@ final class IDEGitStatusModel {
     /// The running network actions, so Cancel can stop them and nothing else.
     @ObservationIgnored private var networkTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var networkBusyCount = 0
+    /// Patches, changed files and containing branches of commits already read; shared with the Git workspace.
+    @ObservationIgnored let commitDetails = IDEGitCommitDetailsLoader()
     @ObservationIgnored private var historyTask: Task<Void, Never>?
     @ObservationIgnored private var commitDetailTask: Task<Void, Never>?
     @ObservationIgnored var autoFetchTask: Task<Void, Never>?
@@ -315,6 +347,8 @@ final class IDEGitStatusModel {
         publishGitDirectory(nil)
         commits = []
         historyDidLoad = false
+        commitGraphCheckedRoot = nil
+        lastCommitGraphOutcome = nil
         selectedCommitHash = nil
         commitSelectionAnchor = nil
         selectedCommitFile = nil
@@ -324,8 +358,11 @@ final class IDEGitStatusModel {
         needsAnotherPass = false
         historyStale = true
         authorsStale = true
+        flushDraft()
         rootURL = url?.standardizedFileURL
-        commitMessage = ""
+        isRestoringDraft = true
+        commitMessage = rootURL.flatMap { commitDrafts.draft(for: $0.path) } ?? ""
+        isRestoringDraft = false
         changeSelection = IDEGitChangeSelection()
         actionStatus = ""
         actionFailed = false
@@ -586,9 +623,28 @@ final class IDEGitStatusModel {
     func setRemotes(_ value: [GitRemote]) { remoteInfos = value }
     func setComparison(_ value: GitComparison?) { comparison = value }
 
+    /// Bumped whenever refs may have moved (the same moments `noteRefsChanged()` marks the log stale), so
+    /// a view that shows history reloads on a ref change and never on a save or a stage.
+    private(set) var refsGeneration: UInt64 = 0
+
+    /// What Umbra moved in this repository, newest first (the Undo History destination), with whether
+    /// each could be undone right now.
+    var operationJournal: [GitOperationRecord] = []
+    var undoAssessments: [UUID: GitUndoAssessment] = [:]
+    var reflogEntries: [GitReflogEntry] = []
+    var submodules: [GitSubmodule] = []
+    /// The repository the commit-graph check already ran for, and what it did (tests read it).
+    @ObservationIgnored var commitGraphCheckedRoot: String?
+    @ObservationIgnored var lastCommitGraphOutcome: GitCommitGraphOutcome?
+    /// Told after a worktree was added, removed, locked or pruned, so the workspace re-reads the list.
+    @ObservationIgnored var onWorktreesChanged: (@MainActor () -> Void)?
+    @ObservationIgnored var hasPrunedRecovery = false
+
     func noteRefsChanged() {
         historyStale = true
         authorsStale = true
+        refsGeneration &+= 1
+        commitDetails.invalidateBranches()
     }
 
     /// Narrows the History tab to the commits that touched `path` (following renames).
@@ -689,6 +745,7 @@ final class IDEGitStatusModel {
             }
             if commits != self.commits { self.commits = commits }
             self.historyDidLoad = true
+            self.scheduleCommitGraphIfNeeded()
             if let selected = self.selectedCommitHash, !commits.contains(where: { $0.hash == selected }) {
                 self.selectCommit(nil)
             }
@@ -716,15 +773,13 @@ final class IDEGitStatusModel {
         let existing = repository
         let filePath = historyFilePath.flatMap { relativePath(for: $0) }
         commitDetailTask = Task { [weak self] in
-            let text = await Self.loadShow(root: rootURL, existing: existing, hash: hash, filePath: filePath)
-            let files = await Self.loadCommitFiles(root: rootURL, existing: existing, hash: hash)
+            guard let loader = self?.commitDetails else { return }
+            let details = await loader.details(root: rootURL, existing: existing, hash: hash, filePath: filePath)
             guard let self, !Task.isCancelled, self.selectedCommitHash == hash else { return }
-            self.commitDetailText = text
-            self.selectedCommitFiles = files
-            if let repo = try? await IDEGitSupport.repository(for: rootURL, existing: existing) {
-                let branches = await repo.branchesContaining(hash)
-                if self.selectedCommitHash == hash { self.commitBranches = branches }
-            }
+            self.commitDetailText = details.text
+            self.selectedCommitFiles = details.files
+            let branches = await loader.branches(root: rootURL, existing: existing, hash: hash)
+            if self.selectedCommitHash == hash { self.commitBranches = branches }
         }
     }
 
@@ -932,17 +987,17 @@ final class IDEGitStatusModel {
             runGitAction({
                 _ = try await $0.pull()
                 return try await $0.push()
-            }) { [weak self] in
+            }, journal: "Pull", onSuccess: { [weak self] in
                 self?.onWorkingTreeChanged?()
-            }
+            })
         }
     }
 
     func pull() {
         afterSaving(before: "pulling") { [self] in
-            runGitAction({ try await $0.pull() }) { [weak self] in
+            runGitAction({ try await $0.pull() }, journal: "Pull", onSuccess: { [weak self] in
                 self?.onWorkingTreeChanged?()
-            }
+            })
         }
     }
 
@@ -1074,11 +1129,6 @@ final class IDEGitStatusModel {
         relativePath(for: path)
     }
 
-    nonisolated private static func loadCommitFiles(root: URL, existing: GitRepository?, hash: String) async -> [GitChangedFile] {
-        guard let repo = try? await IDEGitSupport.repository(for: root, existing: existing) else { return [] }
-        return (try? await repo.commitChanges(hash: hash)) ?? []
-    }
-
     nonisolated private static func loadRevision(root: URL, existing: GitRepository?, revision: GitRevision, path: String) async -> IDEDiffContent {
         do {
             let repo = try await IDEGitSupport.repository(for: root, existing: existing)
@@ -1106,6 +1156,9 @@ final class IDEGitStatusModel {
         network: Bool = false,
         credentials: Bool = false,
         activity: String? = nil,
+        // A title records the operation in the undo history when it moves a branch or HEAD
+        // (`GitRepository.journaled`); nil for what never does (staging, fetching, switching).
+        journal journalTitle: String? = nil,
         onSuccess: (@MainActor () -> Void)? = nil,
         onFailure: (@MainActor (String) -> Void)? = nil,
         // Runs instead of the other two when the action is cancelled or its project went away,
@@ -1127,6 +1180,11 @@ final class IDEGitStatusModel {
         actionFailed = false
         let existing = repository
         let runner = gitRunner
+        let retention: TimeInterval? = IDEGitPreferences.keepsRecoveryReferences
+            ? TimeInterval(IDEGitPreferences.recoveryRetentionDays) * 24 * 3600 : nil
+        let body: @Sendable (GitRepository) async throws -> String = journalTitle.map { title in
+            { @Sendable repo in try await repo.journaled(title, retention: retention) { try await action(repo) } }
+        } ?? action
         let environment = (network || credentials) ? IDEGitAskPassServer.shared.environment(session: askPassSession) : nil
         var progress: GitProgressHandler?
         if network {
@@ -1164,7 +1222,7 @@ final class IDEGitStatusModel {
                     // handle `cancelNetworkActions()` cancels; cancelling it ends the git process.
                     self.invalidateForMutation(ifRoot: rootURL)
                     try Task.checkCancellation()
-                    reported = try await action(operation)
+                    reported = try await body(operation)
                 } else {
                     // The lane's body runs in a task of its own: closing the window (`setRoot`)
                     // cancels this one, and a commit or rebase that is already running must finish
@@ -1173,7 +1231,7 @@ final class IDEGitStatusModel {
                     let lane = Task.detached { [gitDirectory = repo.gitDirectory] () -> String in
                         try await GitMutationLane.shared.perform(gitDirectory: gitDirectory) {
                             await self.invalidateForMutation(ifRoot: rootURL)
-                            return try await action(operation)
+                            return try await body(operation)
                         }
                     }
                     reported = try await lane.value
@@ -1194,6 +1252,7 @@ final class IDEGitStatusModel {
                 }
                 onSuccess?()
                 self.refresh()
+                if journalTitle != nil { self.reloadOperationJournal() }
             } catch is CancellationError {
                 self.noteNetworkCancelled(network: network, activity: activityCaption, root: rootURL)
                 onCancel?()
@@ -1284,12 +1343,32 @@ final class IDEGitStatusModel {
             + "\n\nContinue only if you trust where this repository came from."
     }
 
+    /// The draft is written a moment after typing stops; an amend's message is the last commit's, not a draft.
+    private func scheduleDraftSave() {
+        guard !isRestoringDraft else { return }
+        draftSaveTask?.cancel()
+        draftSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.flushDraft()
+        }
+    }
+
+    /// Writes the draft of the current root now (before the root changes, and after a commit).
+    func flushDraft() {
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        guard let root = rootURL?.path, !commitOptions.amend else { return }
+        commitDrafts.save(commitMessage, for: root)
+    }
+
     /// What a successful commit leaves behind in the panel.
     func resetAfterCommit() {
         commitMessage = ""
         changeSelection = changeSelection.selecting(nil, repositoryRoot: repositoryRoot)
         commitOptions.amend = false
         commitOptions.pushAfter = false
+        flushDraft()
     }
 
     /// Reports a result the model decided itself (nothing to do, for instance) like an action's outcome.
@@ -1356,24 +1435,9 @@ final class IDEGitStatusModel {
         var authors: [String] = []
     }
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter
-    }()
-
     private static func present(_ history: HistoryLoad) -> [IDEGitCommit] {
         history.commits.enumerated().map { index, commit in
-            IDEGitCommit(
-                graph: history.graphs.indices.contains(index) ? history.graphs[index] : nil,
-                hash: commit.hash,
-                shortHash: commit.shortHash,
-                author: commit.author,
-                relativeDate: relativeFormatter.localizedString(for: commit.date, relativeTo: Date()),
-                refs: commit.refs.map(\.name).filter { $0 != "HEAD" }.joined(separator: ", "),
-                parents: commit.parents,
-                subject: commit.subject
-            )
+            IDEGitCommit(commit, graph: history.graphs.indices.contains(index) ? history.graphs[index] : nil)
         }
     }
 
@@ -1493,16 +1557,6 @@ final class IDEGitStatusModel {
         } catch {
             return (false, nil)
         }
-    }
-
-    nonisolated private static func loadShow(root: URL, existing: GitRepository?, hash: String, filePath: String?) async -> String {
-        guard let repo = try? await IDEGitSupport.repository(for: root, existing: existing) else {
-            return "Could not load commit."
-        }
-        if let filePath, let diff = try? await repo.commitDiff(hash: hash, path: filePath), !diff.isEmpty {
-            return diff
-        }
-        return (try? await repo.show(hash: hash)) ?? "Could not load commit."
     }
 
     nonisolated static func parse(entries: [GitStatusEntry], toplevel: String, branch: String?) -> GitSnapshot {

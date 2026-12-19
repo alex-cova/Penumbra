@@ -82,6 +82,7 @@ final class IDEGitChangesListMeasurementTests: XCTestCase, @unchecked Sendable {
         XCTAssertGreaterThan(beforeRows, 0, "the list did not realize any rows")
         let beforePanel = IDEBodyDiagnostics.count("IDEChangesPanel")
         let beforeDiff = IDEBodyDiagnostics.count("IDEEmbeddedDiffView")
+        let beforeComposer = IDEBodyDiagnostics.count("IDEGitCommitComposer")
         let clock = ContinuousClock()
         let started = clock.now
         for _ in 0..<20 {
@@ -92,20 +93,23 @@ final class IDEGitChangesListMeasurementTests: XCTestCase, @unchecked Sendable {
         let rowDelta = IDEBodyDiagnostics.count("IDESourceControlChangeRow") - beforeRows
         let panelDelta = IDEBodyDiagnostics.count("IDEChangesPanel") - beforePanel
         let diffDelta = IDEBodyDiagnostics.count("IDEEmbeddedDiffView") - beforeDiff
+        let composerDelta = IDEBodyDiagnostics.count("IDEGitCommitComposer") - beforeComposer
         #if DEBUG
         let configuration = "Debug"
         #else
         let configuration = "Release"
         #endif
         print(
-            "CHANGES_LIST rows=\(rowDelta) panel=\(panelDelta) diff=\(diffDelta) characters=20 changes=\(count) " +
+            "CHANGES_LIST rows=\(rowDelta) panel=\(panelDelta) composer=\(composerDelta) diff=\(diffDelta) characters=20 changes=\(count) " +
             "elapsed=\(elapsed) configuration=\(configuration) NSHostingView 360x640 offscreen no file selected"
         )
         XCTAssertEqual(workspace.gitStatus.changes.count, count)
         XCTAssertEqual(workspace.gitStatus.commitMessage.count, 20)
         XCTAssertEqual(rowDelta, 0, "commit-field edits rebuilt change rows")
         XCTAssertEqual(diffDelta, 0)
-        XCTAssertGreaterThan(panelDelta, 0, "the panel did not update while the message changed")
+        // Only the composer reads the message, so typing re-evaluates it and nothing around it.
+        XCTAssertGreaterThan(composerDelta, 0, "the composer did not update while the message changed")
+        XCTAssertEqual(panelDelta, 0, "typing re-evaluated the whole Changes panel")
     }
 
     private func spin() async {

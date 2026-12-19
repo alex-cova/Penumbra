@@ -83,6 +83,22 @@ public struct GitStatusEntry: Sendable, Hashable, Identifiable {
     }
 }
 
+/// A file a commit changed with the lines it added and removed (nil for a binary file, which git
+/// reports as `-`).
+public struct GitChangedFileStat: Sendable, Hashable, Identifiable {
+    public let file: GitChangedFile
+    public let additions: Int?
+    public let deletions: Int?
+
+    public var id: String { file.path }
+
+    public init(file: GitChangedFile, additions: Int?, deletions: Int?) {
+        self.file = file
+        self.additions = additions
+        self.deletions = deletions
+    }
+}
+
 public struct GitChangedFile: Sendable, Hashable, Identifiable {
     public let status: Character
     public let path: String

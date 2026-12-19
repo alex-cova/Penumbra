@@ -321,6 +321,7 @@ extension IDEWorkspace {
         workbench.openDocument(document)
         agent.dismissPage()
         mode.leaveTerminalModeForEditor()
+        mode.leaveGitModeForEditor()
         showsWelcome = false
         rebuildLayoutHosts()
         activatePane(workbench.activePaneID)

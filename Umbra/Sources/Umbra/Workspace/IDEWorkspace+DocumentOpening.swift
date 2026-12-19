@@ -71,6 +71,7 @@ extension IDEWorkspace {
         )
         agent.dismissPage()
         mode.leaveTerminalModeForEditor()
+        mode.leaveGitModeForEditor()
         workbench.openDocument(document)
         showsWelcome = false
         // Layout is unchanged — only the active pane's selected document is. Reloading every

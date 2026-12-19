@@ -32,6 +32,7 @@ extension IDEWorkspace {
         recents.recordFile(url)
         agent.dismissPage()
         leaveTerminalModeForEditor()
+        mode.leaveGitModeForEditor()
         externalLibraries.openArchive(url)
         syncBytecodeArchives()
         sidebar.showSidebarTab(.explorer)

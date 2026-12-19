@@ -96,6 +96,8 @@ public final class IDEWorkspace {
     /// Tools ▸ Check Dependencies for Vulnerabilities: what was asked and found in this window.
     let dependencyAudit = IDEDependencyAuditModel()
     let gitStatus = IDEGitStatusModel()
+    /// The Git workspace window mode: destination, selection, filters and pane layout (`GitWorkspace/`).
+    let gitWorkspace = IDEGitWorkspaceController()
     let github = IDEGitHubWorkspaceModel()
     /// Git blame in the editor gutter, per file.
     let blame = IDEBlameController()
@@ -410,6 +412,7 @@ public final class IDEWorkspace {
         palette.attach(host: self)
         editorHosts.makeHost = { [unowned self] paneID in self.makeHost(paneID: paneID) }
         mode.attach(host: self)
+        gitWorkspace.attach(host: self)
         agentEntry.attach(host: self)
         bufferFind.attach(host: self)
         aiMode.attach(host: self)
@@ -472,7 +475,7 @@ public final class IDEWorkspace {
     var showsFirstRunGuide = false
     /// The agent page, or Terminal mode, covers the editor and is excluded from its key-view loop.
     var isEditorCoveredByOverlay: Bool {
-        (agent.coversEditor && hasOpenProject && !mode.isAIMode) || mode.isTerminalMode
+        (agent.coversEditor && hasOpenProject && !mode.isAIMode) || mode.isTerminalMode || mode.isGitMode
     }
     /// Editor, AI mode or Terminal mode over the whole window, and AI mode's own state.
     let mode = IDEWindowModeController()

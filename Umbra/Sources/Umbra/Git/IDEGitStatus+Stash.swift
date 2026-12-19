@@ -18,6 +18,7 @@ extension IDEGitStatusModel {
 
     func selectStash(_ hash: String?) {
         selectedStashHash = hash
+        selectedStashFileID = nil
         stashFiles = []
         guard let hash, let stash = stashes.first(where: { $0.hash == hash }), let rootURL else { return }
         Task { [weak self] in
@@ -27,6 +28,7 @@ extension IDEGitStatusModel {
             let files = (try? await repo.stashChanges(stash)) ?? []
             guard self.selectedStashHash == hash else { return }
             self.stashFiles = files
+            if self.selectedStashFileID == nil { self.selectedStashFileID = files.first?.id }
         }
     }
 

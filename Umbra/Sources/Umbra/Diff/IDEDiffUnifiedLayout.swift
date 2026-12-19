@@ -92,6 +92,21 @@ struct IDEDiffUnifiedLayout: Equatable, Sendable {
         insertedFragments = Self.place(chunks.flatMap(\.rightFragments), from: right, rows: rightRows, lineStarts: lineStarts)
     }
 
+    /// The left and right lines (0-based, in the two texts) that the selected rows stand for:
+    /// a deleted row is a left line, an inserted row a right line, an unchanged row neither.
+    func sourceLines(ofRows rows: some Sequence<Int>) -> (left: Set<Int>, right: Set<Int>) {
+        var left = Set<Int>()
+        var right = Set<Int>()
+        for row in rows where kinds.indices.contains(row) {
+            switch kinds[row] {
+            case .deleted: if let number = oldNumbers[row] { left.insert(number - 1) }
+            case .inserted: if let number = newNumbers[row] { right.insert(number - 1) }
+            case .unchanged: break
+            }
+        }
+        return (left, right)
+    }
+
     /// Moves fragments from one side's text into the unified text, split at line breaks since the
     /// two texts' line breaks may differ ("\r\n" there, "\n" here).
     private static func place(_ fragments: [NSRange], from side: IDEDiffText, rows: [Int: Int], lineStarts: [Int]) -> [NSRange] {

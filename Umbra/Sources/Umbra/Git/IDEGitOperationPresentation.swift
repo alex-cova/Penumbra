@@ -12,6 +12,8 @@ struct IDEGitOperationPresentation: Equatable {
     var leftTitle: String
     var rightTitle: String
     var canSkip: Bool
+    /// How far a rebase is, 0...1, when git says.
+    var fraction: Double?
 
     init(operation: GitOperationState, currentBranch: String?) {
         let head = currentBranch ?? "HEAD"
@@ -58,8 +60,10 @@ struct IDEGitOperationPresentation: Equatable {
         }
         if let step = operation.step, let total = operation.total, total > 0 {
             progress = "\(step) of \(total)"
+            fraction = Double(max(0, step - 1)) / Double(total)
         } else {
             progress = nil
+            fraction = nil
         }
     }
 

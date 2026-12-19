@@ -15,6 +15,9 @@ enum IDEGitSheet: Identifiable {
     case stash(IDEGitStashRequest)
     case reset(IDEGitResetRequest)
     case rebase(IDEGitRebaseRequest)
+    case operation(IDEGitOperationRequest)
+    case undo(IDEGitUndoRequest)
+    case newWorktree(IDEGitNewWorktreeRequest)
     case commitChecks(IDEGitCommitChecksRequest)
     case clone(IDEGitCloneRequest)
     case githubBrowse(IDEGitHubBrowseRequest)
@@ -32,6 +35,9 @@ enum IDEGitSheet: Identifiable {
         case .stash(let value): "stash-\(value.id)"
         case .reset(let value): "reset-\(value.id)"
         case .rebase(let value): "rebase-\(value.id)"
+        case .operation(let value): "operation-\(value.id)"
+        case .undo(let value): "undo-\(value.id)"
+        case .newWorktree(let value): "new-worktree-\(value.id)"
         case .commitChecks(let value): "checks-\(value.id)"
         case .clone(let value): "clone-\(value.id)"
         case .githubBrowse(let value): "github-browse-\(value.id)"
@@ -188,6 +194,20 @@ struct IDEGitCommitChecksRequest: Identifiable {
     let findings: [IDEGitCommitFinding]
     let options: IDEGitCommitOptions
     let message: String
+}
+
+/// A merge, rebase, cherry-pick or branch move, previewed and waiting for a yes.
+struct IDEGitOperationRequest: Identifiable {
+    let id = UUID()
+    let preview: GitOperationPreview
+    let summary: IDEGitOperationSummary
+}
+
+/// Taking back something Umbra did, with what that would change and what stands in the way.
+struct IDEGitUndoRequest: Identifiable {
+    let id = UUID()
+    let record: GitOperationRecord
+    let assessment: GitUndoAssessment
 }
 
 struct IDEGitResetRequest: Identifiable {

@@ -24,10 +24,18 @@ struct IDEGitOperationBanner: View {
                     }
                     Spacer(minLength: 0)
                 }
+                if let fraction = presentation.fraction {
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.linear)
+                        .controlSize(.small)
+                        .accessibilityLabel("Step \(presentation.progress ?? "")")
+                }
                 HStack(spacing: IDEAppearance.Spacing.sm) {
                     if let first = conflicts.first {
-                        Button("Resolve…") { workspace.openMergeTool(forPath: first.path) }
-                            .help("Open the first conflicted file in the merge tool")
+                        Button(conflicts.count > 1 ? "Resolve Next…" : "Resolve…") {
+                            workspace.openMergeTool(forPath: first.path)
+                        }
+                        .help("Open the first conflicted file in the merge tool")
                     }
                     Button("Continue") { gitStatus.requestContinue() }
                         .disabled(!conflicts.isEmpty || gitStatus.isBusy)

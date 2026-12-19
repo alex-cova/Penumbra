@@ -104,7 +104,8 @@ extension IDEWorkspace: IDESessionHost {
         agentPanelWidth = session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth
         mode.isRestoring = true
         restoredSavedWindowMode = session.windowMode != nil
-        mode.current = session.windowMode ?? .editor
+        // The Git workspace is not restored: a window comes back in the editor.
+        mode.current = session.windowMode == .git ? .editor : (session.windowMode ?? .editor)
         mode.aiTab = session.aiTab ?? .code
         mode.showsAIInspector = session.isAIInspectorVisible ?? false
         mode.aiInspectorTab = session.aiInspectorTab ?? .changes

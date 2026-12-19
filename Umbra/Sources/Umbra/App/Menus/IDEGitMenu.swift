@@ -13,6 +13,13 @@ struct IDEGitMenu: View {
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
     var body: some View {
+        if IDEGitPreferences.workspaceEnabled {
+            Button(workspace?.gitWorkspace.isShown == true ? "Back to the Editor" : "Git Workspace", systemImage: "circle.hexagongrid",
+                   action: { workspace?.gitWorkspace.toggle() })
+                .keyboardShortcut("v", modifiers: [.command, .control])
+                .disabled(!(workspace?.gitStatus.isRepository ?? false))
+            Divider()
+        }
         Button("Create Git Repository…", action: { workspace?.promptCreateRepository() })
             .disabled(!(workspace?.hasOpenProject ?? false) || (workspace?.gitStatus.isRepository ?? true))
         Button("Fetch", action: { workspace?.fetchProject() })

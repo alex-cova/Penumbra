@@ -735,7 +735,7 @@ private struct IDECommitFileRow: View {
     }
 }
 
-private enum IDEGitGraphMetrics {
+private enum IDELogGraphMetrics {
     static let laneWidth: CGFloat = 12
     static let rowHeight: CGFloat = 38
     static let palette: [Color] = [
@@ -750,7 +750,7 @@ private enum IDEGitGraphMetrics {
 private struct IDEGitGraphView: View {
     let row: GitGraphRow
 
-    private let metrics = IDEGitGraphMetrics.self
+    private let metrics = IDELogGraphMetrics.self
 
     var body: some View {
         let lanes = min(row.laneCount, 8)
@@ -813,7 +813,7 @@ private struct IDESourceControlCommitRow: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: IDEGitGraphMetrics.rowHeight)
+        .frame(height: IDELogGraphMetrics.rowHeight)
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
         .gitRowFocusStroke(isOn: showsFocus)

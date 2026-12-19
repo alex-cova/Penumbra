@@ -287,9 +287,9 @@ public struct GitRepository: Sendable {
         if let grep, !grep.isEmpty { args += ["--grep=\(grep)", "-i"] }
         if let author, !author.isEmpty { args.append("--author=\(author)") }
         switch scope {
-        case .all: args += ["--all", "--decorate=short"]
-        case .head: args += ["HEAD", "--decorate=short"]
-        case .branch(let name): args += [name, "--decorate=short"]
+        case .all: args += ["--exclude=refs/umbra/*", "--all", "--decorate=short", "--decorate-refs-exclude=refs/umbra/*"]
+        case .head: args += ["HEAD", "--decorate=short", "--decorate-refs-exclude=refs/umbra/*"]
+        case .branch(let name): args += [name, "--decorate=short", "--decorate-refs-exclude=refs/umbra/*"]
         }
         args.append("--")
         if let path { args.append(path) }
@@ -360,6 +360,29 @@ public struct GitRepository: Sendable {
         return GitNameStatusParser.parse(out.text)
     }
 
+    /// The files of a commit with their added and removed line counts, in `commitChanges` order.
+    public func commitChangesWithStats(hash: String) async throws -> [GitChangedFileStat] {
+        async let files = commitChanges(hash: hash)
+        async let numstat = readOnly(["diff-tree", "--root", "-r", "-M", "--numstat", "-z", "--no-commit-id", hash])
+        let counts = GitNumstatParser.parse(try await numstat.text)
+        return try await files.map { file in
+            let stat = counts[file.path]
+            return GitChangedFileStat(file: file, additions: stat?.additions, deletions: stat?.deletions)
+        }
+    }
+
+    /// How many commits `scope` reaches.
+    public func commitCount(scope: GitLogScope = .all) async throws -> Int {
+        var args = ["rev-list", "--count"]
+        switch scope {
+        case .all: args += ["--exclude=refs/umbra/*", "--all"]
+        case .head: args.append("HEAD")
+        case .branch(let name): args.append(name)
+        }
+        args.append("--")
+        return Int(try await readOnly(args).text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
     public func commitDiff(hash: String, path: String) async throws -> String {
         try await readOnly(["--literal-pathspecs", "show", "--no-ext-diff", "--no-textconv", "--format=", "-M", "--first-parent", hash, "--", path]).text
     }
@@ -388,7 +411,7 @@ public struct GitRepository: Sendable {
     }
 
     public func authors(limit: Int = 5000) async throws -> [String] {
-        let out = try await readOnly(["log", "--all", "-n", "\(limit)", "--format=%an"])
+        let out = try await readOnly(["log", "--exclude=refs/umbra/*", "--all", "-n", "\(limit)", "--format=%an"])
         var seen = Set<String>()
         return out.text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init).filter { seen.insert($0).inserted }.sorted {
             $0.localizedCaseInsensitiveCompare($1) == .orderedAscending

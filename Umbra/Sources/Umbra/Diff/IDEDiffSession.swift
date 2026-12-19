@@ -298,25 +298,30 @@ final class IDEDiffSession {
 
     // MARK: Hunks
 
+    /// Why this comparison cannot be staged from the texts on screen, or nil.
+    private func indexRefusal() -> String? {
+        if isRightDirty || request.workingTreePath.flatMap({ readOnlyReasonProvider?($0) }) != nil {
+            return "Save the file before staging hunks. Unsaved editor text is not written to the index."
+        }
+        if request.comparesDistinctPaths {
+            return "This change renames or copies the file. Stage or unstage the whole file."
+        }
+        if readOnlyReason == Self.notUTF8Reason {
+            return "This file is not UTF-8. Stage the whole file instead."
+        }
+        // Umbra ends a line at a bare CR; git does not, so the hunk's line numbers would not be git's.
+        if left.string.contains(Self.bareCarriageReturn) || right.string.contains(Self.bareCarriageReturn) {
+            return "This file contains a lone carriage return, which git does not count as a line break. Stage the whole file instead."
+        }
+        return nil
+    }
+
     /// Stages (or, for HEAD ↔ index, unstages) one chunk: git swaps those lines in the index blob the diff was read from.
     func applyToIndex(chunkAt index: Int) {
         guard let action = request.indexAction, chunks.indices.contains(index),
               let path = request.repositoryRelativePath, let applyIndexPatch else { return }
-        if isRightDirty || request.workingTreePath.flatMap({ readOnlyReasonProvider?($0) }) != nil {
-            message = "Save the file before staging hunks. Unsaved editor text is not written to the index."
-            return
-        }
-        if request.comparesDistinctPaths {
-            message = "This change renames or copies the file. Stage or unstage the whole file."
-            return
-        }
-        if readOnlyReason == Self.notUTF8Reason {
-            message = "This file is not UTF-8. Stage the whole file instead."
-            return
-        }
-        // Umbra ends a line at a bare CR; git does not, so the hunk's line numbers would not be git's.
-        if left.string.contains(Self.bareCarriageReturn) || right.string.contains(Self.bareCarriageReturn) {
-            message = "This file contains a lone carriage return, which git does not count as a line break. Stage the whole file instead."
+        if let refusal = indexRefusal() {
+            message = refusal
             return
         }
         guard let patch = IDEDiffPatchBuilder.patch(for: chunks[index], left: left, right: right, path: path) else {
@@ -326,9 +331,48 @@ final class IDEDiffSession {
         let request = GitHunkApply(
             relativePath: path, baseBlobID: hunkBaseBlobID, patch: patch, reverse: action == .unstage
         )
+        run(request, with: applyIndexPatch)
+    }
+
+    /// The chunks that hold any of the selected lines (0-based lines of the left and right text).
+    func chunkIndexes(touchingLeft selectedLeft: Set<Int>, right selectedRight: Set<Int>) -> [Int] {
+        chunks.indices.filter { index in
+            chunks[index].left.contains { selectedLeft.contains($0) } || chunks[index].right.contains { selectedRight.contains($0) }
+        }
+    }
+
+    /// Stages (or unstages) only the selected lines. The selection must lie in one change: a second
+    /// change would need the index as the first left it, which the blob guard refuses to assume.
+    func applySelectedLines(left selectedLeft: Set<Int>, right selectedRight: Set<Int>) {
+        guard let action = request.indexAction, let path = request.repositoryRelativePath, let applyIndexPatch else { return }
+        if let refusal = indexRefusal() {
+            message = refusal
+            return
+        }
+        let touched = chunkIndexes(touchingLeft: selectedLeft, right: selectedRight)
+        guard let chunk = touched.first else {
+            message = "Select lines inside a change first."
+            return
+        }
+        guard touched.count == 1 else {
+            message = "The selection spans \(touched.count) changes. Select lines inside one change, or stage the hunks."
+            return
+        }
+        do {
+            let patch = try IDEDiffPatchBuilder.selectedLinesPatch(
+                for: chunks[chunk], left: left, right: right, path: path,
+                direction: action == .stage ? .stage : .unstage, selectedLeft: selectedLeft, selectedRight: selectedRight
+            )
+            run(GitHunkApply(relativePath: path, baseBlobID: hunkBaseBlobID, patch: patch, reverse: false), with: applyIndexPatch)
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        }
+    }
+
+    private func run(_ request: GitHunkApply, with apply: @escaping @MainActor (GitHunkApply) async -> String?) {
         isBusy = true
         Task { [weak self] in
-            let failure = await applyIndexPatch(request)
+            let failure = await apply(request)
             guard let self else { return }
             self.isBusy = false
             self.message = failure

@@ -12,6 +12,8 @@ struct IDEConflictRow: View {
     let onTakeTheirs: () -> Void
     let onOpenFile: () -> Void
 
+    private var kind: IDEGitConflictKind { IDEGitConflictKind(indexCode: change.indexCode, worktreeCode: change.worktreeCode) }
+
     var body: some View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -29,10 +31,27 @@ struct IDEConflictRow: View {
                 .lineLimit(1)
                 .truncationMode(.head)
                 .accessibilityHidden(true)
+            if let summary = kind.summary {
+                Text(summary)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.gitConflict)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 0)
-            Button("Merge…", action: onMerge)
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
+            if kind.canMerge {
+                Button("Merge…", action: onMerge)
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+            } else {
+                Button(kind.yoursLabel, action: onTakeYours)
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                if !kind.hasOneAnswer {
+                    Button(kind.theirsLabel, action: onTakeTheirs)
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                }
+            }
         }
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.vertical, 3)
@@ -41,19 +60,22 @@ struct IDEConflictRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(spokenLabel)
-        .onTapGesture(count: 2, perform: onMerge)
+        .onTapGesture(count: 2) { if kind.canMerge { onMerge() } }
         .onTapGesture { onSelect?() }
         .contextMenu {
-            Button("Merge…", action: onMerge)
-            Divider()
-            Button("Accept Yours", action: onTakeYours)
-            Button("Accept Theirs", action: onTakeTheirs)
+            if kind.canMerge {
+                Button("Merge…", action: onMerge)
+                Divider()
+            }
+            Button(kind.yoursLabel, action: onTakeYours)
+            if !kind.hasOneAnswer { Button(kind.theirsLabel, action: onTakeTheirs) }
             Divider()
             Button("Open File", action: onOpenFile)
         }
     }
 
     private var spokenLabel: String {
-        change.presentation(in: .conflict).accessibilityLabel(path: change.relativePath, section: .conflict)
+        let base = change.presentation(in: .conflict).accessibilityLabel(path: change.relativePath, section: .conflict)
+        return kind.summary.map { "\(base), \($0)" } ?? base
     }
 }

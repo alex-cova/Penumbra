@@ -114,6 +114,24 @@ struct IDEGitBranchPopup: View {
         ForEach(IDEGitBranchPopupKeyboard.Action.allCases, id: \.id) { action in
             actionRow(action)
         }
+        if workspace.gitWorkspace.isAvailable {
+            Button {
+                isPresented = false
+                workspace.gitWorkspace.show()
+            } label: {
+                HStack(spacing: IDEAppearance.Spacing.sm) {
+                    Image(systemName: "circle.hexagongrid").frame(width: 16).foregroundStyle(IDEAppearance.ColorToken.muted)
+                    Text("Git Workspace")
+                    Spacer(minLength: 0)
+                }
+                .font(IDEAppearance.Typography.body)
+                .padding(.horizontal, IDEAppearance.Spacing.sm)
+                .padding(.vertical, IDEAppearance.Spacing.xs)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
         Rectangle().fill(IDEAppearance.ColorToken.border).frame(height: 1).padding(.vertical, IDEAppearance.Spacing.xs)
     }
 
@@ -246,62 +264,7 @@ struct IDEGitBranchPopup: View {
 
     @ViewBuilder
     private func branchMenu(_ branch: GitBranch) -> some View {
-        if !branch.isCurrent {
-            Button("Checkout") { isPresented = false; gitStatus.checkout(branch) }
-        }
-        Button("New Branch from \(branch.name)…") { promptNewBranch(from: branch.name) }
-        if !branch.isCurrent {
-            Divider()
-            Button("Compare with \(gitStatus.currentBranch ?? "Current")") {
-                isPresented = false
-                gitStatus.compare(with: branch.name)
-            }
-            Button("Show Diff with Working Tree") {
-                isPresented = false
-                workspace.diffs.openWorkingTreeDiff(against: .ref(branch.name), title: branch.name)
-            }
-        }
-        if branch.kind == .remote || branch.upstream != nil {
-            Button("Open on Web") { workspace.openBranchOnWeb(branch.shortName) }
-        }
-        if !branch.isCurrent {
-            Divider()
-            Button("Merge \(branch.name) into \(gitStatus.currentBranch ?? "Current")") {
-                isPresented = false
-                gitStatus.merge(branch.name)
-            }
-            Button("Rebase \(gitStatus.currentBranch ?? "Current") onto \(branch.name)") {
-                isPresented = false
-                gitStatus.rebase(onto: branch.name)
-            }
-            .disabled(gitStatus.currentBranch == nil)
-        }
-        if branch.kind == .local {
-            Divider()
-            Button("Rename…") {
-                gitStatus.sheets.present(.textPrompt(IDEGitTextPrompt(
-                    title: "Rename Branch", message: "New name for \(branch.name).", placeholder: "Branch name",
-                    initial: branch.name, confirmTitle: "Rename",
-                    action: { gitStatus.renameBranch(branch.name, to: $0) }
-                )))
-            }
-            if !branch.isCurrent {
-                Button("Delete", role: .destructive) { gitStatus.deleteBranch(branch.name) }
-                    .disabled(IDEGitPreferences.isProtected(branch.name))
-            }
-        } else {
-            Divider()
-            Button("Delete from \(branch.remoteName ?? "Remote")…", role: .destructive) {
-                gitStatus.sheets.present(.confirm(IDEGitConfirmation(
-                    title: "Delete Remote Branch?",
-                    message: "\(branch.name) will be deleted on the remote for everyone.",
-                    confirmTitle: "Delete",
-                    isDestructive: true,
-                    action: { gitStatus.deleteRemoteBranch(branch) }
-                )))
-            }
-            .disabled(IDEGitPreferences.isProtected(branch.shortName))
-        }
+        IDEGitBranchMenu(branch: branch, dismiss: { isPresented = false })
     }
 
     private func handleListKey(_ press: KeyPress) -> KeyPress.Result {
@@ -388,22 +351,6 @@ struct IDEGitBranchPopup: View {
 
     private func promptNewBranch(from base: String?) {
         isPresented = false
-        gitStatus.sheets.present(.textPrompt(IDEGitTextPrompt(
-            title: "New Branch",
-            message: base.map { "Create a branch from \($0) and switch to it." } ?? "Create a branch at HEAD and switch to it.",
-            placeholder: "Branch name",
-            confirmTitle: "Create",
-            validate: { name in
-                let trimmed = name.trimmingCharacters(in: .whitespaces)
-                if trimmed.isEmpty { return "Enter a branch name." }
-                if trimmed.hasPrefix("-") { return "A branch name cannot start with a dash." }
-                if trimmed.contains(" ") { return "A branch name cannot contain spaces." }
-                if gitStatus.branchInfos.contains(where: { $0.kind == .local && $0.name == trimmed }) {
-                    return "A branch named \(trimmed) already exists."
-                }
-                return nil
-            },
-            action: { gitStatus.createBranch($0, from: base) }
-        )))
+        gitStatus.requestNewBranchPrompt(from: base)
     }
 }

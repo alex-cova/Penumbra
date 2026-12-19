@@ -8,6 +8,10 @@ struct IDEGitSettingsSection: View {
     @State private var protectedBranches = UserDefaults.standard.string(forKey: IDEGitPreferences.protectedBranchesKey)
         ?? IDEGitPreferences.defaultProtectedBranches
     @State private var fetchMinutes = IDEGitPreferences.fetchIntervalMinutes
+    @State private var retentionDays = IDEGitPreferences.recoveryRetentionDays
+    @State private var keepsBackups = IDEGitPreferences.keepsRecoveryReferences
+    @State private var writesCommitGraph = IDEGitPreferences.writesCommitGraph
+    @State private var workspaceEnabled = UserDefaults.standard.bool(forKey: IDEGitPreferences.workspaceEnabledKey)
 
     var body: some View {
         IDESettingsSection(
@@ -37,6 +41,32 @@ struct IDEGitSettingsSection: View {
                 valueWidth: 56, valueSuffix: " min"
             )
             .onChange(of: fetchMinutes) { IDEGitPreferences.fetchIntervalMinutes = fetchMinutes }
+            IDESettingsToggle(
+                "Keep Undo Backups in the Repository",
+                isOn: $keepsBackups,
+                detail: "Writes refs/umbra/recovery/* so a reset or deleted branch can be undone after git cleans up. " +
+                    "They are real references: other Git tools list them and git push --mirror sends them. Off by default; Undo History works without them while git still has the commits."
+            )
+            .onChange(of: keepsBackups) { IDEGitPreferences.keepsRecoveryReferences = keepsBackups }
+            IDEPreferencesStepper(
+                title: "Keep Backups For", value: $retentionDays, range: 1...365, step: 1,
+                valueWidth: 64, valueSuffix: " days"
+            )
+            .disabled(!keepsBackups)
+            .onChange(of: retentionDays) { IDEGitPreferences.recoveryRetentionDays = retentionDays }
+            IDESettingsToggle(
+                "Speed Up History in Large Repositories",
+                isOn: $writesCommitGraph,
+                detail: "Writes git's commit-graph cache (.git/objects/info/commit-graph) once for a repository of 20,000 commits or more that has none. " +
+                    "It is a cache file, not a reference: pushes never send it, git rebuilds it during gc, and deleting it is safe. It is shown in the Git console."
+            )
+            .onChange(of: writesCommitGraph) { IDEGitPreferences.writesCommitGraph = writesCommitGraph }
+            IDESettingsToggle(
+                "Git Workspace (Preview)",
+                isOn: $workspaceEnabled,
+                detail: "A full-window history graph with a ref sidebar, commit inspector and staging. Shows Git ▸ Git Workspace."
+            )
+            .onChange(of: workspaceEnabled) { IDEGitPreferences.workspaceEnabled = workspaceEnabled }
         }
     }
 }

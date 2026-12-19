@@ -324,6 +324,15 @@ final class IDEMergeViewerView: NSView {
         session?.resultTextDidChange()
     }
 
+    /// Keeps both sides of the conflict at the caret (the left lines, then the right ones), or the next
+    /// open one.
+    func acceptBothAtCaret() {
+        guard let session, session.state == .ready else { return }
+        let line = (resultTextView.textLocation(at: resultTextView.selectedRange.location)?.lineNumber ?? 0)
+        guard let index = session.conflictIndex(near: line), let both = session.bothReplacement(forConflictAt: index) else { return }
+        replaceResult(both.range, with: both.text, append: false)
+    }
+
     /// Takes every change of `side` that does not conflict with the other side, bottom first so the
     /// lines of the earlier ones stay where they are.
     func applyNonConflicting(from side: IDEMergeSide?) {
@@ -546,6 +555,10 @@ struct IDEMergeToolbar: View {
                 Button("Apply Non-Conflicting Changes from Right") { model.viewer?.applyNonConflicting(from: .right) }
                 Button("Apply All Non-Conflicting Changes") { model.viewer?.applyNonConflicting(from: nil) }
             }
+            Button("Accept Both") { model.viewer?.acceptBothAtCaret() }
+                .buttonStyle(.borderless)
+                .disabled(model.unresolved == 0)
+                .help("Keep both sides of the conflict at the caret: the left lines, then the right ones")
             Divider().frame(height: 14)
             Button("Accept Left") { model.viewer?.acceptWhole(.left) }
                 .buttonStyle(.borderless)

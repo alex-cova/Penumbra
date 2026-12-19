@@ -102,6 +102,32 @@ public enum GitNameStatusParser {
     }
 }
 
+/// `git diff-tree -r -M --numstat -z`: `added<TAB>removed<TAB>path<NUL>`, and for a rename
+/// `added<TAB>removed<TAB><NUL>old<NUL>new<NUL>`. Binary files report `-` for both counts.
+/// The result is keyed by the new path.
+public enum GitNumstatParser {
+    public static func parse(_ output: String) -> [String: (additions: Int?, deletions: Int?)] {
+        let tokens = output.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        var result: [String: (additions: Int?, deletions: Int?)] = [:]
+        var index = 0
+        while index < tokens.count {
+            let parts = tokens[index].split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            index += 1
+            guard parts.count == 3 else { continue }
+            let additions = Int(parts[0])
+            let deletions = Int(parts[1])
+            if parts[2].isEmpty {
+                guard index + 1 < tokens.count else { break }
+                result[tokens[index + 1]] = (additions, deletions)
+                index += 2
+            } else {
+                result[String(parts[2])] = (additions, deletions)
+            }
+        }
+        return result
+    }
+}
+
 /// `git blame --porcelain`. Commit details appear only the first time a commit is seen, so they
 /// are cached by hash; `filename` and the original line belong to each line group and are read
 /// per group. The result is indexed by final line (0-based).

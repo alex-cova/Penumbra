@@ -18,5 +18,6 @@ extension IDEWorkspace: IDETabsHost {
     func leaveOverlaysForEditor() {
         agent.dismissPage()
         leaveTerminalModeForEditor()
+        mode.leaveGitModeForEditor()
     }
 }

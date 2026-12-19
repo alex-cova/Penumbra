@@ -58,16 +58,16 @@ public struct IDERootView: View {
         if splitChat {
             panels.append(.init(panel: .chatSplit, width: aiChatSplitWidth))
         }
-        if workspace.sidebar.showsSidebar, !isTerminalMode, !splitChat {
+        if workspace.sidebar.showsSidebar, !coversWindow, !splitChat {
             panels.append(.init(panel: .sidebar, width: sidebarWidth))
         }
-        if workspace.swiftUIPreview.isVisible, !splitChat, !isTerminalMode, workspace.swiftUIPreview.session != nil {
+        if workspace.swiftUIPreview.isVisible, !splitChat, !coversWindow, workspace.swiftUIPreview.session != nil {
             panels.append(.init(panel: .swiftUIPreview, width: swiftUIPreviewWidth))
         }
         if isAgentDocked {
             panels.append(.init(panel: .agent, width: agentPanelWidth, minWidth: IDEAgentLayoutMetrics.dockMinWidth))
         }
-        if workspace.sidebar.showsProjectSidebar, !splitChat, !isTerminalMode, workspace.projectSystems.active != nil {
+        if workspace.sidebar.showsProjectSidebar, !splitChat, !coversWindow, workspace.projectSystems.active != nil {
             panels.append(.init(panel: .project, width: projectSidebarWidth))
         }
         return IDESidePanelFit(rowWidth: panelRow.width, panels: panels)
@@ -78,10 +78,15 @@ public struct IDERootView: View {
     /// The terminal covers the window: the sidebars, side panels and status bar step aside, and the
     /// expanded bottom panel (below) is the content.
     private var isTerminalMode: Bool { workspace.mode.isTerminalMode }
+    /// The Git workspace covers the window like AI mode: the editor stays mounted and invisible underneath.
+    private var isGitMode: Bool { workspace.mode.isGitMode }
+    /// Terminal mode and the Git workspace both take the whole window: the sidebars, side panels and
+    /// status bar step aside.
+    private var coversWindow: Bool { isTerminalMode || isGitMode }
     private var isAgentPageShown: Bool { workspace.agent.coversEditor && workspace.hasOpenProject && !isAIMode }
     private var isAgentDocked: Bool {
         workspace.agent.isPanelVisible && workspace.agent.isDocked && workspace.hasOpenProject
-            && !isAIMode && !isTerminalMode
+            && !isAIMode && !coversWindow
     }
 
     public var body: some View {
@@ -168,7 +173,7 @@ public struct IDERootView: View {
                     // panel: hiding it clips it to no width while its content keeps its own width,
                     // so showing it again is a resize of the editor, not a new Explorer (building
                     // one cost ~40 ms per toggle), and the Explorer keeps its filter and scroll.
-                    let shown = workspace.sidebar.showsSidebar && !isTerminalMode && !splitChat
+                    let shown = workspace.sidebar.showsSidebar && !coversWindow && !splitChat
                     IDELeftSidebar()
                         .frame(width: fittedSidebarWidth)
                         .idePanel()
@@ -279,7 +284,7 @@ public struct IDERootView: View {
                     workspace.editorAreaSize = $0
                 }
 
-                if workspace.swiftUIPreview.isVisible, !splitChat, !isTerminalMode, let preview = workspace.swiftUIPreview.session {
+                if workspace.swiftUIPreview.isVisible, !splitChat, !coversWindow, let preview = workspace.swiftUIPreview.session {
                     IDESidebarResizeHandle(
                         width: fit.binding(.swiftUIPreview, $swiftUIPreviewWidth), edge: .trailing,
                         maxWidth: { sidePanelFit.maxWidth(of: .swiftUIPreview) }
@@ -310,7 +315,7 @@ public struct IDERootView: View {
                         .allowsHitTesting(workspace.chromeOpacity > 0.05)
                 }
 
-                if workspace.sidebar.showsProjectSidebar, !splitChat, !isTerminalMode, let projectSystem = workspace.projectSystems.active {
+                if workspace.sidebar.showsProjectSidebar, !splitChat, !coversWindow, let projectSystem = workspace.projectSystems.active {
                     IDESidebarResizeHandle(
                         width: fit.binding(.project, $projectSidebarWidth), edge: .trailing,
                         maxWidth: { sidePanelFit.maxWidth(of: .project) }
@@ -339,6 +344,7 @@ public struct IDERootView: View {
             // and Hide All Tool Windows all move the same way. Mounted panels share the fade above.
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsSidebar)
             .ideAnimation(IDEAppearance.Motion.pane, value: isTerminalMode)
+            .ideAnimation(IDEAppearance.Motion.pane, value: isGitMode)
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentPageShown)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.bottomPanel.isVisible)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.bottomPanel.isExpanded)
@@ -346,18 +352,22 @@ public struct IDERootView: View {
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentDocked)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsProjectSidebar)
             // AI mode covers the editor, which stays mounted: its carets and scroll positions survive.
-            .opacity(isAIMode && !splitChat ? 0 : 1)
-            .allowsHitTesting(!isAIMode || splitChat)
-            .accessibilityHidden(isAIMode && !splitChat)
+            .opacity((isAIMode && !splitChat) || isGitMode ? 0 : 1)
+            .allowsHitTesting((!isAIMode || splitChat) && !isGitMode)
+            .accessibilityHidden((isAIMode && !splitChat) || isGitMode)
             .overlay(alignment: .leading) {
                 if isAIMode {
                     IDEAIModeView(sidebarWidth: $sidebarWidth, inspectorWidth: $aiInspectorWidth)
                         .frame(width: splitChat ? fittedChatWidth : nil)
                         .opacity(workspace.chromeOpacity)
                 }
+                if isGitMode {
+                    IDEGitWorkspaceView()
+                        .opacity(workspace.chromeOpacity)
+                }
             }
 
-            if !isAIMode && !isTerminalMode {
+            if !isAIMode && !coversWindow {
                 IDEStatusBarPanel()
                     // The status bar's menus are native controls; a new scheme rebuilds them.
                     .id(IDEAppearance.scheme.id)

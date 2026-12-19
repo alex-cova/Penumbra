@@ -63,6 +63,13 @@ private struct IDESidebarTabBar: View {
                 }
             }
 
+            if workspace.gitWorkspace.isAvailable {
+                Button { workspace.gitWorkspace.show() } label: { Image(systemName: "circle.hexagongrid") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .help("Open the Git workspace (⌃⌘V)")
+                    .accessibilityLabel("Git Workspace")
+            }
             addMenu
                 .disabled(workspace.sidebar.reopenableSidebarTabs.isEmpty)
                 .opacity(workspace.sidebar.reopenableSidebarTabs.isEmpty ? IDEAppearance.Opacity.disabled : 1)

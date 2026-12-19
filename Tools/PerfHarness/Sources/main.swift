@@ -71,6 +71,7 @@ func printUsageAndExit() -> Never {
       enter-session <path|synthetic> [--theme ID] [--lines N] [--samples N] [--hold-seconds S] [--enter-only] [--diagnostics N]
       markdown-preview <path|synthetic> [--sections N] [--samples N]
       multicaret synthetic [--lines N] [--samples N] [--carets 1,10,100,1000,10000] [--ops type,backspace,enter,undo]
+      git-graph [--commits N] [--refs N] [--open N] [--merge-percent N] [--samples N] [--keep]
 
     scroll-frames and snapshot-metal host an NSWindow and drive the Metal path; they are
     manual / nightly (print numbers, never fail on frame time). Use `synthetic` for a
@@ -95,6 +96,16 @@ if let command = arguments.first, command == "hex-scroll" || command == "hex-sea
         try HexPerf.run(command: command, arguments: Array(arguments.dropFirst()))
     } catch {
         FileHandle.standardError.write("hex-perf: \(error)\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(0)
+}
+if let command = arguments.first, command == "git-graph" {
+    // No path: it builds its own repository.
+    do {
+        try GitGraphProfile.run(arguments: Array(arguments.dropFirst()))
+    } catch {
+        FileHandle.standardError.write("git-graph: \(error)\n".data(using: .utf8)!)
         exit(1)
     }
     exit(0)

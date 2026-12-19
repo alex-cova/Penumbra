@@ -207,6 +207,7 @@ extension IDEWorkspace {
         if alreadyVisible {
             agent.dismissPage()
             mode.leaveTerminalModeForEditor()
+            mode.leaveGitModeForEditor()
             showsWelcome = false
         } else {
             selectTab(document.id, in: pane.id)

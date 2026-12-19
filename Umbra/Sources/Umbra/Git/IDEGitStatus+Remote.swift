@@ -245,7 +245,7 @@ extension IDEGitStatusModel {
         runGitAction({ repo in
             _ = try await repo.deleteBranch(name, force: force)
             return "Deleted branch \(name)"
-        }, onFailure: { [weak self] message in
+        }, journal: "Delete branch \(name)", onFailure: { [weak self] message in
             guard !force, message.contains("not fully merged") else { return }
             self?.sheets.present(.confirm(IDEGitConfirmation(
                 title: "Delete Unmerged Branch?",

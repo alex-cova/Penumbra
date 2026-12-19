@@ -39,7 +39,7 @@ extension IDEGitStatusModel {
             case .restoredWithConflicts: return "Merged \(branch); your local changes conflict (see Changes)"
             case .keptInStash: return "Merged \(branch); your local changes are kept in the stash"
             }
-        }, onSuccess: { [weak self] in
+        }, journal: "Merge", onSuccess: { [weak self] in
             self?.onWorkingTreeChanged?()
             self?.loadStashes()
         })
@@ -139,7 +139,7 @@ extension IDEGitStatusModel {
 
     /// Runs a merge, rebase, continue or skip. A stop (conflicts) is reported, not failed, and the
     /// banner takes over from the refresh that follows.
-    private func runIntegration(
+    func runIntegration(
         _ name: String,
         failureHint: (@MainActor (String) -> Void)?,
         _ operation: @escaping @Sendable (GitRepository) async throws -> GitIntegrationResult
@@ -156,7 +156,7 @@ extension IDEGitStatusModel {
                     ? "\(name) stopped: \(count) \(count == 1 ? "file has" : "files have") conflicts"
                     : "\(name) stopped: continue or abort from the banner"
             }
-        }, onSuccess: { [weak self] in
+        }, journal: name, onSuccess: { [weak self] in
             self?.onWorkingTreeChanged?()
         }, onFailure: { [weak self] message in
             self?.onWorkingTreeChanged?()

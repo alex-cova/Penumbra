@@ -140,6 +140,7 @@ let package = Package(
                 "Diagrams/CLAUDE.md",
                 "Diff/CLAUDE.md",
                 "Git/CLAUDE.md",
+                "GitWorkspace/CLAUDE.md",
                 "HTTP/CLAUDE.md",
                 "Inspections/CLAUDE.md",
                 "Languages/CLAUDE.md",
