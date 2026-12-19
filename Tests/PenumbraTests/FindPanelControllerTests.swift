@@ -228,6 +228,28 @@ final class FindPanelControllerTests: XCTestCase {
         XCTAssertEqual(target.text as String, "host:user box:other")
     }
 
+    func testWholeWordSkipsMatchesInsideLongerWords() async {
+        let target = FakeFindTarget(text: "cat concat cat")
+        let controller = FindPanelController(target: target)
+        controller.panelView.onWholeWordChanged?(true)
+        controller.show(initialQuery: "cat")
+        await waitForImmediateSearch()
+
+        XCTAssertEqual(controller.panelView.matchLabelText, "1/2")
+    }
+
+    func testNoResultsStateFollowsTheQuery() async {
+        let target = FakeFindTarget(text: "alpha")
+        let controller = FindPanelController(target: target)
+        controller.show(initialQuery: "zzz")
+        await waitForImmediateSearch()
+        XCTAssertTrue(controller.panelView.showsNoResults)
+
+        controller.panelView.onFindTextChanged?("alp")
+        await waitForDebounce()
+        XCTAssertFalse(controller.panelView.showsNoResults)
+    }
+
     func testHidingCancelsInFlightSearch() async {
         let target = FakeFindTarget(text: "needle hay needle")
         let controller = FindPanelController(target: target)

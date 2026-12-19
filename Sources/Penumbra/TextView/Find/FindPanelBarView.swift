@@ -1,10 +1,15 @@
 import Foundation
 @preconcurrency import AppKit
 
-/// The find/replace bar's content. Every color comes from the active `Theme`'s `findBar*`
-/// members (see `Theme.swift`) via `apply(theme:)`, so it always matches the host app's palette
-/// instead of falling back to stock AppKit chrome — no bezeled/bordered system text fields,
-/// titled `NSButton`s, or checkboxes.
+/// The find/replace bar's content, laid out like IntelliJ's and Zed's:
+///
+///     ⌄ [ Find…                          Aa  W  .* ]   3/12   ↑ ↓  ⟲  ✕
+///       [ Replace with…                           ]   [Replace] [Replace All]
+///
+/// The chevron shows and hides the replace row; the match options sit inside the find field.
+/// Every color comes from the active `Theme`'s `findBar*` members (see `Theme.swift`) via
+/// `apply(theme:)`, so it always matches the host app's palette instead of falling back to stock
+/// AppKit chrome — no bezeled system text fields, titled `NSButton`s or checkboxes.
 final class FindPanelBarView: NSView, NSTextFieldDelegate {
     var onFindTextChanged: ((String) -> Void)?
     var onReplaceTextChanged: ((String) -> Void)?
@@ -15,14 +20,17 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
     var onClose: (() -> Void)?
     var onModeChanged: ((FindPanelMode) -> Void)?
     var onMatchCaseChanged: ((Bool) -> Void)?
+    var onWholeWordChanged: ((Bool) -> Void)?
     var onWrapAroundChanged: ((Bool) -> Void)?
     var onUsesRegularExpressionChanged: ((Bool) -> Void)?
 
     var mode: FindPanelMode = .find {
         didSet {
-            replaceFieldContainer.isHidden = mode == .find
-            replaceButton.isHidden = mode == .find
-            replaceAllButton.isHidden = mode == .find
+            let showsReplace = mode == .replace
+            replaceFieldContainer.isHidden = !showsReplace
+            replaceButton.isHidden = !showsReplace
+            replaceAllButton.isHidden = !showsReplace
+            updateDisclosureButton()
             invalidateIntrinsicContentSize()
             needsLayout = true
         }
@@ -51,9 +59,23 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// True while a non-empty query matches nothing (or is an invalid pattern): the count and the
+    /// find field's border turn to the error color, like IntelliJ's red "0 results".
+    var showsNoResults = false {
+        didSet {
+            guard showsNoResults != oldValue else { return }
+            applyNoResultsAppearance()
+        }
+    }
+
     var isMatchCaseEnabled: Bool {
         get { matchCaseButton.state == .on }
         set { matchCaseButton.state = newValue ? .on : .off }
+    }
+
+    var isWholeWordEnabled: Bool {
+        get { wholeWordButton.state == .on }
+        set { wholeWordButton.state = newValue ? .on : .off }
     }
 
     var isWrapAroundEnabled: Bool {
@@ -66,18 +88,32 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
         set { regexButton.state = newValue ? .on : .off }
     }
 
+    // Metrics shared by `layout()` and `intrinsicContentSize`.
+    private static let horizontalPadding: CGFloat = 10
+    private static let verticalPadding: CGFloat = 7
+    private static let rowHeight: CGFloat = 26
+    private static let rowSpacing: CGFloat = 6
+    private static let controlHeight: CGFloat = 20
+    private static let optionWidth: CGFloat = 26
+    private static let optionSpacing: CGFloat = 2
+    private static let optionsTrailingInset: CGFloat = 4
+    private static let iconSize: CGFloat = 22
+    private static let matchLabelWidth: CGFloat = 64
+    private static let minimumFieldWidth: CGFloat = 160
+
     let findField = FindPanelTextField()
     let replaceField = FindPanelTextField()
     private let findFieldContainer: FindPanelFieldContainer
     private let replaceFieldContainer: FindPanelFieldContainer
+    private let disclosureButton = FindPanelIconButton(symbolName: "chevron.right", accessibilityLabel: "Show Replace")
     private let matchLabel = NSTextField(labelWithString: "")
-    private let previousButton = FindPanelIconButton(symbolName: "chevron.up", accessibilityLabel: "Previous Match")
-    private let nextButton = FindPanelIconButton(symbolName: "chevron.down", accessibilityLabel: "Next Match")
-    private let closeButton = FindPanelIconButton(symbolName: "xmark", accessibilityLabel: "Close")
-    private let replaceButton = NSButton(title: "Replace", target: nil, action: nil)
-    private let replaceAllButton = NSButton(title: "All", target: nil, action: nil)
-    private let modeControl = NSSegmentedControl(labels: ["Find", "Replace"], trackingMode: .selectOne, target: nil, action: nil)
+    private let previousButton = FindPanelIconButton(symbolName: "chevron.up", accessibilityLabel: "Previous Match", toolTip: "Previous Match (⇧↩)")
+    private let nextButton = FindPanelIconButton(symbolName: "chevron.down", accessibilityLabel: "Next Match", toolTip: "Next Match (↩)")
+    private let closeButton = FindPanelIconButton(symbolName: "xmark", accessibilityLabel: "Close", toolTip: "Close (⎋)")
+    private let replaceButton = FindPanelTextButton(title: "Replace", accessibilityLabel: "Replace")
+    private let replaceAllButton = FindPanelTextButton(title: "Replace All", accessibilityLabel: "Replace All")
     private let matchCaseButton = FindPanelToggleButton(title: "Aa", accessibilityLabel: "Match Case")
+    private let wholeWordButton = FindPanelToggleButton(title: "W", accessibilityLabel: "Whole Word", underlined: true)
     private let regexButton = FindPanelToggleButton(title: ".*", accessibilityLabel: "Use Regular Expression")
     private let wrapAroundButton = FindPanelToggleButton(symbolName: "repeat", accessibilityLabel: "Wrap Around")
     private let hairlineView = NSView()
@@ -89,7 +125,7 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
         super.init(frame: frameRect)
         wantsLayer = true
         findField.placeholderString = "Find"
-        replaceField.placeholderString = "Replace"
+        replaceField.placeholderString = "Replace with…"
         findField.onReturn = { [weak self] shiftHeld in
             if shiftHeld {
                 self?.onPrevious?()
@@ -103,26 +139,39 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
         // fields' own `keyDown` never sees Return or Escape; the delegate's command hook does.
         findField.delegate = self
         replaceField.delegate = self
-        matchLabel.font = .systemFont(ofSize: 11)
-        [previousButton, nextButton, closeButton].forEach { $0.target = self }
-        previousButton.action = #selector(previousClicked)
-        nextButton.action = #selector(nextClicked)
+        matchLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        matchLabel.alignment = .right
+        matchLabel.lineBreakMode = .byTruncatingHead
+        matchLabel.setAccessibilityLabel("Match Count")
+        findFieldContainer.trailingInset = Self.optionsWidth + Self.optionsTrailingInset
         [previousButton, nextButton, replaceButton, replaceAllButton].forEach { $0.isEnabled = false }
-        closeButton.action = #selector(closeClicked)
-        [replaceButton, replaceAllButton].forEach { $0.bezelStyle = .rounded }
-        modeControl.selectedSegment = 0
         wrapAroundButton.state = .on
-        [hairlineView, findFieldContainer, replaceFieldContainer, matchLabel, modeControl,
-         matchCaseButton, wrapAroundButton, regexButton,
-         previousButton, nextButton, replaceButton, replaceAllButton, closeButton].forEach(addSubview)
+        wrapAroundButton.toolTip = "Wrap Around"
+        matchCaseButton.toolTip = "Match Case"
+        wholeWordButton.toolTip = "Whole Word"
+        regexButton.toolTip = "Regular Expression"
+        replaceButton.toolTip = "Replace (↩)"
+        replaceAllButton.toolTip = "Replace All"
+        [hairlineView, findFieldContainer, replaceFieldContainer, matchLabel, disclosureButton,
+         previousButton, nextButton, wrapAroundButton, closeButton, replaceButton, replaceAllButton,
+         matchCaseButton, wholeWordButton, regexButton].forEach(addSubview)
+        // The options are drawn over the find field, so they must come after its container.
+        disclosureButton.target = self
+        disclosureButton.action = #selector(disclosureClicked)
+        previousButton.target = self
+        previousButton.action = #selector(previousClicked)
+        nextButton.target = self
+        nextButton.action = #selector(nextClicked)
+        closeButton.target = self
+        closeButton.action = #selector(closeClicked)
         replaceButton.target = self
         replaceButton.action = #selector(replaceClicked)
         replaceAllButton.target = self
         replaceAllButton.action = #selector(replaceAllClicked)
-        modeControl.target = self
-        modeControl.action = #selector(modeChanged)
         matchCaseButton.target = self
         matchCaseButton.action = #selector(matchCaseChanged)
+        wholeWordButton.target = self
+        wholeWordButton.action = #selector(wholeWordChanged)
         wrapAroundButton.target = self
         wrapAroundButton.action = #selector(wrapAroundChanged)
         regexButton.target = self
@@ -138,6 +187,7 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
         replaceFieldContainer.isHidden = true
         replaceButton.isHidden = true
         replaceAllButton.isHidden = true
+        updateDisclosureButton()
         apply(theme: theme)
     }
 
@@ -150,8 +200,8 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
     }
 
     /// Applies every `findBar*` color from `theme` — background, hairline, field chrome, text,
-    /// and the toggle pills' accent — so the bar matches the host app instead of a fixed system
-    /// look. Called once at init and again whenever `TextView.theme` is reassigned.
+    /// and the toggles' accent — so the bar matches the host app instead of a fixed system look.
+    /// Called once at init and again whenever `TextView.theme` is reassigned.
     func apply(theme: Theme) {
         self.theme = theme
         // Reassigning an equal appearance does not re-enter `viewDidChangeEffectiveAppearance`.
@@ -159,6 +209,7 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
             appearance = theme.findBarAppearance
         }
         layer?.backgroundColor = theme.findBarBackgroundColor.cgColor
+        hairlineView.wantsLayer = true
         hairlineView.layer?.backgroundColor = theme.findBarHairlineColor.cgColor
         [findFieldContainer, replaceFieldContainer].forEach {
             $0.apply(
@@ -169,13 +220,21 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
                 placeholderColor: theme.findBarMutedTextColor
             )
         }
-        matchLabel.textColor = theme.findBarMutedTextColor
-        [previousButton, nextButton, closeButton].forEach { $0.tintColor = theme.findBarMutedTextColor }
-        [matchCaseButton, wrapAroundButton, regexButton].forEach {
+        [disclosureButton, previousButton, nextButton, closeButton].forEach {
+            $0.tintColor = theme.findBarMutedTextColor
+            $0.hoverColor = theme.findBarTextColor
+        }
+        [matchCaseButton, wholeWordButton, regexButton, wrapAroundButton].forEach {
             $0.accentColor = theme.findBarAccentColor
             $0.mutedColor = theme.findBarMutedTextColor
+            $0.hoverColor = theme.findBarTextColor
         }
-        [replaceButton, replaceAllButton].forEach { $0.contentTintColor = theme.findBarTextColor }
+        [replaceButton, replaceAllButton].forEach {
+            $0.textColor = theme.findBarTextColor
+            $0.borderColor = theme.findBarFieldBorderColor
+            $0.fillColor = theme.findBarFieldBackgroundColor
+        }
+        applyNoResultsAppearance()
     }
 
     /// `layer?.backgroundColor` above is baked to `CGColor` once, so a dynamic
@@ -186,61 +245,71 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
         apply(theme: theme)
     }
 
+    private func applyNoResultsAppearance() {
+        let error = NSColor.systemRed
+        matchLabel.textColor = showsNoResults ? error : theme.findBarMutedTextColor
+        findFieldContainer.errorColor = showsNoResults ? error : nil
+    }
+
+    private func updateDisclosureButton() {
+        let isExpanded = mode == .replace
+        disclosureButton.setSymbol(isExpanded ? "chevron.down" : "chevron.right",
+                                   accessibilityLabel: isExpanded ? "Hide Replace" : "Show Replace")
+        disclosureButton.toolTip = isExpanded ? "Hide Replace" : "Show Replace"
+    }
+
+    private static var optionsWidth: CGFloat {
+        optionWidth * 3 + optionSpacing * 2
+    }
+
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: mode == .replace ? 78 : 52)
+        let rows: CGFloat = mode == .replace ? 2 : 1
+        let height = Self.verticalPadding * 2 + Self.rowHeight * rows + Self.rowSpacing * (rows - 1)
+        return NSSize(width: NSView.noIntrinsicMetric, height: height)
     }
 
     override func layout() {
         super.layout()
-        let padding: CGFloat = 10
-        let spacing: CGFloat = 8
-        let rowHeight: CGFloat = 24
+        let padding = Self.horizontalPadding
+        let rowHeight = Self.rowHeight
+        let control = Self.controlHeight
+        let icon = Self.iconSize
         hairlineView.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
 
-        let topRowY = bounds.height - rowHeight - padding
-        var x = padding
-        modeControl.frame = CGRect(x: x, y: topRowY + 1, width: 108, height: rowHeight - 2)
-        x = modeControl.frame.maxX + spacing
+        let topRowY = bounds.height - Self.verticalPadding - rowHeight
+        let controlY = topRowY + (rowHeight - control) / 2
+        let iconY = topRowY + (rowHeight - icon) / 2
 
-        // Trailing cluster (toggle pills + close) is right-aligned so the find field can grow
-        // between the mode control and the nav buttons.
-        let toggleWidth: CGFloat = 32
-        let toggleSpacing: CGFloat = 4
-        let trailingClusterWidth = toggleWidth * 3 + toggleSpacing * 2 + spacing + (rowHeight - 2)
-        let trailingX = bounds.width - padding - trailingClusterWidth
-        let navButtonWidth = rowHeight - 2
-        let navClusterWidth = 50 + spacing + navButtonWidth + 4 + navButtonWidth
-        let findFieldWidth = max(280, trailingX - spacing - navClusterWidth - x)
-        findFieldContainer.frame = CGRect(x: x, y: topRowY, width: findFieldWidth, height: rowHeight)
-        x = findFieldContainer.frame.maxX + spacing
-        matchLabel.frame = CGRect(x: x, y: topRowY + 4, width: 50, height: 16)
-        x = matchLabel.frame.maxX + spacing
-        previousButton.frame = CGRect(x: x, y: topRowY + 1, width: navButtonWidth, height: navButtonWidth)
-        x = previousButton.frame.maxX + 4
-        nextButton.frame = CGRect(x: x, y: topRowY + 1, width: navButtonWidth, height: navButtonWidth)
+        // Left to right: chevron, then the find field.
+        disclosureButton.frame = CGRect(x: padding - 2, y: iconY, width: icon, height: icon)
+        let fieldX = disclosureButton.frame.maxX + 4
 
-        var trailingClusterX = trailingX
-        matchCaseButton.frame = CGRect(x: trailingClusterX, y: topRowY + 1, width: toggleWidth, height: rowHeight - 2)
-        trailingClusterX = matchCaseButton.frame.maxX + toggleSpacing
-        regexButton.frame = CGRect(x: trailingClusterX, y: topRowY + 1, width: toggleWidth, height: rowHeight - 2)
-        trailingClusterX = regexButton.frame.maxX + toggleSpacing
-        wrapAroundButton.frame = CGRect(x: trailingClusterX, y: topRowY + 1, width: toggleWidth, height: rowHeight - 2)
-        trailingClusterX = wrapAroundButton.frame.maxX + spacing
-        closeButton.frame = CGRect(x: trailingClusterX, y: topRowY + 1, width: navButtonWidth, height: navButtonWidth)
+        // Right to left: close, wrap, next, previous, count — the find field takes what is left.
+        closeButton.frame = CGRect(x: bounds.width - padding - icon, y: iconY, width: icon, height: icon)
+        wrapAroundButton.frame = CGRect(x: closeButton.frame.minX - 4 - icon, y: iconY, width: icon, height: icon)
+        nextButton.frame = CGRect(x: wrapAroundButton.frame.minX - 4 - icon, y: iconY, width: icon, height: icon)
+        previousButton.frame = CGRect(x: nextButton.frame.minX - 2 - icon, y: iconY, width: icon, height: icon)
+        matchLabel.frame = CGRect(x: previousButton.frame.minX - 6 - Self.matchLabelWidth,
+                                  y: topRowY + (rowHeight - 14) / 2,
+                                  width: Self.matchLabelWidth,
+                                  height: 14)
+        let fieldWidth = max(Self.minimumFieldWidth, matchLabel.frame.minX - 8 - fieldX)
+        findFieldContainer.frame = CGRect(x: fieldX, y: topRowY, width: fieldWidth, height: rowHeight)
 
-        if mode == .replace {
-            let secondRowY = topRowY - spacing - rowHeight
-            let replaceFieldX = modeControl.frame.minX + modeControl.frame.width + spacing
-            let replaceFieldWidth = max(280, bounds.width - padding - replaceFieldX)
-            replaceFieldContainer.frame = CGRect(x: replaceFieldX,
-                                                 y: secondRowY,
-                                                 width: replaceFieldWidth,
-                                                 height: rowHeight)
-            var replaceX = replaceFieldContainer.frame.maxX + spacing
-            replaceButton.frame = CGRect(x: replaceX, y: secondRowY, width: 70, height: rowHeight)
-            replaceX = replaceButton.frame.maxX + spacing
-            replaceAllButton.frame = CGRect(x: replaceX, y: secondRowY, width: 50, height: rowHeight)
+        // The options sit inside the find field's trailing edge.
+        var optionX = findFieldContainer.frame.maxX - Self.optionsTrailingInset - Self.optionsWidth
+        for button in [matchCaseButton, wholeWordButton, regexButton] {
+            button.frame = CGRect(x: optionX, y: controlY, width: Self.optionWidth, height: control)
+            optionX += Self.optionWidth + Self.optionSpacing
         }
+
+        guard mode == .replace else { return }
+        let secondRowY = topRowY - Self.rowSpacing - rowHeight
+        replaceFieldContainer.frame = CGRect(x: fieldX, y: secondRowY, width: fieldWidth, height: rowHeight)
+        let buttonY = secondRowY + (rowHeight - control - 2) / 2
+        let buttonHeight = control + 2
+        replaceButton.frame = CGRect(x: replaceFieldContainer.frame.maxX + 8, y: buttonY, width: 64, height: buttonHeight)
+        replaceAllButton.frame = CGRect(x: replaceButton.frame.maxX + 6, y: buttonY, width: 84, height: buttonHeight)
     }
 
     func focusFindField(selecting selection: String? = nil) {
@@ -263,7 +332,6 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
 
     func setMode(_ mode: FindPanelMode) {
         self.mode = mode
-        modeControl.selectedSegment = mode == .find ? 0 : 1
     }
 
     var findText: String { findField.stringValue }
@@ -277,7 +345,6 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
         onReplaceTextChanged?(replaceField.stringValue)
     }
 
-    @objc private func previousClicked() { onPrevious?() }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         switch commandSelector {
         case #selector(NSResponder.cancelOperation(_:)):
@@ -291,23 +358,37 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
                 onNext?()
             }
             return true
+        case #selector(NSResponder.insertNewline(_:)) where control === replaceField:
+            // Return in the replace field replaces the current match and moves on, like IntelliJ.
+            if hasMatches {
+                onReplace?()
+            }
+            return true
         default:
             return false
         }
     }
 
+    @objc private func disclosureClicked() {
+        mode = mode == .find ? .replace : .find
+        onModeChanged?(mode)
+        if mode == .replace {
+            window?.makeFirstResponder(replaceField)
+        }
+    }
+
+    @objc private func previousClicked() { onPrevious?() }
     @objc private func nextClicked() { onNext?() }
     @objc private func replaceClicked() { onReplace?() }
     @objc private func replaceAllClicked() { onReplaceAll?() }
     @objc private func closeClicked() { onClose?() }
 
-    @objc private func modeChanged() {
-        mode = modeControl.selectedSegment == 0 ? .find : .replace
-        onModeChanged?(mode)
-    }
-
     @objc private func matchCaseChanged() {
         onMatchCaseChanged?(matchCaseButton.state == .on)
+    }
+
+    @objc private func wholeWordChanged() {
+        onWholeWordChanged?(wholeWordButton.state == .on)
     }
 
     @objc private func wrapAroundChanged() {
@@ -321,8 +402,17 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
 
 /// A borderless text field inside a token-colored, rounded container — the replacement for a
 /// system bezeled/bordered `NSTextField`. Its border brightens to the theme's accent color while
-/// the field is focused, tracked via first-responder notifications.
+/// the field is focused, tracked via first-responder notifications, and turns to ``errorColor``
+/// while that is set.
 private final class FindPanelFieldContainer: NSView {
+    /// Room reserved at the trailing edge for controls drawn over the container (the options).
+    var trailingInset: CGFloat = 0 {
+        didSet { needsLayout = true }
+    }
+    var errorColor: NSColor? {
+        didSet { updateBorder() }
+    }
+
     private let field: NSTextField
     private var isFocused = false
     private var borderColor: NSColor = .separatorColor
@@ -339,6 +429,9 @@ private final class FindPanelFieldContainer: NSView {
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 12)
+        field.lineBreakMode = .byClipping
+        field.cell?.usesSingleLineMode = true
+        field.cell?.isScrollable = true
         addSubview(field)
         NotificationCenter.default.addObserver(self,
                                                selector: #selector(didBeginEditing),
@@ -363,11 +456,15 @@ private final class FindPanelFieldContainer: NSView {
         // While hidden (e.g. the replace field in `.find` mode) this container is never given an
         // explicit frame and stays at its `.zero` initial size — insetting that would hand the
         // field a negative-size frame, which AppKit's geometry validation flags as invalid.
-        guard bounds.width > 16, bounds.height > 6 else {
+        let width = bounds.width - 8 - trailingInset
+        guard width > 8, bounds.height > 6 else {
             field.frame = .zero
             return
         }
-        field.frame = bounds.insetBy(dx: 8, dy: 3)
+        // A borderless field draws its text from the top of its frame, so size the frame to one
+        // line and center that, instead of filling the container.
+        let lineHeight = min(bounds.height - 6, ceil(field.cell?.cellSize.height ?? 16))
+        field.frame = CGRect(x: 8, y: ((bounds.height - lineHeight) / 2).rounded(), width: width, height: lineHeight)
     }
 
     func apply(backgroundColor: NSColor, borderColor: NSColor, accentColor: NSColor, textColor: NSColor, placeholderColor: NSColor) {
@@ -395,62 +492,136 @@ private final class FindPanelFieldContainer: NSView {
     }
 
     private func updateBorder() {
-        layer?.borderColor = (isFocused ? accentColor : borderColor).cgColor
+        let color = errorColor ?? (isFocused ? accentColor : borderColor)
+        layer?.borderColor = color.cgColor
     }
 }
 
-/// A compact, icon-only action button (previous/next/close) with no bezel — SF Symbol content
-/// tinted by ``tintColor`` instead of a titled system button.
-private final class FindPanelIconButton: NSButton {
-    var tintColor: NSColor = .secondaryLabelColor {
-        didSet { contentTintColor = tintColor }
+/// Shared chrome of the bar's flat buttons: no bezel, a small rounded layer that fills on hover,
+/// and a dimmed look while disabled.
+private class FindPanelFlatButton: NSButton {
+    /// Color of the hover fill and of a hovered icon.
+    var hoverColor: NSColor = .labelColor {
+        didSet { refresh() }
+    }
+    private(set) var isHovering = false
+    private var trackingArea: NSTrackingArea?
+
+    override var isEnabled: Bool {
+        didSet {
+            alphaValue = isEnabled ? 1 : 0.4
+            if !isEnabled { isHovering = false }
+            refresh()
+        }
     }
 
-    init(symbolName: String, accessibilityLabel: String) {
+    init() {
         super.init(frame: .zero)
-        let symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
-        image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel)?
-            .withSymbolConfiguration(symbolConfiguration)
-        imageScaling = .scaleProportionallyDown
         isBordered = false
         bezelStyle = .regularSquare
-        setButtonType(.momentaryChange)
-        setAccessibilityLabel(accessibilityLabel)
-        toolTip = accessibilityLabel
-        contentTintColor = tintColor
+        focusRingType = .none
+        imagePosition = .imageOnly
+        wantsLayer = true
+        layer?.cornerRadius = 5
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
+    /// Subclasses repaint their layer and content here.
+    func refresh() {}
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: bounds,
+                                  options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard isEnabled else { return }
+        isHovering = true
+        refresh()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovering = false
+        refresh()
+    }
+
+    /// Clicking must not pull focus out of the find field while the user is typing.
+    override var acceptsFirstResponder: Bool { false }
 }
 
-/// A small pill toggle (Case/Regex/Wrap Around) using AppKit's `.inline` bezel — the same native
-/// style macOS uses for exactly this "search option chip" pattern — tinted by ``accentColor``
-/// while on and ``mutedColor`` while off, instead of a titled checkbox.
-private final class FindPanelToggleButton: NSButton {
+/// A compact, icon-only action button (disclosure/previous/next/close) with no bezel — SF Symbol
+/// content tinted by ``tintColor``, brightening to ``hoverColor`` under the pointer.
+private final class FindPanelIconButton: FindPanelFlatButton {
+    var tintColor: NSColor = .secondaryLabelColor {
+        didSet { refresh() }
+    }
+
+    init(symbolName: String, accessibilityLabel: String, toolTip: String? = nil) {
+        super.init()
+        setSymbol(symbolName, accessibilityLabel: accessibilityLabel)
+        self.toolTip = toolTip ?? accessibilityLabel
+        refresh()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setSymbol(_ symbolName: String, accessibilityLabel: String) {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
+        image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel)?
+            .withSymbolConfiguration(configuration)
+        imageScaling = .scaleProportionallyDown
+        setAccessibilityLabel(accessibilityLabel)
+    }
+
+    override func refresh() {
+        contentTintColor = isHovering ? hoverColor : tintColor
+        layer?.backgroundColor = isHovering ? hoverColor.withAlphaComponent(0.12).cgColor : nil
+    }
+}
+
+/// An on/off option (Match Case, Whole Word, Regex, Wrap Around): muted while off; on, its glyph
+/// takes ``accentColor`` over a faint accent fill, like the option chips in IntelliJ and Zed.
+private final class FindPanelToggleButton: FindPanelFlatButton {
     var accentColor: NSColor = .controlAccentColor {
-        didSet { updateAppearance() }
+        didSet { refresh() }
     }
     var mutedColor: NSColor = .secondaryLabelColor {
-        didSet { updateAppearance() }
+        didSet { refresh() }
     }
 
     override var state: NSControl.StateValue {
-        didSet { updateAppearance() }
+        didSet { refresh() }
     }
 
-    init(title: String, accessibilityLabel: String) {
-        super.init(frame: .zero)
-        self.title = title
+    private let label: String?
+    private let underlined: Bool
+
+    init(title: String, accessibilityLabel: String, underlined: Bool = false) {
+        label = title
+        self.underlined = underlined
+        super.init()
+        imagePosition = .noImage
         commonInit(accessibilityLabel: accessibilityLabel)
     }
 
     init(symbolName: String, accessibilityLabel: String) {
-        super.init(frame: .zero)
-        let symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .medium)
+        label = nil
+        underlined = false
+        super.init()
+        let configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
         image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel)?
-            .withSymbolConfiguration(symbolConfiguration)
+            .withSymbolConfiguration(configuration)
+        imageScaling = .scaleProportionallyDown
         commonInit(accessibilityLabel: accessibilityLabel)
     }
 
@@ -460,15 +631,74 @@ private final class FindPanelToggleButton: NSButton {
 
     private func commonInit(accessibilityLabel: String) {
         setButtonType(.pushOnPushOff)
-        bezelStyle = .inline
-        font = .systemFont(ofSize: 11, weight: .medium)
         setAccessibilityLabel(accessibilityLabel)
         toolTip = accessibilityLabel
-        updateAppearance()
+        refresh()
     }
 
-    private func updateAppearance() {
-        contentTintColor = state == .on ? accentColor : mutedColor
+    override func refresh() {
+        let isOn = state == .on
+        let color = isOn ? accentColor : (isHovering ? hoverColor : mutedColor)
+        contentTintColor = color
+        if let label {
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            var attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold),
+                .foregroundColor: color,
+                .paragraphStyle: style
+            ]
+            if underlined {
+                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            }
+            attributedTitle = NSAttributedString(string: label, attributes: attributes)
+        }
+        if isOn {
+            layer?.backgroundColor = accentColor.withAlphaComponent(0.22).cgColor
+        } else {
+            layer?.backgroundColor = isHovering ? hoverColor.withAlphaComponent(0.12).cgColor : nil
+        }
+    }
+}
+
+/// A titled action (Replace, Replace All) drawn as a small outlined button in the bar's colors,
+/// in place of a system push button.
+private final class FindPanelTextButton: FindPanelFlatButton {
+    var textColor: NSColor = .labelColor {
+        didSet { refresh() }
+    }
+    var borderColor: NSColor = .separatorColor {
+        didSet { refresh() }
+    }
+    var fillColor: NSColor = .clear {
+        didSet { refresh() }
+    }
+
+    private let label: String
+
+    init(title: String, accessibilityLabel: String) {
+        label = title
+        super.init()
+        imagePosition = .noImage
+        layer?.borderWidth = 1
+        setAccessibilityLabel(accessibilityLabel)
+        refresh()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func refresh() {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        attributedTitle = NSAttributedString(string: label, attributes: [
+            .font: NSFont.systemFont(ofSize: 11.5),
+            .foregroundColor: textColor,
+            .paragraphStyle: style
+        ])
+        layer?.borderColor = borderColor.cgColor
+        layer?.backgroundColor = (isHovering ? textColor.withAlphaComponent(0.1) : fillColor).cgColor
     }
 }
 

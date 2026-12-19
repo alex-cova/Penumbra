@@ -41,6 +41,10 @@ final class FindPanelController {
             self?.session.matchCase = matchCase
             self?.scheduleFind(reveal: true)
         }
+        panelView.onWholeWordChanged = { [weak self] wholeWord in
+            self?.session.wholeWord = wholeWord
+            self?.scheduleFind(reveal: true)
+        }
         panelView.onWrapAroundChanged = { [weak self] wrapAround in
             self?.wrapAround = wrapAround
         }
@@ -128,7 +132,9 @@ private extension FindPanelController {
             scheduler.cancel()
             session.clearHighlights()
             panelView.matchLabelText = ""
+            panelView.matchLabelNotice = nil
             panelView.hasMatches = false
+            panelView.showsNoResults = false
             emphasisManager?.removeEmphases(for: EmphasisGroup.find)
             return
         }
@@ -163,8 +169,14 @@ private extension FindPanelController {
         guard session.matchCount > 0, let currentIndex = session.currentIndex else {
             panelView.matchLabelText = session.query.isEmpty ? "" : "0/0\(mark)"
             panelView.hasMatches = false
+            // A search still scanning has no verdict yet; an invalid pattern or an empty result is one.
+            panelView.showsNoResults = !session.query.isEmpty && session.isComplete
+            if let message = session.errorMessage {
+                panelView.matchLabelNotice = message
+            }
             return
         }
+        panelView.showsNoResults = false
         panelView.hasMatches = true
         panelView.matchLabelText = "\(currentIndex + 1)/\(session.matchCount)\(session.isComplete ? "" : "+")\(mark)"
     }

@@ -71,7 +71,7 @@ public protocol Theme: AnyObject {
     /// Color of placeholder text, the match count, and inactive icon buttons in the find bar.
     /// Defaults to a lower-contrast shade of ``findBarTextColor``.
     var findBarMutedTextColor: NSColor { get }
-    /// Color of the focus ring and active toggle pills (Case/Regex/Wrap) in the find bar.
+    /// Color of the focus ring and active option toggles (Case/Word/Regex/Wrap) in the find bar.
     /// Defaults to ``selectionColor``.
     var findBarAccentColor: NSColor { get }
     /// Appearance for the find bar's native controls (mode switch, option pills, buttons). A theme
