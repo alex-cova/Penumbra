@@ -41,17 +41,29 @@ the document; growing a column past a short row jumped to the next line.
 - `MultiSelectionTests.testAddSelectionAppendsNonEmptyRange…`: calls `setSelections`; `addSelection` on the controller is gone.
 - `EditingFuzzTests`: also checks the primary and directions, and picks touching selections.
 
-## Not verified
-- **Nobody has used these changes in the running app.** No tool for controlling a native app was available. The tests send real
-  `NSEvent`s to a `TextView` in a window, which does not cover Umbra's own menus or how it looks.
-- **Zed was not run.** Statements about it come from its source.
-- IME, dead keys, VoiceOver, 120 Hz.
+## The checks in Umbra
+`EditingEndToEndTests` (Umbra suite) does each check in Umbra's own editor: a workspace in an off-screen window, a Java file opened
+from disk, the IntelliJ keymap, and mouse and key events sent through the window. All pass.
 
-## To try by hand
-1. Double-click a word, keep the button down and drag both ways. Repeat with a triple click.
-2. Option-click three places, then one of them again.
-3. Option-drag a column over a folded block, then delete. Drag past the right edge of a long unwrapped line.
-4. Press Down through lines with tabs, Chinese text and emoji.
-5. Command-D past the last match, with one Skip, then type and undo. The view should follow each added match.
-6. Copy three selections, one with a line break; paste at three carets, then at one.
-7. Type Japanese or Chinese with several carets.
+| # | Check | Notes |
+|---|---|---|
+| 1 | Word and line drags after a double or triple click, both ways | |
+| 2 | Option-click adds three carets, a second click removes one | |
+| 3 | Column drag over a folded method, delete, undo | folded with Command-minus |
+| 3b | Drag past the right edge of a long line scrolls | the timer's ticks are called with a given point |
+| 4 | Down and Up through tabs, Chinese and emoji | |
+| 5 | Next Occurrence around the end, type, undo | Control-G; Skip has no key in the IntelliJ keymap and was not used here |
+| 6 | Copy three selections, one with a line break; paste at three carets, then one | Copy and Paste actions sent directly, not from the menu |
+| 7 | Compose and confirm Japanese at three carets, undo | the calls an input method makes, not an input method |
+
+Check 7 found two faults that were there before this work, both fixed:
+- **The pointer over the editor split undo steps.** `TextInputView.hitTest` ended the step, and AppKit hit tests whenever it needs to
+  know what is under the pointer. A click ends the step now (`testThePointerOverTheEditorDoesNotSplitAnUndoStep`).
+- **A pause of a second while composing split the step**, so undo went back to unconverted text
+  (`testAPauseWhileComposingDoesNotSplitTheUndoStep`).
+
+## Not verified
+- **No person has looked at these changes on screen.** How carets and selection highlights look, the feel of autoscroll with a real
+  pointer, and the Edit menu are untested.
+- A real input method and its candidate window, dead keys, VoiceOver, 120 Hz.
+- Zed was not run. Statements about it come from its source.

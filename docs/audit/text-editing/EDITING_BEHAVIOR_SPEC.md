@@ -46,7 +46,7 @@ verified comparison. Where Umbra is known to differ, or I could not tell, the ru
 
 ## Undo
 - One command is one undo step, including multi-caret edits, which restore every original caret and the primary one (`UndoSelectionRestoreTests`, `UndoGroupingDefectTests`, every `assertScenario`, which also redoes).
-- Typing is cut into steps at pauses (the idle timer restarts on each keystroke), not every fixed second (D3).
+- Typing is cut into steps at pauses (the idle timer restarts on each keystroke), not every fixed second (D3), and by a click. A composition is never cut by a pause (`MultiCaretMarkedTextTests`).
 - A group opened with `performUndoStep` cannot be closed by an inner `endUndoGrouping`, the idle timer, or `undo`/`redo` (D2).
 - `setState(addUndoAction:)` registers only the text that changed (D7, `SetStateUndoTests`).
 
