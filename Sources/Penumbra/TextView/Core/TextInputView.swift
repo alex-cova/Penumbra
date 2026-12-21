@@ -1279,6 +1279,8 @@ final class TextInputView: EditorView {
     var coalescedUndo: CoalescedUndoRecord?
     /// A line-structure relayout requested while a multi-site edit runs; done once when it ends.
     var structureRelayoutDeferred = false
+    /// A parse restart requested while a multi-site edit runs; done once when it ends.
+    private var syntaxParseRestartDeferred = false
     /// Horizontal goal of each caret after the last Page Up/Down, keyed by where it landed.
     var pageGoalX: [Int: CGFloat] = [:]
     private let highlightService: HighlightService
@@ -1994,7 +1996,14 @@ final class TextInputView: EditorView {
 
     /// Restart a deferred or viewport parse that `textDidChange` cancelled so the keystroke
     /// would not wait on `parseLock`. Incremental apply already ran if a tree existed.
+    ///
+    /// A multi-site edit restarts it once, when its last edit has landed. A parse started between two sites is
+    /// cancelled by the next one and only competes with it for the text.
     private func restartSyntaxParseAfterCancelledEdit() {
+        guard coalescedUndo == nil else {
+            syntaxParseRestartDeferred = true
+            return
+        }
         guard !languageMode.isSyntaxTreeReady,
               languageMode is TreeSitterInternalLanguageMode else {
             return
@@ -3957,6 +3966,7 @@ extension TextInputView {
         let nsNewString = newString as NSString
         lastReplaceEditRange = range
         lastReplaceNewString = newString
+        indentController.enterScanCache?.textWillChange(from: range.location)
         let currentText = text(in: range) ?? ""
         let newRange = NSRange(location: range.location, length: nsNewString.length)
         multiSelectionController.clearHistory()
@@ -4312,6 +4322,13 @@ extension TextInputView {
         selectionOverlayController.endBatchedUpdates()
     }
 
+    /// Restarts the parse a multi-site edit held back. Call it once `coalescedUndo` is closed.
+    func performDeferredSyntaxParseRestart() {
+        guard syntaxParseRestartDeferred, coalescedUndo == nil else { return }
+        syntaxParseRestartDeferred = false
+        restartSyntaxParseAfterCancelledEdit()
+    }
+
     /// Runs the line-structure relayout a multi-site edit held back.
     func performDeferredStructureRelayout() {
         guard structureRelayoutDeferred else { return }
@@ -4449,6 +4466,8 @@ extension TextInputView {
         timedUndoManager.beginIsolatedUndoGrouping()
         pendingMultiSelectionUndoRestore = (selections, primaryIndex)
         let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
+        indentController.enterScanCache = EnterScanCache()
+        defer { indentController.enterScanCache = nil }
         var newSelections = CaretShiftAccumulator()
         for selection in selections {
             let lengthBefore = stringView.length

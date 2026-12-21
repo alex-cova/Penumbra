@@ -130,12 +130,16 @@ final class IndentController {
         }
     }
 
+    /// Set while Enter runs at several carets, last one first; see ``EnterScanCache``.
+    var enterScanCache: EnterScanCache?
+
     func insertLineBreak(in range: NSRange, using lineEnding: LineEnding) {
         var controller = EnterController(stringView: stringView,
                                          lineManager: lineManager,
                                          languageMode: languageMode,
                                          indentStrategy: indentStrategy,
                                          hostDelegates: enterHandlerDelegates)
+        controller.scanCache = enterScanCache
         controller.insertsClosingBrace = insertsClosingBraceOnEnter
         controller.continuesLineComments = continuesLineCommentsOnEnter
         controller.continuesMarkdownLists = continuesMarkdownListsOnEnter

@@ -19,6 +19,17 @@ struct CStyleLineIndentProvider {
         case literal
     }
 
+    /// A text the analysis looks for, ready to compare with the document's units without building a string.
+    private struct InspectedText {
+        let units: [UInt16]
+        let string: String
+
+        init(_ string: String) {
+            self.string = string
+            units = Array(string.utf16)
+        }
+    }
+
     private struct Frame {
         var opener: UInt16
         var openerLineIndent: String
@@ -42,19 +53,19 @@ struct CStyleLineIndentProvider {
     /// The operator tables as UTF-16 units, for allocation-free greedy matching.
     private static let threeUnitOperators: [[UInt16]] = threeCharOperators.map { Array($0.utf16) }
     private static let twoUnitOperators: [[UInt16]] = twoCharOperators.map { Array($0.utf16) }
-    private static let unfinishedOperatorUnits: [[UInt16]] = unfinishedOperators.map { Array($0.utf16) }
+    private static let unfinishedOperatorUnits = unfinishedOperators.map(InspectedText.init)
 
     /// - Parameters:
-    ///   - textBefore: Document text before the caret. Should start at a line start.
+    ///   - unitsBefore: Document text before the caret. Should start at a line start.
     ///   - textAfter: Text that will follow the caret on the new line.
-    ///   - isTruncated: `true` when `textBefore` doesn't begin at the document start, so the outermost
+    ///   - isTruncated: `true` when `unitsBefore` doesn't begin at the document start, so the outermost
     ///     structure is unknown.
     /// - Returns: The indentation, or `nil` when it can't be determined.
-    func indent(textBefore: String, textAfter: String, isTruncated: Bool) -> String? {
-        // Only these literals are ever inspected (`controlHeaders`, `isEnumBody`, `case` handling):
-        // anything longer can never match, so it is stored as a placeholder without allocating.
-        let maxKeywordLength = max(7, behavior.controlKeywords.reduce(0) { max($0, $1.utf16.count) })
-        let stack = scan(Array(textBefore.utf16), maxKeywordLength: maxKeywordLength)
+    func indent(unitsBefore: [UInt16], textAfter: String, isTruncated: Bool) -> String? {
+        // Only these words are ever inspected (`controlHeaders`, `isEnumBody`, `case` handling): any other
+        // is stored as a placeholder.
+        let words = behavior.controlKeywords.union(["if", "else", "do", "enum", "case", "default"]).map(InspectedText.init)
+        let stack = scan(unitsBefore, inspectedWords: words)
         guard let top = stack.last else {
             return nil
         }
@@ -122,7 +133,7 @@ struct CStyleLineIndentProvider {
 
     // MARK: - Lexing
 
-    private func scan(_ units: [UInt16], maxKeywordLength: Int) -> [Frame] {
+    private func scan(_ units: [UInt16], inspectedWords: [InspectedText]) -> [Frame] {
         var stack = [Frame(opener: 0, openerLineIndent: "")]
         let count = units.count
         var index = 0
@@ -201,14 +212,9 @@ struct CStyleLineIndentProvider {
                     stack[stack.count - 1].tokens.append(.literal)
                     continue
                 }
-                // Identifiers longer than any inspected keyword can never match one: skip the copy.
-                // `""` matches nothing inspected (`controlKeywords`, `enum`, `case`, `default`).
-                if index - start > maxKeywordLength {
-                    stack[stack.count - 1].tokens.append(.word(""))
-                    continue
-                }
-                let word = String(decoding: units[start ..< index], as: UTF16.self)
-                stack[stack.count - 1].tokens.append(.word(word))
+                // `""` matches nothing inspected.
+                let word = Self.match(inspectedWords, length: index - start, in: units, at: start)
+                stack[stack.count - 1].tokens.append(.word(word ?? ""))
                 continue
             }
             handlePunctuation(units, index: &index, stack: &stack, lineStart: lineStart)
@@ -289,12 +295,8 @@ struct CStyleLineIndentProvider {
         // Only unfinished operators are ever inspected (`isUnfinished`, and `","`/`"="` are both
         // members); anything else is stored as a placeholder without allocating. `""` matches
         // nothing inspected.
-        if length <= 2, Self.matches(any: Self.unfinishedOperatorUnits, length: length, in: units, at: index) {
-            let symbol = String(decoding: units[index ..< index + length], as: UTF16.self)
-            stack[stack.count - 1].tokens.append(.punct(symbol))
-        } else {
-            stack[stack.count - 1].tokens.append(.punct(""))
-        }
+        let symbol = length <= 2 ? Self.match(Self.unfinishedOperatorUnits, length: length, in: units, at: index) : nil
+        stack[stack.count - 1].tokens.append(.punct(symbol ?? ""))
         index += length
     }
 
@@ -312,18 +314,14 @@ struct CStyleLineIndentProvider {
         return false
     }
 
-    private static func matches(any operators: [[UInt16]], length: Int, in units: [UInt16], at index: Int) -> Bool {
-        for op in operators where op.count == length {
-            var match = true
-            for offset in op.indices where units[index + offset] != op[offset] {
-                match = false
-                break
-            }
-            if match {
-                return true
+    /// The candidate of exactly `length` units that is at `index`.
+    private static func match(_ candidates: [InspectedText], length: Int, in units: [UInt16], at index: Int) -> String? {
+        for candidate in candidates where candidate.units.count == length {
+            if candidate.units.indices.allSatisfy({ units[index + $0] == candidate.units[$0] }) {
+                return candidate.string
             }
         }
-        return false
+        return nil
     }
 
     // MARK: - Helpers

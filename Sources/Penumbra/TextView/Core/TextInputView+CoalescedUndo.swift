@@ -46,6 +46,7 @@ extension TextInputView {
         coalescedUndo = nil
         performDeferredStructureRelayout()
         endBatchedSelectionOverlayUpdates()
+        performDeferredSyntaxParseRestart()
         guard !record.inverses.isEmpty else { return }
         registerCoalescedUndo(record)
     }
@@ -74,6 +75,7 @@ extension TextInputView {
         if outer == nil { performDeferredStructureRelayout() }
         endBatchedSelectionOverlayUpdates()
         coalescedUndo = outer
+        performDeferredSyntaxParseRestart()
         delegate?.textInputViewDidChange(self)
         if !counterpart.inverses.isEmpty {
             registerCoalescedUndo(counterpart)

@@ -688,8 +688,9 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         // this invalidation and the next highlighted re-upsert still presents real syntax colors
         // instead of a blank gap or `theme.textColor` (the white flash).
         // The next upsert dirties only pages whose instances actually changed.
-        for (fragmentID, fragment) in fragments where ids.contains(fragment.lineID) {
-            fragments[fragmentID]?.cacheKey = nil
+        // By index: iterating the pairs copies every fragment, and this runs once per caret of an edit.
+        for index in fragments.values.indices where ids.contains(fragments.values[index].lineID) {
+            fragments.values[index].cacheKey = nil
         }
         // Do not `setNeedsDisplay` here — a deferred present would encode this pass's stale
         // frame/decorations before layout/upsert rebuilds them.

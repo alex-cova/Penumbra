@@ -24,6 +24,9 @@ struct EnterController {
     /// Enter on a Markdown list item or quote continues it.
     var continuesMarkdownLists = false
 
+    /// Shares the text scanned for indentation between the carets of one Enter.
+    var scanCache: EnterScanCache?
+
     /// Returns the edit for pressing Enter with `range` selected, or `nil` if the position is invalid.
     func makeEdit(in range: NSRange, lineEnding: LineEnding) -> EnterEdit? {
         guard let startPosition = lineManager.linePosition(at: range.lowerBound),
@@ -109,6 +112,7 @@ struct EnterController {
         let languageMode = self.languageMode
         let scanStart = scanStartLocation(for: range.lowerBound)
         let row = startPosition.row
+        let scanCache = self.scanCache
 
         let indentProvider: (String) -> String? = { textAfter in
             guard smart, let behavior else {
@@ -118,8 +122,10 @@ struct EnterController {
                 behavior: behavior,
                 normalIndent: indentStrategy.string(indentLevel: 1),
                 continuationIndent: indentStrategy.string(indentLevel: behavior.continuationIndentLevels))
-            let text = stringView.substring(in: NSRange(location: scanStart, length: range.lowerBound - scanStart)) ?? ""
-            return provider.indent(textBefore: text, textAfter: textAfter, isTruncated: scanStart > 0)
+            let scanRange = NSRange(location: scanStart, length: range.lowerBound - scanStart)
+            let units = scanCache?.units(in: scanRange, of: stringView)
+                ?? Array((stringView.substring(in: scanRange) ?? "").utf16)
+            return provider.indent(unitsBefore: units, textAfter: textAfter, isTruncated: scanStart > 0)
         }
         let lineTextProvider: (Int) -> String? = { offset in
             let target = row + offset
@@ -153,5 +159,39 @@ struct EnterController {
         // Snap to the containing line's start, but never read more than one window even for a
         // pathological single-line (e.g. minified) file.
         return max(lineManager.line(atRow: position.row).location, caret - Self.maximumScanLength)
+    }
+}
+
+/// The text before the carets of one multi-caret Enter. The scans of neighbouring carets overlap almost
+/// entirely, and the carets are handled last one first, so one read serves many of them.
+@MainActor
+final class EnterScanCache {
+    private static let blockLength = 65_536
+    private var units: [UInt16] = []
+    private var location = 0
+
+    /// Text from `location` on is about to change: what was read of it is dropped.
+    func textWillChange(from location: Int) {
+        let kept = max(location - self.location, 0)
+        if kept < units.count {
+            units.removeLast(units.count - kept)
+        }
+    }
+
+    func units(in range: NSRange, of stringView: StringView) -> [UInt16]? {
+        if range.location < location || range.upperBound > location + units.count {
+            // Carets far apart share nothing: read ahead only once a scan runs into the one before it.
+            let overlapsPrevious = !units.isEmpty && range.upperBound > location
+            let start = overlapsPrevious ? max(min(range.upperBound - Self.blockLength, range.location), 0) : range.location
+            guard let text = stringView.substring(in: NSRange(location: start, length: range.upperBound - start)) else { return nil }
+            location = start
+            units = Array(text.utf16)
+            // An offset inside a character may not read back unit for unit; the caller then reads its own range.
+            guard units.count == range.upperBound - start else {
+                units = []
+                return nil
+            }
+        }
+        return Array(units[(range.location - location) ..< (range.upperBound - location)])
     }
 }
