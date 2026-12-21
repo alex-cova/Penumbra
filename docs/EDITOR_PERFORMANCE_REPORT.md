@@ -437,3 +437,99 @@ drawable readback tests rather than a desktop screenshot.
 
 Physical Display P3 and 1× A/B checks, and execution on the registered self-hosted CI runner, remain
 hardware acceptance steps; code paths and deterministic unit/pixel coverage are present locally.
+
+## Edit-matrix baseline and structural-selection fix (Zed-reference pass)
+
+**Setup.** Apple M5 Max (18 cores), 64 GB, macOS 27.3 (26C62). Release builds, Metal on, Umbra's
+defaults (folding, minimap, sticky lines), `caffeinate -u -d -i -s`. New command
+`swift run -c release PerfHarness edit-matrix --sizes 1000,10000,50000,120000 --samples 200`
+(`Tools/PerfHarness/Sources/EditMatrixProfile.swift`; `--ops`, `--panes N`, `--pause-ms N`). Synthetic
+Java from `EnterSessionProfile.syntheticJava`. Two runs per build, alternating, medians reported.
+Times are **main-thread CPU/wall of the operation, not input-to-scan-out**; `present_commit_middle`
+is input to the Metal present commit (`metalPaintGeneration`), still not photon latency.
+
+**Builds compared.** Parent commit `4e2d4ce1` (exported to its own build folder), the working tree
+with the six uncommitted features, and the working tree with the fix below. The six features did not
+slow typing, delete, indent, scroll, jump, Enter, multi-caret or split panes (identical within noise).
+Note: `.build-perf-base` was rebuilt after the fix by mistake, so it is no longer a "before" binary;
+every "before" number here comes from the baseline runs taken first or from the parent export.
+
+| Operation (median, ms) | 1k | 10k | 50k | 120k | Budget |
+|---|---:|---:|---:|---:|---|
+| type (middle) | 0.24 | 0.35 | 0.39 | 0.42 | 4 |
+| delete | 0.22 | 0.34 | 0.38 | 0.41 | 4 |
+| indent 50 lines | 0.44 | 0.45 | 0.63 | 2.23 | none |
+| scroll page (wall) | 5.5 | 2.9 | 2.8 | 2.8 | 6 |
+| jump (go to line) | 2.5 | 2.4 | 2.3-3.4 | 2.3 | none |
+| present commit (type) | 6.1 | 5.5 | 5.8 | 5.4 | none |
+
+Full tables: `docs/perf/matrix-compare.md`. Typing and deleting stay flat from 1k to 120k lines.
+
+**Found and fixed: Extend Selection / sibling selection copied the whole document.**
+`semanticSelectionCandidates` and `selectSyntaxSibling` read `string.length` (and
+`string.substring`), and `TextInputView.string` rebuilds the full NSString from the piece tree each
+time: about 28 whole-buffer copies per call.
+
+| Size | Extend Selection x3, before | after | Sibling (new action), before | after |
+|---|---:|---:|---:|---:|
+| 10k | 18.4 ms | 0.65 ms | 2.1 ms | 0.51 ms |
+| 50k | 66-92 ms | 0.74 ms | 6.7 ms | 0.06 ms |
+| 120k | 155-215 ms | 0.77 ms | 15.5 ms | 0.06 ms |
+
+(Before: edit-matrix baseline for 50k/120k at 200 samples, `sel-tree` runs at 100 samples otherwise;
+the two sets differ because of process state, both are shown as a range.) Materializations went from
+5600 per 200 samples to 0. Regression test:
+`StringMaterializationRegressionTests.testStructuralSelectionDoesNotMaterializeTheDocument`
+(fails with 1 != 0 when the old code is restored). `enter-session` 20k and 120k after the fix match the
+parent within +-4% on every row (Enter 1.1 ms mid-file, scroll page 3.0 ms, paste 5000 lines 7.7/9.1 ms).
+
+**Multi-caret** (20k lines, 15 samples, identical in both builds): type 0.33 ms with 1 caret, 0.62 with
+10, 4.1 with 100, 46 with 1000. Backspace 57 ms and undo 49 ms at 1000. **Enter 0.92 / 3.7 / 33 / 348 ms**
+at 1/10/100/1000 carets, about 350 us per caret, roughly 7x typing's per-caret cost. 
+Profiled with `sample` at 1000 carets (40 Enters, p50 353 ms, p95 512 ms): about 80% of the main thread's
+samples are in `insertLineBreakAtAllSelections`, and of those roughly three quarters in
+`EnterController.makeContext` -> `CStyleLineIndentProvider.indent`/`scan`, which tokenizes up to
+`EnterController.maximumScanLength` (8,192 UTF-16 units) before every caret to find the enclosing
+bracket structure. The cost is bounded per caret (never by document size), so it meets the performance
+rules; it is the price of structure-aware indentation. Cutting it would mean sharing one scan between
+carets in the same scope, which is a redesign, so it was left as is and is not a regression.
+
+**Split panes** (mirrored typing): 0.35 ms with 1 pane, 0.5-0.57 with 2, 0.7-0.9 with 4 (about 0.2 ms per
+extra pane). Not a bottleneck.
+
+**Multibuffer read-back** (`IDEMultiBufferSyncCostTests`, Release test build, 120 typed characters, one
+read-back per pause): 100 excerpts (22.6k UTF-16): 0.96 ms per read-back; 1000 excerpts (237k): 8.9 ms.
+Typing itself is 0.09-0.13 ms per character, so the read-back is off the keystroke path and runs once
+per 150 ms pause. Parts at 1000 excerpts: full text copy 0.35 ms, `bodies(in:)` 1.8 ms,
+`rebuildLayout` 3.1 ms; in Debug, rebuilding the gutter and marks accounted for about 2/3 of the pause.
+Mirroring an edit into a source editor costs 0.04 / 0.08 ms. The plan's "stop reading `textView.text`"
+fix was **not** made: the copy is 0.35 ms of 8.9 ms and these documents are below the piece-tree
+threshold, so the counter reads 0 before and after. One cheap change was made: mark highlights now get
+ids derived from the mark instead of a UUID, so unchanged marks compare equal. It does not change the
+measured time here, because typing shifts the marks that follow it.
+
+**Not changed, not explained.**
+- `scroll_step24` is ~5.5 ms wall but ~0.55 ms CPU at every size. `PerfHarness metal-waits synthetic`
+  (the library's own accounting of every place the Metal path can block the main thread) reports no
+  blocking waits for cold scroll, back-to-back scroll, typing or far jumps, so the gap is not a
+  `waitUntilScheduled`/drawable stall in Penumbra. The harness times `displayIfNeeded()`; the likeliest
+  cause is the window server pacing a displayed window, which the harness cannot separate. Cause
+  unconfirmed; not a measured library cost.
+- `indent_50_lines` at 120k costs 2.25 ms with ~102 glyph extracts against 0.44 ms at 50k and below.
+- `highlight_incremental_parse` only covers the synchronous `textDidChange` stage; for piece-tree
+  documents the real parse is deferred, so >=10k rows (0.003 ms) are **not** time-to-highlight.
+- Sub-millisecond rows depend on CPU clock state after idle gaps (`structsel_shrink` read 0.25 ms or
+  1.1 ms for identical code depending on setup); read them as +-0.5 ms.
+- **Fixed afterwards:** with `EditorPerformanceTrace` enabled, `TextInputView.insertText`'s `defer` re-recorded
+  the running `.syncHighlightLines` sum, which doubled per keystroke and trapped on overflow after ~63
+  inserts. The re-record is removed; `StringMaterializationRegressionTests.testTracingKeystrokesDoesNotCompoundTheSyncHighlightCount`
+  crashes with the old code and passes now. Side effect: `PerfHarness keystroke`'s
+  `keystroke_sync_highlight_lines` now reads the real count instead of twice it, so compare it only with
+  runs made after this change. The edit-matrix baselines above are unaffected (tracing is enabled only
+  inside the highlight op there).
+- AppKit-renderer rows, completion presentation/acceptance and a Zed comparison were **not measured**.
+  Zed's only benchmark is `crates/rope/benches/rope_benchmark.rs`; there is nothing comparable for
+  typing or paint, so no parity is claimed. Architecturally Zed edits one buffer through a SumTree rope,
+  its multibuffer holds anchored excerpts of those buffers with one undo history per buffer, while
+  Umbra's multibuffer copies excerpt text and mirrors edits back (two undo histories).
+

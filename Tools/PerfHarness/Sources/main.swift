@@ -68,6 +68,7 @@ func printUsageAndExit() -> Never {
       swift-completion <path|synthetic> [--files N] [--lines N]
       ts-index <path|synthetic> [--files N]
       ts-completion <path|synthetic> [--files N] [--lines N]
+      edit-matrix [--sizes 1000,10000,50000,120000] [--samples N] [--ops type,delete,indent,scroll,jump,structsel,highlight,present] [--panes N] [--pause-ms N]
       enter-session <path|synthetic> [--theme ID] [--lines N] [--samples N] [--hold-seconds S] [--enter-only] [--diagnostics N]
       markdown-preview <path|synthetic> [--sections N] [--samples N]
       multicaret synthetic [--lines N] [--samples N] [--carets 1,10,100,1000,10000] [--ops type,backspace,enter,undo]
@@ -98,6 +99,11 @@ if let command = arguments.first, command == "hex-scroll" || command == "hex-sea
         FileHandle.standardError.write("hex-perf: \(error)\n".data(using: .utf8)!)
         exit(1)
     }
+    exit(0)
+}
+if let command = arguments.first, command == "edit-matrix" {
+    // Flags only; it builds its own synthetic documents.
+    MainActor.assumeIsolated { EditMatrixProfile.run(arguments: Array(arguments.dropFirst())) }
     exit(0)
 }
 if let command = arguments.first, command == "git-graph" {

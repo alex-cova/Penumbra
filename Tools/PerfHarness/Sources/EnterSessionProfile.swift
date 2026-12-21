@@ -313,7 +313,7 @@ enum EnterSessionProfile {
         }
     }
 
-    private static func makeTextView(text: String, themeID: String?) -> (NSWindow, TextView) {
+    static func makeTextView(text: String, themeID: String?) -> (NSWindow, TextView) {
         let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         let textView = TextView(frame: frame)
