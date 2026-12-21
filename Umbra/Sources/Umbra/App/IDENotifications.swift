@@ -166,6 +166,10 @@ final class IDENotificationCenter {
         severity: IDENotificationSeverity = .info,
         action: IDENotificationAction? = nil
     ) {
+        if severity == .error {
+            // Error tracking (off by default) learns only the category, never the title or detail.
+            IDETelemetry.shared.notificationErrorPosted(category: category.rawValue)
+        }
         guard !disabledCategories.contains(category) else { return }
         let notification = IDENotification(
             id: UUID(),

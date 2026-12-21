@@ -63,13 +63,17 @@ struct IDEPreferencesDomain: Hashable, Identifiable {
         id: "github", title: "GitHub", symbol: "arrow.triangle.branch",
         searchTerms: ["accounts", "repository", "sign in", "authentication"]
     )
+    static let privacy = IDEPreferencesDomain(
+        id: "privacy", title: "Privacy", symbol: "hand.raised",
+        searchTerms: ["telemetry", "analytics", "usage data", "posthog", "error tracking", "error reports", "crash reports", "crashes", "api key", "host", "anonymous id"]
+    )
     static let agent = IDEPreferencesDomain(
         id: "agent", title: "Agent", symbol: "sparkles",
         searchTerms: ["agent", "ai", "model", "openai", "ollama", "mlx", "api key", "provider", "plan", "approve edits", "autonomy", "context", "compaction", "history", "conversations", "secrets", "protected files", "environment", "steps", "iterations", "adapters", "acp", "codex", "claude code", "gemini", "opencode", "install", "update", "node", "npm", "version", "rollback"]
     )
 
     /// The pages before the language modules' and the one after them.
-    static let leading: [IDEPreferencesDomain] = [.general, .editor, .markdown, .saving, .appearance, .terminal, .docker, .project, .github]
+    static let leading: [IDEPreferencesDomain] = [.general, .editor, .markdown, .saving, .appearance, .terminal, .docker, .project, .github, .privacy]
 
     /// Built-in pages with `modules`' in the middle, in the order they have always had.
     static func ordered(with modules: [IDEPreferencesDomain]) -> [IDEPreferencesDomain] {

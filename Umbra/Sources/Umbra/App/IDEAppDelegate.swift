@@ -35,6 +35,8 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
         IDELaunchSignposts.event("didFinishLaunching")
         NSApp.appearance = NSAppearance(named: .darkAqua)
         IDEAppUpdater.startIfNeeded()
+        // PostHog error tracking and analytics: both off unless turned on in Settings ▸ Privacy.
+        IDETelemetry.shared.start(launchProperties: Self.telemetryLaunchProperties())
         IDESecondaryShortcutMonitor.install()
         // Remember the simulator devices Umbra boots, so a crash does not strand them.
         let ledger = IDESimulatorService.defaultLedgerURL
@@ -118,6 +120,21 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
         IDEWindowRegistry.shared.tearDownAll()
         // A booted device is a few hundred MB: it does not outlive the app that started it.
         IDESimulatorService.shared.shutdownBootedByUsBlocking()
+        // Last: a short, bounded wait to send what is queued (nothing when both switches are off).
+        IDETelemetry.shared.applicationWillTerminate()
+    }
+
+    /// `app launched` properties: a few app settings, never anything about files or projects.
+    private static func telemetryLaunchProperties() -> [String: IDETelemetryValue] {
+        let preferences = IDEPreferences.shared
+        return [
+            "keymap": .string(preferences.keymapPreset.rawValue),
+            "startup_mode": .string(preferences.startupMode.rawValue),
+            "vim_mode": .bool(preferences.vimMode),
+            "inline_completion": .bool(preferences.inlineCompletionEnabled),
+            "edit_prediction": .bool(preferences.editPredictionEnabled),
+            "bundled_app": .bool(Bundle.main.bundleURL.pathExtension == "app"),
+        ]
     }
 
     /// The editor windows. The Settings window is left out: SwiftUI keeps it after it is closed, and

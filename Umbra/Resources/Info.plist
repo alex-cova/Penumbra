@@ -74,6 +74,10 @@
 	<string>https://alex-cova.github.io/Penumbra/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>IPElzS5mueBDtsV3vOD76DSh9G5TgCFW6Xyi911LRtg=</string>
+	<key>UmbraPostHogAPIKey</key>
+	<string>$(UMBRA_POSTHOG_API_KEY)</string>
+	<key>UmbraPostHogHost</key>
+	<string>$(UMBRA_POSTHOG_HOST)</string>
 	<key>UmbraGitHubAppSlug</key>
 	<string>$(UMBRA_GITHUB_APP_SLUG)</string>
 	<key>UmbraGitHubClientID</key>
