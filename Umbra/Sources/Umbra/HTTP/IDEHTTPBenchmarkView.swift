@@ -65,6 +65,10 @@ struct IDEHTTPBenchmarkView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private static let currentRunLabel = "This run"
+    private static let previousRunLabel = "Previous run"
+    private static let previousRunColor = Color.orange
+
     private var charts: some View {
         VStack(spacing: IDEAppearance.Spacing.sm) {
             chart(title: "Latency (ms)", value: \.latencyMs, color: .blue)
@@ -83,22 +87,32 @@ struct IDEHTTPBenchmarkView: View {
             Text(title)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
+            // Each run is its own series (otherwise Charts joins both into one line) and
+            // gets its own hue, so a re-run is distinguishable from the one before it.
+            let hasPrevious = !support.previousBenchmarkChart.isEmpty
             Chart {
                 ForEach(support.previousBenchmarkChart) { point in
                     LineMark(
                         x: .value("Time", point.elapsed),
-                        y: .value(title, point[keyPath: value])
+                        y: .value(title, point[keyPath: value]),
+                        series: .value("Run", Self.previousRunLabel)
                     )
-                    .foregroundStyle(color.opacity(0.35))
+                    .foregroundStyle(by: .value("Run", Self.previousRunLabel))
                 }
                 ForEach(support.benchmarkChart) { point in
                     LineMark(
                         x: .value("Time", point.elapsed),
-                        y: .value(title, point[keyPath: value])
+                        y: .value(title, point[keyPath: value]),
+                        series: .value("Run", Self.currentRunLabel)
                     )
-                    .foregroundStyle(color)
+                    .foregroundStyle(by: .value("Run", Self.currentRunLabel))
                 }
             }
+            .chartForegroundStyleScale([
+                Self.previousRunLabel: Self.previousRunColor,
+                Self.currentRunLabel: color
+            ])
+            .chartLegend(hasPrevious ? .visible : .hidden)
             .chartXAxisLabel("Seconds")
         }
     }
