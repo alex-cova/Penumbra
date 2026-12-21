@@ -76,7 +76,7 @@ enum IDEUncaughtExceptionCapture {
     // once, as the process ends.
     nonisolated(unsafe) private static var store: IDECrashReportStore?
     nonisolated(unsafe) private static var appVersion = ""
-    nonisolated(unsafe) private static var previousHandler: NSUncaughtExceptionHandler?
+    nonisolated(unsafe) private static var previousHandler: (@convention(c) (NSException) -> Void)?
     nonisolated(unsafe) private static var isInstalled = false
 
     @MainActor
