@@ -33,6 +33,17 @@ final class IDETelemetry {
         var build: String
         var osVersion: String
         var architecture: String
+        /// `swift run` or an Xcode debug run, not a released .app: PostHog filters these out as
+        /// test traffic (`dev_build`).
+        var isDevBuild: Bool = false
+
+        private static var isDebugBuild: Bool {
+            #if DEBUG
+            true
+            #else
+            false
+            #endif
+        }
 
         static var current: AppInfo {
             let info = Bundle.main.infoDictionary ?? [:]
@@ -46,7 +57,8 @@ final class IDETelemetry {
                 version: info["CFBundleShortVersionString"] as? String ?? "dev",
                 build: info["CFBundleVersion"] as? String ?? "dev",
                 osVersion: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
-                architecture: architecture
+                architecture: architecture,
+                isDevBuild: Bundle.main.bundleURL.pathExtension != "app" || isDebugBuild
             )
         }
     }
@@ -294,6 +306,7 @@ final class IDETelemetry {
             "app_version": .string(appInfo.version),
             "app_build": .string(appInfo.build),
             "arch": .string(appInfo.architecture),
+            "dev_build": .bool(appInfo.isDevBuild),
             "$process_person_profile": false,
             "$geoip_disable": true,
         ]

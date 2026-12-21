@@ -24,6 +24,11 @@ final class IDETelemetrySettings {
 
     static let defaultHost = "https://us.i.posthog.com"
 
+    /// Umbra's own PostHog project ("Umbra", US Cloud). A project API key is public by design: it
+    /// can only send events, never read them, which is why it ships in the app like any PostHog
+    /// web snippet. Info.plist (`UmbraPostHogAPIKey`) or Settings can replace it.
+    static let umbraProjectAPIKey = "phc_lB9bRaDpAyOQsU04RiGIYIpV9RaC6CRKzc2gyjFyUQE"
+
     enum Keys {
         static let errorTracking = "com.umbra.telemetry.errorTracking"
         static let analytics = "com.umbra.telemetry.analytics"
@@ -73,7 +78,7 @@ final class IDETelemetrySettings {
         }
     }
 
-    /// The project key that came with the app, when it holds a valid one.
+    /// The project key that came with the app (Info.plist, else Umbra's own), when valid.
     let bundledAPIKey: String?
     /// The host that came with the app, when it holds a valid one.
     let bundledHost: URL?
@@ -82,7 +87,11 @@ final class IDETelemetrySettings {
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard, infoDictionary: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
+    init(
+        defaults: UserDefaults = .standard,
+        builtInAPIKey: String? = IDETelemetrySettings.umbraProjectAPIKey,
+        infoDictionary: [String: Any] = Bundle.main.infoDictionary ?? [:]
+    ) {
         self.defaults = defaults
         // `bool(forKey:)` is false for a key never written: both switches start off.
         errorTrackingEnabled = defaults.bool(forKey: Keys.errorTracking)
@@ -92,6 +101,7 @@ final class IDETelemetrySettings {
         hasAnonymousID = defaults.string(forKey: Keys.anonymousID)?.isEmpty == false
         let bundledKey = (infoDictionary[InfoKeys.apiKey] as? String).map(Self.trimmed)
         bundledAPIKey = bundledKey.flatMap { Self.isProjectAPIKey($0) ? $0 : nil }
+            ?? builtInAPIKey.flatMap { Self.isProjectAPIKey($0) ? $0 : nil }
         bundledHost = (infoDictionary[InfoKeys.host] as? String).flatMap(Self.hostURL)
     }
 

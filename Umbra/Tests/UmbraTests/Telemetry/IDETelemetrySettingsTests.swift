@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class IDETelemetrySettingsTests: XCTestCase {
     func testBothSwitchesAreOffByDefault() {
-        let settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), infoDictionary: [:])
+        let settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil, infoDictionary: [:])
         XCTAssertFalse(settings.errorTrackingEnabled)
         XCTAssertFalse(settings.analyticsEnabled)
         XCTAssertFalse(settings.isAnyEnabled)
@@ -13,13 +13,20 @@ final class IDETelemetrySettingsTests: XCTestCase {
     }
 
     func testNoKeyMeansNoConfiguration() {
-        let settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), infoDictionary: [:])
+        let settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil, infoDictionary: [:])
         XCTAssertNil(settings.configuration)
+    }
+
+    func testUmbrasOwnProjectKeyIsUsedWhenNothingElseIsSet() {
+        let settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), infoDictionary: [:])
+        XCTAssertTrue(IDETelemetrySettings.isProjectAPIKey(IDETelemetrySettings.umbraProjectAPIKey))
+        XCTAssertEqual(settings.configuration?.apiKey, IDETelemetrySettings.umbraProjectAPIKey)
+        XCTAssertFalse(settings.isAnyEnabled, "a key alone turns nothing on")
     }
 
     func testBundledKeyAndDefaultHost() {
         let settings = IDETelemetrySettings(
-            defaults: TelemetryTestSupport.defaults(),
+            defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil,
             infoDictionary: [IDETelemetrySettings.InfoKeys.apiKey: TelemetryTestSupport.key]
         )
         XCTAssertEqual(settings.configuration?.apiKey, TelemetryTestSupport.key)
@@ -29,7 +36,7 @@ final class IDETelemetrySettingsTests: XCTestCase {
 
     func testAnUnexpandedBuildSettingIsNotAKey() {
         let settings = IDETelemetrySettings(
-            defaults: TelemetryTestSupport.defaults(),
+            defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil,
             infoDictionary: [
                 IDETelemetrySettings.InfoKeys.apiKey: "$(UMBRA_POSTHOG_API_KEY)",
                 IDETelemetrySettings.InfoKeys.host: "",
@@ -42,7 +49,7 @@ final class IDETelemetrySettingsTests: XCTestCase {
 
     func testTypedKeyAndHostWinOverTheBundledOnes() {
         let settings = IDETelemetrySettings(
-            defaults: TelemetryTestSupport.defaults(),
+            defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil,
             infoDictionary: [
                 IDETelemetrySettings.InfoKeys.apiKey: "phc_bundled",
                 IDETelemetrySettings.InfoKeys.host: "https://bundled.example.com",
@@ -56,7 +63,7 @@ final class IDETelemetrySettingsTests: XCTestCase {
 
     func testAPersonalKeyIsRefusedAndDoesNotFallBack() {
         let settings = IDETelemetrySettings(
-            defaults: TelemetryTestSupport.defaults(),
+            defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil,
             infoDictionary: [IDETelemetrySettings.InfoKeys.apiKey: "phc_bundled"]
         )
         settings.apiKeyOverride = "phx_secretPersonalKey"
@@ -77,20 +84,20 @@ final class IDETelemetrySettingsTests: XCTestCase {
 
     func testSwitchesPersistAndNotify() {
         let defaults = TelemetryTestSupport.defaults()
-        let settings = IDETelemetrySettings(defaults: defaults, infoDictionary: [:])
+        let settings = IDETelemetrySettings(defaults: defaults, builtInAPIKey: nil, infoDictionary: [:])
         var changes = 0
         settings.onChange = { changes += 1 }
         settings.analyticsEnabled = true
         settings.errorTrackingEnabled = true
         settings.analyticsEnabled = true // unchanged: no second notification
         XCTAssertEqual(changes, 2)
-        let reloaded = IDETelemetrySettings(defaults: defaults, infoDictionary: [:])
+        let reloaded = IDETelemetrySettings(defaults: defaults, builtInAPIKey: nil, infoDictionary: [:])
         XCTAssertTrue(reloaded.analyticsEnabled)
         XCTAssertTrue(reloaded.errorTrackingEnabled)
     }
 
     func testAnonymousIDIsStableUntilReset() {
-        let settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), infoDictionary: [:])
+        let settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil, infoDictionary: [:])
         let first = settings.anonymousID()
         XCTAssertEqual(settings.anonymousID(), first)
         settings.resetAnonymousID()

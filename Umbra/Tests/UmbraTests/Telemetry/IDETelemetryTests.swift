@@ -14,7 +14,7 @@ final class IDETelemetryTests: XCTestCase {
     override func setUp() {
         transport = RecordingPostHogTransport()
         settings = IDETelemetrySettings(
-            defaults: TelemetryTestSupport.defaults(),
+            defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil,
             infoDictionary: [IDETelemetrySettings.InfoKeys.apiKey: TelemetryTestSupport.key]
         )
         store = IDECrashReportStore(directory: TelemetryTestSupport.temporaryDirectory())
@@ -64,7 +64,7 @@ final class IDETelemetryTests: XCTestCase {
     }
 
     func testOnWithoutAKeySendsNothing() async {
-        settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), infoDictionary: [:])
+        settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil, infoDictionary: [:])
         telemetry = makeTelemetry()
         settings.analyticsEnabled = true
         settings.errorTrackingEnabled = true
@@ -202,7 +202,7 @@ final class IDETelemetryTests: XCTestCase {
     }
 
     func testCrashesWaitOnDiskWhileNoKeyIsSet() {
-        settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), infoDictionary: [:])
+        settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil, infoDictionary: [:])
         telemetry = makeTelemetry()
         settings.errorTrackingEnabled = true
         telemetry.start()
@@ -211,7 +211,7 @@ final class IDETelemetryTests: XCTestCase {
     }
 
     func testTurningErrorTrackingOffDeletesStoredCrashes() {
-        settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), infoDictionary: [:])
+        settings = IDETelemetrySettings(defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil, infoDictionary: [:])
         telemetry = makeTelemetry()
         settings.errorTrackingEnabled = true
         telemetry.start()
