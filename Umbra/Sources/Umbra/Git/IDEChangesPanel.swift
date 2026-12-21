@@ -158,6 +158,8 @@ struct IDEChangesPanel: View {
             .disabled(gitStatus.changes.allSatisfy { $0.unstaged == nil })
             Button("Open Changes in Multibuffer") { workspace.openChangesInMultiBuffer() }
                 .disabled(gitStatus.changes.isEmpty)
+            Button("Open Staged Changes in Multibuffer") { workspace.openChangesInMultiBuffer(scope: .staged) }
+                .disabled(gitStatus.changes.allSatisfy { $0.staged == nil })
             Divider()
             Button("Stash Changes…") { gitStatus.requestStashChanges() }
             Button("Unstash…") { workspace.showStashes() }

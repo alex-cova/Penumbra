@@ -39,14 +39,20 @@ extension IDEWorkspace {
     }
 
     /// Every file git sees as changed, at the places it differs from `HEAD`: the working tree
-    /// against `HEAD`, so staged and unstaged changes are both in it. Reload asks git again.
-    func openChangesInMultiBuffer() {
+    /// against `HEAD`, so staged and unstaged changes are both in it (`.all`), or only the hunks that
+    /// are staged, found in the working file (`.staged`). Reload asks git again.
+    func openChangesInMultiBuffer(scope: IDEMultiBufferChanges.Scope = .all) {
         guard gitStatus.isRepository else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let result = await self.gitChangeHits()
+            let result = await self.gitChangeHits(scope: scope)
             guard !result.hits.isEmpty else {
-                self.notifications.post("No changes to show", detail: "The working tree matches HEAD.", severity: .info)
+                switch scope {
+                case .all:
+                    self.notifications.post("No changes to show", detail: "The working tree matches HEAD.", severity: .info)
+                case .staged:
+                    self.notifications.post("No staged changes to show", detail: "Nothing is staged.", severity: .info)
+                }
                 return
             }
             if result.omittedFiles > 0 {
@@ -56,16 +62,23 @@ extension IDEWorkspace {
                     severity: .info
                 )
             }
-            let title = "Changes (\(result.fileCount) \(result.fileCount == 1 ? "file" : "files"))"
+            let noun = result.fileCount == 1 ? "file" : "files"
+            let title = scope == .staged ? "Staged Changes (\(result.fileCount) \(noun))" : "Changes (\(result.fileCount) \(noun))"
             self.openMultiBuffer(title: title, hits: result.hits) { [weak self] in
-                await self?.gitChangeHits().hits ?? []
+                await self?.gitChangeHits(scope: scope).hits ?? []
             }
         }
     }
 
     /// The hits of every changed file, and how many files they come from.
-    func gitChangeHits() async -> (hits: [IDEMultiBufferHit], fileCount: Int, omittedFiles: Int) {
+    func gitChangeHits(
+        scope: IDEMultiBufferChanges.Scope = .all
+    ) async -> (hits: [IDEMultiBufferHit], fileCount: Int, omittedFiles: Int) {
         let changes = gitStatus.changes.filter { change in
+            if scope == .staged {
+                guard let staged = change.staged, staged != .ignored, staged != .conflicted else { return false }
+                return true
+            }
             let statuses = [change.staged, change.unstaged].compactMap { $0 }
             return !statuses.isEmpty && !statuses.contains(.ignored)
         }
@@ -78,12 +91,22 @@ extension IDEWorkspace {
             let deleted = change.worktreeCode == "D" || change.indexCode == "D"
             let missing = deleted && !FileManager.default.fileExists(atPath: url.path)
             guard let buffer = missing ? "" : multiBufferSourceText(of: url) else { continue }
-            let head = await gitStatus.headContents(relativePath: change.originalPath ?? change.relativePath)
+            let headPath = change.originalPath ?? change.relativePath
+            let head = await gitStatus.headContents(relativePath: headPath)
             guard head.found else { continue }
+            var index: Data?
+            if scope == .staged {
+                index = await gitStatus.fileContents(at: .index, relativePath: change.relativePath)
+                // No staged blob is only a staged deletion when git says the index removed the file.
+                if index == nil, change.indexCode != "D" { continue }
+            }
+            let stagedIndex = index
             let fileHits = await runDetached {
-                var hits = IDEMultiBufferChanges.hits(head: head.data, buffer: buffer, url: url)
-                for index in hits.indices {
-                    hits[index].removal?.revisionPath = change.originalPath ?? change.relativePath
+                var hits = scope == .staged
+                    ? IDEMultiBufferChanges.stagedHits(head: head.data, index: stagedIndex, buffer: buffer, url: url)
+                    : IDEMultiBufferChanges.hits(head: head.data, buffer: buffer, url: url)
+                for position in hits.indices {
+                    hits[position].removal?.revisionPath = headPath
                 }
                 return hits
             }

@@ -77,6 +77,8 @@ struct IDEGitStagingView: View {
                 Button("Stash Changes…") { gitStatus.requestStashChanges() }
                 Button("Open Changes in Multibuffer") { workspace.openChangesInMultiBuffer() }
                     .disabled(gitStatus.changes.isEmpty)
+                Button("Open Staged Changes in Multibuffer") { workspace.openChangesInMultiBuffer(scope: .staged) }
+                    .disabled(gitStatus.changes.allSatisfy { $0.staged == nil })
             }
             .accessibilityLabel("More changes actions")
         }

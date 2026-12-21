@@ -90,6 +90,71 @@ final class IDEMultiBufferChangesTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(IDEMultiBufferChanges.hits(head: Data("same\n".utf8), buffer: "same\n", url: url).isEmpty)
     }
 
+    // MARK: - Staged scope
+
+    private func staged(
+        head: String?, index: String?, working: String
+    ) -> [IDEMultiBufferHit] {
+        IDEMultiBufferChanges.stagedHits(head: head.map { Data($0.utf8) }, index: index.map { Data($0.utf8) }, buffer: working, url: url)
+    }
+
+    func testOnlyTheStagedHunkIsMarkedNotTheUnstagedOne() {
+        let head = lines(1...20)
+        let index = lines(1...20, edited: [5: "five staged"])
+        let working = lines(1...20, edited: [5: "five staged", 15: "fifteen unstaged"])
+        let hits = staged(head: head, index: index, working: working)
+        XCTAssertEqual(hits.map(\.kind), [.modified])
+        XCTAssertEqual(box(hits[0]), [4, 4])
+        XCTAssertEqual(IDEMultiBufferChanges.hits(head: Data(head.utf8), buffer: working, url: url).count, 2, "the all-changes scope shows both")
+    }
+
+    func testAStagedHunkIsFoundWhereTheWorkingFileMovedIt() {
+        let head = lines(1...20)
+        let index = lines(1...20, edited: [5: "five staged"])
+        // Three unstaged lines were added above it: the staged line is now line 8.
+        let working = "a\nb\nc\n" + index
+        XCTAssertEqual(staged(head: head, index: index, working: working).map(box), [[7, 7]])
+    }
+
+    func testAStagedHunkTheWorkingTreeRewroteMarksTheBlockThatReplacedIt() {
+        let head = lines(1...20)
+        let index = lines(1...20, edited: [5: "five staged"])
+        let working = lines(1...20, edited: [5: "five again", 6: "and six too"])
+        let hits = staged(head: head, index: index, working: working)
+        XCTAssertEqual(hits.map(\.kind), [.modified])
+        XCTAssertEqual(box(hits[0]), [4, 5], "the lines that replaced the staged one")
+    }
+
+    func testAStagedAdditionTheWorkingTreeRemovedMarksTheLineThatFollows() {
+        let head = lines(1...10)
+        let index = "line 1\nline 2\nnew a\nnew b\n" + lines(3...10)
+        let working = lines(1...10)
+        let hits = staged(head: head, index: index, working: working)
+        XCTAssertEqual(hits.map(\.kind), [.added])
+        XCTAssertEqual(box(hits[0]), [2, 2], "one line, where the removed ones were")
+    }
+
+    func testAStagedDeletionKeepsTheHEADLinesAndAnchorsInTheWorkingFile() throws {
+        let head = lines(1...10)
+        let index = "line 1\nline 2\nline 3\nline 6\nline 7\nline 8\nline 9\nline 10\n"
+        let working = "top\n" + index
+        let hits = staged(head: head, index: index, working: working)
+        XCTAssertEqual(hits.map(\.kind), [.deleted])
+        let removal = try XCTUnwrap(hits[0].removal)
+        XCTAssertEqual(removal.headLines, 3 ..< 5)
+        XCTAssertEqual(removal.preview, "line 4\nline 5")
+        XCTAssertEqual(hits[0].startLine, 4, "the line that followed the removal, one lower after the line added above")
+    }
+
+    func testNewAndRemovedFilesAndAnUnchangedIndex() throws {
+        XCTAssertEqual(staged(head: nil, index: "a\nb\n", working: "a\nb\nc\n").map(\.kind), [.added])
+        let removed = staged(head: lines(1...3), index: nil, working: "")
+        XCTAssertEqual(removed.map(\.kind), [.deleted])
+        XCTAssertEqual(removed.first?.removal?.hasNoBody, true)
+        XCTAssertTrue(staged(head: lines(1...5), index: lines(1...5), working: lines(1...5, edited: [2: "unstaged only"])).isEmpty)
+        XCTAssertTrue(IDEMultiBufferChanges.stagedHits(head: Data([0, 1, 2]), index: Data([0, 1]), buffer: "x", url: url).isEmpty)
+    }
+
     func testTheHitsBecomeExcerptsWithTheirMarks() throws {
         let head = Data(lines(1...30).utf8)
         let buffer = lines(1...30, edited: [10: "ten", 11: "eleven", 25: "twenty five"])
@@ -224,5 +289,38 @@ final class IDEMultiBufferGitChangesTests: XCTestCase, @unchecked Sendable {
         let again = await workspace.gitChangeHits()
         XCTAssertEqual(again.fileCount, 3)
         XCTAssertEqual(Set(again.hits.map { $0.url.lastPathComponent }), ["A.txt", "B.txt", "C.txt"])
+    }
+    func testStagedScopeOpensOnlyWhatIsStagedAndAtItsWorkingLines() async throws {
+        // A: one change staged, another left unstaged. B: unstaged only. C: staged as a new file.
+        try numbered(20, edited: [5: "five staged"]).write(to: directory.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        try "brand new\n".write(to: directory.appendingPathComponent("C.txt"), atomically: true, encoding: .utf8)
+        try git("add", "A.txt", "C.txt")
+        try numbered(20, edited: [5: "five staged", 15: "fifteen unstaged"]).write(to: directory.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        try numbered(20, edited: [9: "nine unstaged"]).write(to: directory.appendingPathComponent("B.txt"), atomically: true, encoding: .utf8)
+        await eventually("git has not seen the changes") { self.workspace.gitStatus.changes.count == 3 }
+
+        workspace.openChangesInMultiBuffer(scope: .staged)
+        await eventually("no multibuffer") { self.changesTab() != nil }
+        let (document, session) = try XCTUnwrap(changesTab())
+        XCTAssertEqual(document.displayName, "Staged Changes (2 files)")
+        XCTAssertEqual(session.excerpts.map { $0.url.lastPathComponent }, ["A.txt", "C.txt"], "B has nothing staged")
+        let marked = session.excerpts[0].marks.map { (session.excerpts[0].text as NSString).substring(with: $0.range) }
+        XCTAssertEqual(marked, ["five staged"], "only the staged hunk, not line 15")
+        XCTAssertNotNil(session.requery, "Reload asks git again with the same scope")
+
+        // Staging B's change brings it in on the next ask; the scope is kept.
+        try git("add", "B.txt")
+        await eventually("git has not seen B staged") { self.workspace.gitStatus.changes.first { $0.relativePath == "B.txt" }?.staged != nil }
+        let again = await workspace.gitChangeHits(scope: .staged)
+        XCTAssertEqual(again.fileCount, 3)
+        XCTAssertEqual(Set(again.hits.map { $0.url.lastPathComponent }), ["A.txt", "B.txt", "C.txt"])
+    }
+
+    func testStagedScopeWithNothingStagedOpensNoTab() async throws {
+        try numbered(20, edited: [5: "unstaged"]).write(to: directory.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        await eventually("git has not seen the change") { self.workspace.gitStatus.changes.count == 1 }
+        let result = await workspace.gitChangeHits(scope: .staged)
+        XCTAssertTrue(result.hits.isEmpty)
+        XCTAssertEqual(result.fileCount, 0)
     }
 }

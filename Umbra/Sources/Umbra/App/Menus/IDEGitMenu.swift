@@ -73,6 +73,8 @@ struct IDEGitMenu: View {
             .disabled(!(workspace?.gitStatus.isRepository ?? false))
         Button("Open Changes in Multibuffer", action: { workspace?.openChangesInMultiBuffer() })
             .disabled(!(workspace?.gitStatus.isRepository ?? false))
+        Button("Open Staged Changes in Multibuffer", action: { workspace?.openChangesInMultiBuffer(scope: .staged) })
+            .disabled(!(workspace?.gitStatus.isRepository ?? false))
         Menu("Compare with Branch") {
             ForEach(workspace?.gitStatus.branches ?? [], id: \.self) { branch in
                 Button(branch, action: { workspace?.diffs.openWorkingTreeDiff(against: .ref(branch), title: branch) })
