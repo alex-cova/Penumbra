@@ -139,9 +139,9 @@ final class IDELanguageModuleTests: XCTestCase {
         XCTAssertEqual(modulePages.map(\.id), ["java", "swift", "swiftUIPreview", "language-servers", "hex"])
         XCTAssertEqual(
             IDEPreferencesDomain.ordered(with: modulePages).map(\.id),
-            ["general", "editor", "markdown", "saving", "appearance", "terminal", "docker", "project", "github", "java", "swift", "swiftUIPreview", "language-servers", "hex", "agent"]
+            ["general", "editor", "markdown", "saving", "appearance", "terminal", "docker", "project", "github", "privacy", "java", "swift", "swiftUIPreview", "language-servers", "hex", "agent"]
         )
-        XCTAssertEqual(IDEPreferencesDomain.ordered(with: []).map(\.id), ["general", "editor", "markdown", "saving", "appearance", "terminal", "docker", "project", "github", "agent"])
+        XCTAssertEqual(IDEPreferencesDomain.ordered(with: []).map(\.id), ["general", "editor", "markdown", "saving", "appearance", "terminal", "docker", "project", "github", "privacy", "agent"])
     }
 
     func testSettingsSearchStillFindsTheJavaPages() {

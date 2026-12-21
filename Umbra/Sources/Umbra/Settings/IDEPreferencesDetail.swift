@@ -57,6 +57,8 @@ struct IDEPreferencesDetail: View {
             IDEPreferencesProjectPane(preferences: preferences)
         case .github:
             IDEGitHubSettingsView(accounts: .shared)
+        case .privacy:
+            IDEPreferencesPrivacyPane(settings: IDETelemetry.shared.settings)
         case .agent:
             IDEPreferencesAgentPane(agent: workspace.agent)
         default:

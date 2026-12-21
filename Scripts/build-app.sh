@@ -112,6 +112,19 @@ else
   plutil -remove UmbraGitHubAppSlug "$APP_DIR/Contents/Info.plist"
 fi
 
+# PostHog (Settings ▸ Privacy). The project API key (phc_…) is public by design, but it is not
+# committed: pass it here. Telemetry stays off until the user turns it on either way.
+if [[ -n "${UMBRA_POSTHOG_API_KEY:-}" ]]; then
+  plutil -replace UmbraPostHogAPIKey -string "$UMBRA_POSTHOG_API_KEY" "$APP_DIR/Contents/Info.plist"
+else
+  plutil -remove UmbraPostHogAPIKey "$APP_DIR/Contents/Info.plist"
+fi
+if [[ -n "${UMBRA_POSTHOG_HOST:-}" ]]; then
+  plutil -replace UmbraPostHogHost -string "$UMBRA_POSTHOG_HOST" "$APP_DIR/Contents/Info.plist"
+else
+  plutil -remove UmbraPostHogHost "$APP_DIR/Contents/Info.plist"
+fi
+
 if [[ -d "$ICON_SOURCE" ]]; then
   echo "==> Compiling app icon from UmbraIcon.icon…"
   ICON_STAGING="$(mktemp -d)"

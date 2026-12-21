@@ -314,7 +314,11 @@ extension IDEWorkspace {
         fileIndexer.setRoot(url)
         applyExcludedFolders()
         subscribeToProjectWatcher()
-        if let url { recents.recordProject(url) }
+        if let url {
+            recents.recordProject(url)
+            // Only while analytics is on, and only the build system's name (`IDETelemetry`).
+            IDETelemetry.shared.projectOpened(at: url)
+        }
         projectWatcher.setRoot(url)
         // The project systems first: a language reads what they decided (Java skips its whole-tree
         // index when Gradle starts from a cached model). Both are synchronous, so what follows sees them.

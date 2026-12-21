@@ -154,6 +154,7 @@ let package = Package(
                 "StructuralSearch/CLAUDE.md",
                 "Swift/CLAUDE.md",
                 "SwiftUIPreview/CLAUDE.md",
+                "Telemetry/CLAUDE.md",
                 "Terminal/CLAUDE.md",
                 "TextTools/CLAUDE.md",
                 "SplitView/LICENSE",

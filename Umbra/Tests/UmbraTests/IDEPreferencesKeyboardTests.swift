@@ -27,7 +27,7 @@ final class IDEPreferencesKeyboardTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(IDEPreferencesDomain.moving(from: .general, in: pages, by: -1), .general)
         XCTAssertEqual(IDEPreferencesDomain.moving(from: .general, in: pages, by: 1), .editor)
         XCTAssertEqual(IDEPreferencesDomain.moving(from: .agent, in: pages, by: 1), .agent)
-        XCTAssertEqual(IDEPreferencesDomain.moving(from: .agent, in: pages, by: -1), .github)
+        XCTAssertEqual(IDEPreferencesDomain.moving(from: .agent, in: pages, by: -1), .privacy)
     }
 
     func testReturnInSearchOpensThePageNamedOverOneThatOnlyMentionsIt() {
