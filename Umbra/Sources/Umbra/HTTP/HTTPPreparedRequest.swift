@@ -9,10 +9,14 @@ struct HTTPPreparedRequest: Equatable, Sendable {
     let options: HTTPRequestOptions
     /// `client.global.set` handlers to run after the response arrives.
     let bindings: [HTTPResponseBinding]
+    /// `client.test` / `client.assert` handlers to run after the response arrives.
+    let tests: [HTTPResponseTest]
     /// `>>` / `>>!` response file, already checked so it stays in an allowed folder.
     let output: HTTPResponseOutput?
     /// Plain `Authorization: Digest user pass`. The header is not sent until the 401 challenge.
     let digest: HTTPDigestLogin?
+    /// `# @name` of this request. The window keeps the response under that name.
+    let name: String?
 
     init(
         method: String,
@@ -21,8 +25,10 @@ struct HTTPPreparedRequest: Equatable, Sendable {
         body: Data?,
         options: HTTPRequestOptions = HTTPRequestOptions(),
         bindings: [HTTPResponseBinding] = [],
+        tests: [HTTPResponseTest] = [],
         output: HTTPResponseOutput? = nil,
-        digest: HTTPDigestLogin? = nil
+        digest: HTTPDigestLogin? = nil,
+        name: String? = nil
     ) {
         self.method = method
         self.url = url
@@ -30,8 +36,10 @@ struct HTTPPreparedRequest: Equatable, Sendable {
         self.body = body
         self.options = options
         self.bindings = bindings
+        self.tests = tests
         self.output = output
         self.digest = digest
+        self.name = name
     }
 }
 

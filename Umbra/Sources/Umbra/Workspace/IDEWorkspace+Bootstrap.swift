@@ -160,9 +160,36 @@ extension IDEWorkspace {
             }
         }
         let httpGlobals = httpSupport.globals
-        intelligenceServices.httpCompletion.setGlobals { httpGlobals.snapshot() }
+        let httpEnvironments = httpSupport.environments
+        intelligenceServices.httpCompletion.setGlobals {
+            var values = httpGlobals.snapshot()
+            for (name, value) in httpEnvironments.selectedValues {
+                values[name] = value
+            }
+            return values
+        }
+        intelligenceServices.httpCompletion.setEnvironment { fileURL in
+            httpEnvironments.completionItems(fileURL: fileURL)
+        }
+        let httpNamedResponses = httpSupport.namedResponses
+        intelligenceServices.httpCompletion.setNamedResponses {
+            httpNamedResponses.snapshot()
+        }
         intelligenceServices.httpCompletion.setSchemaStore(httpSupport.graphQLSchemas)
-        intelligenceServices.httpSchemaHover.configure(store: httpSupport.graphQLSchemas) { httpGlobals.snapshot() }
+        intelligenceServices.httpSchemaHover.configure(store: httpSupport.graphQLSchemas) {
+            var values = httpGlobals.snapshot()
+            for (name, value) in httpEnvironments.selectedValues {
+                values[name] = value
+            }
+            return values
+        }
+        intelligenceServices.httpGraphQLDiagnostics.configure(store: httpSupport.graphQLSchemas) {
+            var values = httpGlobals.snapshot()
+            for (name, value) in httpEnvironments.selectedValues {
+                values[name] = value
+            }
+            return values
+        }
     }
 
     /// Wires the language services back to the workspace: open documents, oversized-file

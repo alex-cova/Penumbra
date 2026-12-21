@@ -27,6 +27,7 @@ enum GraphQLSchemaResolver {
         let environment = HTTPTemplateEnvironment(
             fileVariables: HTTPSyntax.fileVariables(in: text),
             globals: globals,
+            namedResponses: [:],
             now: Date(),
             random: SystemHTTPRandom(),
             historyFolder: HTTPSyntax.historyDirectory()

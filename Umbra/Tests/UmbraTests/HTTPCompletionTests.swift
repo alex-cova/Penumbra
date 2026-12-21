@@ -23,6 +23,23 @@ final class HTTPCompletionTests: XCTestCase {
         XCTAssertTrue(items.contains { $0.label == "$random.uuid" && $0.insertText == "$random.uuid}}" })
     }
 
+    func testTemplateOffersEnvironmentNamesAndHidesPrivateValues() async throws {
+        let text = """
+        @jwt = headerValue
+        GET {{
+        """
+        let provider = HTTPCompletionProvider()
+        provider.setGlobals { ["host": "https://global.example"] }
+        provider.setEnvironment { _ in
+            [("host", "https://dev.example"), ("token", "private")]
+        }
+        let items = await provider.provide(context: makeHTTPContext(text))
+        XCTAssertEqual(items.first { $0.label == "jwt" }?.detail, "headerValue")
+        XCTAssertEqual(items.first { $0.label == "host" }?.detail, "https://dev.example")
+        XCTAssertEqual(items.filter { $0.label == "host" }.count, 1)
+        XCTAssertEqual(items.first { $0.label == "token" }?.detail, "private")
+    }
+
     func testDottedFunctionPrefixKeepsTheWholeToken() async throws {
         let text = "GET {{$random.i"
         let context = makeHTTPContext(text)
@@ -73,7 +90,7 @@ final class HTTPCompletionTests: XCTestCase {
         let flag = "# @"
         XCTAssertEqual(HTTPCompletion.site(in: flag, caretUTF16: (flag as NSString).length), .directive)
         let flags = await provider.provide(context: makeHTTPContext(flag))
-        XCTAssertEqual(Set(flags.map(\.label)), Set(["no-redirect", "no-cookie-jar", "no-auto-encoding"]))
+        XCTAssertEqual(Set(flags.map(\.label)), Set(["name", "no-redirect", "no-cookie-jar", "no-auto-encoding"]))
     }
 
     func testJSONBodyIsNotAPrimaryHTTPSite() async {

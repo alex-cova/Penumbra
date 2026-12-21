@@ -16,8 +16,22 @@ struct IDEHTTPModule: IDELanguageModule {
                           action: { [weak workspace] in workspace?.presentActiveHTTPLoadSheet(.repeated) }),
             EditorCommand(id: "app.http.benchmark", title: "HTTP: Benchmark", group: "HTTP",
                           action: { [weak workspace] in workspace?.presentActiveHTTPLoadSheet(.benchmark) }),
+            EditorCommand(id: "app.http.runAll", title: "HTTP: Run All Requests", group: "HTTP",
+                          action: { [weak workspace] in workspace?.runAllHTTPRequests() }),
+            EditorCommand(id: "app.http.copyAsCurl", title: "HTTP: Copy as cURL", group: "HTTP",
+                          action: { [weak workspace] in workspace?.copyActiveHTTPRequestAsCurl() }),
             EditorCommand(id: "app.http.showResponse", title: "HTTP: Show Response", group: "HTTP",
                           action: { [weak workspace] in workspace?.showHTTPResponse() }),
+            EditorCommand(id: "app.http.compareWithPrevious", title: "HTTP: Compare with Previous", group: "HTTP",
+                          action: { [weak workspace] in workspace?.compareHTTPResponseWithPrevious() }),
+            EditorCommand(id: "app.http.compareWithSavedFile", title: "HTTP: Compare with Saved File", group: "HTTP",
+                          action: { [weak workspace] in workspace?.compareHTTPResponseWithSavedFile() }),
+            EditorCommand(id: "app.http.copyBenchmarkMarkdown", title: "HTTP: Copy Benchmark Markdown", group: "HTTP",
+                          action: { [weak workspace] in workspace?.copyHTTPBenchmarkMarkdown() }),
+            EditorCommand(id: "app.http.saveBenchmarkJSON", title: "HTTP: Save Benchmark JSON", group: "HTTP",
+                          action: { [weak workspace] in workspace?.saveHTTPBenchmarkJSON() }),
+            EditorCommand(id: "app.http.saveBenchmarkCSV", title: "HTTP: Save Benchmark CSV", group: "HTTP",
+                          action: { [weak workspace] in workspace?.saveHTTPBenchmarkCSV() }),
             EditorCommand(id: "app.http.refreshGraphQLSchema", title: "HTTP: Refresh GraphQL Schema", group: "HTTP",
                           action: { [weak workspace] in workspace?.refreshGraphQLSchema() })
         ]
@@ -102,10 +116,24 @@ private struct IDEHTTPCommands: View {
             .disabled(!(workspace?.runEligibility.httpFileCanSend ?? false) || (workspace?.httpSupport.isSending ?? false))
         Button("Benchmark…", action: { workspace?.presentActiveHTTPLoadSheet(.benchmark) })
             .disabled(!(workspace?.runEligibility.httpFileCanSend ?? false) || (workspace?.httpSupport.isSending ?? false))
+        Button("Run All Requests", action: { workspace?.runAllHTTPRequests() })
+            .disabled(!(workspace?.runEligibility.httpFileCanSend ?? false) || (workspace?.httpSupport.isSending ?? false))
+        Button("Copy as cURL", action: { workspace?.copyActiveHTTPRequestAsCurl() })
+            .disabled(!(workspace?.runEligibility.httpFileCanSend ?? false))
         Button("Stop", action: { workspace?.httpSupport.cancel() })
             .disabled(!(workspace?.httpSupport.isSending ?? false))
         Button("Show Response", action: { workspace?.showHTTPResponse() })
             .disabled((workspace?.httpSupport.responseLog.lines.isEmpty ?? true) && !(workspace?.httpSupport.showsBenchmark ?? false))
+        Button("Compare with Previous", action: { workspace?.compareHTTPResponseWithPrevious() })
+            .disabled(!(workspace?.httpSupport.canCompareWithPrevious ?? false))
+        Button("Compare with Saved File", action: { workspace?.compareHTTPResponseWithSavedFile() })
+            .disabled(!(workspace?.httpSupport.canCompareWithSavedFile ?? false))
+        Button("Copy Benchmark Markdown", action: { workspace?.copyHTTPBenchmarkMarkdown() })
+            .disabled(!(workspace?.httpSupport.canExportBenchmark ?? false))
+        Button("Save Benchmark JSON", action: { workspace?.saveHTTPBenchmarkJSON() })
+            .disabled(!(workspace?.httpSupport.canExportBenchmark ?? false))
+        Button("Save Benchmark CSV", action: { workspace?.saveHTTPBenchmarkCSV() })
+            .disabled(!(workspace?.httpSupport.canExportBenchmark ?? false))
         Button("Refresh GraphQL Schema", action: { workspace?.refreshGraphQLSchema() })
     }
 }

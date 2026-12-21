@@ -43,6 +43,16 @@ struct HTTPResponseLog: Sendable {
         duration = nil
     }
 
+    /// Puts a history entry back into the log and forces the view to redraw.
+    mutating func restore(lines: [Line], statusCode: Int?, duration: TimeInterval?) {
+        self.lines = lines
+        self.statusCode = statusCode
+        self.duration = duration
+        startedAt = Date()
+        finishedAt = Date()
+        runID = UUID()
+    }
+
     mutating func appendNote(_ text: String) {
         append(.note(text))
     }
@@ -53,6 +63,16 @@ struct HTTPResponseLog: Sendable {
 
     mutating func appendResponse(_ text: String) {
         append(.response(text))
+    }
+
+    /// Replaces the last response body after a pretty/raw toggle and forces the view to redraw.
+    mutating func replaceLastResponse(_ text: String) {
+        guard let index = lines.lastIndex(where: {
+            if case .response = $0 { return true }
+            return false
+        }) else { return }
+        lines[index] = .response(text)
+        runID = UUID()
     }
 
     mutating func appendSavedFile(_ url: URL) {
@@ -179,7 +199,48 @@ enum HTTPClient {
         return configuration
     }
 
-    private static func makeURLRequest(_ request: HTTPPreparedRequest, timeout: TimeInterval) -> URLRequest {
+    /// Single-send path that can stream `text/event-stream`. Non-SSE responses are collected in full,
+    /// the same as `send`. Resource timeout is long so a live stream is not cut at 30 seconds.
+    static func sendLive(
+        _ request: HTTPPreparedRequest,
+        session: URLSession? = nil,
+        cookies: HTTPCookieJar? = nil,
+        timeout: TimeInterval = requestTimeout,
+        onHeaders: (@Sendable (HTTPURLResponse) async -> Void)? = nil,
+        onEvent: (@Sendable (HTTPSSEEvent) async -> Void)? = nil
+    ) async throws -> (HTTPURLResponse, Data) {
+        let ownsSession = session == nil
+        let active: URLSession
+        if let session {
+            active = session
+        } else {
+            let configuration = configuration(for: request.options, cookies: cookies, timeout: timeout)
+            configuration.timeoutIntervalForResource = 24 * 60 * 60
+            active = URLSession(
+                configuration: configuration,
+                delegate: HTTPSessionDelegate(followRedirects: request.options.followRedirects),
+                delegateQueue: nil
+            )
+        }
+        defer {
+            if ownsSession {
+                active.finishTasksAndInvalidate()
+            }
+        }
+
+        let urlRequest = makeURLRequest(request, timeout: timeout)
+        do {
+            return try await performLive(urlRequest, session: active, onHeaders: onHeaders, onEvent: onEvent)
+        } catch let error as HTTPClientError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw HTTPClientError.transport(error)
+        }
+    }
+
+    static func makeURLRequest(_ request: HTTPPreparedRequest, timeout: TimeInterval) -> URLRequest {
         var urlRequest = URLRequest(url: request.url, timeoutInterval: timeout)
         urlRequest.httpMethod = request.method
         urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
@@ -201,6 +262,57 @@ enum HTTPClient {
         return (httpResponse, data)
     }
 
+    private static func performLive(
+        _ request: URLRequest,
+        session: URLSession,
+        onHeaders: (@Sendable (HTTPURLResponse) async -> Void)?,
+        onEvent: (@Sendable (HTTPSSEEvent) async -> Void)?
+    ) async throws -> (HTTPURLResponse, Data) {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw HTTPClientError.invalidResponse
+        }
+        if HTTPSSE.isEventStream(httpResponse) {
+            await onHeaders?(httpResponse)
+            var parser = HTTPSSEParser()
+            var collected = Data()
+            var line = Data()
+            for try await byte in bytes {
+                try Task.checkCancellation()
+                collected.append(byte)
+                if byte == 0x0A {
+                    if line.last == 0x0D {
+                        line.removeLast()
+                    }
+                    let text = String(decoding: line, as: UTF8.self)
+                    if let event = parser.push(line: text) {
+                        await onEvent?(event)
+                    }
+                    line.removeAll(keepingCapacity: true)
+                } else {
+                    line.append(byte)
+                }
+            }
+            if !line.isEmpty {
+                let text = String(decoding: line, as: UTF8.self)
+                if let event = parser.push(line: text) {
+                    await onEvent?(event)
+                }
+            }
+            if let event = parser.finish() {
+                await onEvent?(event)
+            }
+            return (httpResponse, collected)
+        }
+
+        var data = Data()
+        for try await byte in bytes {
+            try Task.checkCancellation()
+            data.append(byte)
+        }
+        return (httpResponse, data)
+    }
+
     /// The request the way the log shows it: request line, headers, then the body. Headers are
     /// the ones set on the request; the client adds its own (`User-Agent`, cookies) when sending.
     static func formatRequest(_ request: HTTPPreparedRequest) -> String {
@@ -217,7 +329,7 @@ enum HTTPClient {
         return lines.joined(separator: "\n")
     }
 
-    static func formatResponse(_ response: HTTPURLResponse, data: Data) -> String {
+    static func formatResponse(_ response: HTTPURLResponse, data: Data, pretty: Bool = true) -> String {
         var lines: [String] = []
         let version = "HTTP/1.1"
         let reason = HTTPURLResponse.localizedString(forStatusCode: response.statusCode)
@@ -234,11 +346,12 @@ enum HTTPClient {
         }
 
         let contentType = response.value(forHTTPHeaderField: "Content-Type")
-        if let contentType,
+        if pretty,
+           let contentType,
            contentType.lowercased().contains("json"),
            let object = try? JSONSerialization.jsonObject(with: data),
-           let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-           let prettyText = String(data: pretty, encoding: .utf8) {
+           let prettyData = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+           let prettyText = String(data: prettyData, encoding: .utf8) {
             lines.append(prettyText)
         } else if HTTPProtobuf.isProtobuf(contentType: contentType),
                   let decoded = HTTPProtobuf.render(

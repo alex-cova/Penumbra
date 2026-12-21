@@ -317,7 +317,7 @@ struct IDEProjectConsoleView: NSViewRepresentable {
 ///
 /// With `byteSelection` set (the Gradle console) the selection is a byte range of the whole log:
 /// ⌘A, ⌘C, shift-click and shift-arrows at the edge of the page act on it instead of the page's text.
-final class IDEReadOnlyLogTextView: NSTextView {
+class IDEReadOnlyLogTextView: NSTextView {
     var byteSelection: IDEConsoleByteSelection?
     var pageMap: (() -> IDEGradleLogPageMap?)?
     var onDrag: ((Bool) -> Void)?

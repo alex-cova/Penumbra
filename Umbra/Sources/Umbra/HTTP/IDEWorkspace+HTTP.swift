@@ -64,6 +64,10 @@ extension IDEWorkspace {
             benchmark: { [weak self] in
                 self?.presentHTTPLoadSheet(.benchmark, line: line, fileURL: fileURL)
             },
+            copyCurl: { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                self.copyHTTPRequestAsCurl(atLine: line, from: textView, fileURL: fileURL)
+            },
             stop: { [weak self] in
                 self?.httpSupport.cancel()
             }
@@ -170,16 +174,113 @@ extension IDEWorkspace {
     private func schemaHeaders(for url: URL) -> [String: String] {
         let textView = host(for: workbench.activePaneID).textView
         let text = textView.text
+        let fileURL = workbench.activePane.selectedDocument?.url
+        httpSupport.reloadEnvironments(fileURL: fileURL)
         guard let directive = HTTPGraphQLDirective.directive(in: text, caretUTF16: textView.selectedRange.location),
               case .success(let request) = GraphQLSchemaResolver.resolve(
                   directive,
                   in: text,
-                  fileURL: workbench.activePane.selectedDocument?.url,
-                  globals: httpSupport.globals.snapshot()
+                  fileURL: fileURL,
+                  globals: httpSupport.substitutionGlobals()
               ),
               request.url == url
         else { return [:] }
         return request.headers
+    }
+
+    /// Copies the request at `line` as a `curl` command, after variables are substituted.
+    func copyHTTPRequestAsCurl(atLine line: Int, from textView: TextView, fileURL: URL?) {
+        let text = textView.text
+        guard let location = HTTPRequestParser.requestLocations(in: text).first(where: { $0.startLine == line }),
+              let command = httpSupport.curlCommand(
+                  text: text,
+                  caretUTF16Offset: location.utf16Range.lowerBound,
+                  fileURL: fileURL
+              ) else { return }
+        copyHTTPCurl(command)
+    }
+
+    /// Tools ▸ HTTP: send every request in the file, in order.
+    func runAllHTTPRequests() {
+        guard runEligibility.httpFileCanSend else { return }
+        let textView = host(for: workbench.activePaneID).textView
+        let fileURL = workbench.activePane.selectedDocument?.url
+        showHTTPResponse()
+        Task { @MainActor [weak self, weak textView] in
+            await self?.saveHTTPFileBeforeSending(at: fileURL)
+            guard let self, let textView else { return }
+            self.httpSupport.runAll(text: textView.text, fileURL: fileURL)
+        }
+    }
+
+    /// Tools ▸ HTTP: Copy as cURL for the request at the caret.
+    func copyActiveHTTPRequestAsCurl() {
+        guard runEligibility.httpFileCanSend else { return }
+        let textView = host(for: workbench.activePaneID).textView
+        let fileURL = workbench.activePane.selectedDocument?.url
+        let text = textView.text
+        let caret = textView.selectedRange.location
+        let locations = HTTPRequestParser.requestLocations(in: text)
+        let line = locations.first(where: { $0.utf16Range.contains(caret) })?.startLine
+            ?? locations.first?.startLine
+        guard let line else { return }
+        copyHTTPRequestAsCurl(atLine: line, from: textView, fileURL: fileURL)
+    }
+
+    func copyLastHTTPRequestAsCurl() {
+        guard let command = httpSupport.curlCommand() else { return }
+        copyHTTPCurl(command)
+    }
+
+    func copyHTTPBenchmarkMarkdown() {
+        guard let markdown = httpSupport.benchmarkMarkdown() else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(markdown, forType: .string)
+    }
+
+    func saveHTTPBenchmarkJSON() {
+        saveHTTPBenchmarkExport("json")
+    }
+
+    func saveHTTPBenchmarkCSV() {
+        saveHTTPBenchmarkExport("csv")
+    }
+
+    private func saveHTTPBenchmarkExport(_ ext: String) {
+        guard let export = httpSupport.benchmarkExport(extension: ext) else { return }
+        try? FileManager.default.createDirectory(
+            at: export.url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? export.data.write(to: export.url, options: .atomic)
+    }
+
+    /// Opens the previous history body beside the current one.
+    func compareHTTPResponseWithPrevious() {
+        guard let pair = httpSupport.comparePair() else { return }
+        openHTTPResponseDiff(pair, title: "HTTP Response (Previous ↔ Current)")
+    }
+
+    /// Opens the saved `>>` body beside the current one.
+    func compareHTTPResponseWithSavedFile() {
+        guard let pair = httpSupport.savedFileComparePair() else { return }
+        openHTTPResponseDiff(pair, title: "HTTP Response (Saved ↔ Current)")
+    }
+
+    private func openHTTPResponseDiff(_ pair: HTTPResponseComparePair, title: String) {
+        diffs.openDiff(IDEDiffRequest(
+            left: IDEDiffSide(source: .text(pair.previous), title: pair.previousTitle),
+            right: IDEDiffSide(source: .text(pair.current), title: pair.currentTitle),
+            filePath: nil,
+            title: title
+        ))
+    }
+
+    private func copyHTTPCurl(_ command: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(command, forType: .string)
     }
 
     /// HTTP: Refresh GraphQL Schema.

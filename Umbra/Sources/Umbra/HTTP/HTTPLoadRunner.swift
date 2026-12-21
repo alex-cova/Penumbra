@@ -1,7 +1,7 @@
 import Foundation
 
 /// Sequential repeats and a concurrent benchmark of one `.http` request. Templates are expanded
-/// again on every send. `>>` writes, auto-saved bodies, and `client.global.set` stay on the
+/// again on every send. `>>` writes, auto-saved bodies, `client.global.set` and assertions stay on the
 /// single-send path.
 enum HTTPLoadRunner {
     struct RepeatResult: Sendable {
@@ -15,6 +15,7 @@ enum HTTPLoadRunner {
     struct BenchmarkResult: Sendable {
         var summary: HTTPLoadSummary
         var chart: [HTTPLoadChartPoint]
+        var samples: [HTTPLoadSample]
         var cancelled: Bool
     }
 
@@ -22,6 +23,7 @@ enum HTTPLoadRunner {
         blueprint: HTTPRequestBlueprint,
         options: HTTPRepeatOptions,
         globals: [String: String],
+        namedResponses: [String: HTTPNamedResponse] = [:],
         cookies: HTTPCookieJar?,
         session: URLSession? = nil,
         onSample: (@Sendable (Int, HTTPLoadSample) -> Void)? = nil
@@ -50,7 +52,7 @@ enum HTTPLoadRunner {
             let sampleStarted = Date()
             var prepared: HTTPPreparedRequest?
             do {
-                let request = try blueprint.prepare(globals: globals)
+                let request = try blueprint.prepare(globals: globals, namedResponses: namedResponses)
                 prepared = request
                 lastPrepared = request
                 let (response, data) = try await HTTPClient.send(
@@ -100,6 +102,7 @@ enum HTTPLoadRunner {
         blueprint: HTTPRequestBlueprint,
         options: HTTPBenchmarkOptions,
         globals: [String: String],
+        namedResponses: [String: HTTPNamedResponse] = [:],
         cookies: HTTPCookieJar?,
         session: URLSession? = nil,
         onProgress: (@Sendable (HTTPLoadProgress) -> Void)? = nil
@@ -118,15 +121,20 @@ enum HTTPLoadRunner {
             }
         }
 
+        let started = Date()
         let collector = HTTPLoadCollector(
             requestLimit: options.requestLimit == 0 ? nil : options.requestLimit,
-            deadline: Date().addingTimeInterval(options.duration),
+            deadline: started.addingTimeInterval(options.duration),
+            connections: options.connections,
+            rampSeconds: options.rampSeconds,
+            warmupSeconds: options.warmupSeconds,
+            warmupRequests: options.warmupRequests,
+            started: started,
             onProgress: onProgress
         )
-        let started = Date()
         let method: String
         let url: String
-        if let preview = try? blueprint.prepare(globals: globals) {
+        if let preview = try? blueprint.prepare(globals: globals, namedResponses: namedResponses) {
             method = preview.method
             url = preview.url.absoluteString
         } else {
@@ -141,6 +149,7 @@ enum HTTPLoadRunner {
                         blueprint: blueprint,
                         timeout: options.timeout,
                         globals: globals,
+                        namedResponses: namedResponses,
                         cookies: cookies,
                         session: active,
                         collector: collector,
@@ -150,8 +159,15 @@ enum HTTPLoadRunner {
             }
         }
 
-        let samples = await collector.snapshot()
-        let duration = Date().timeIntervalSince(started)
+        let samples = HTTPLoadStats.measuredSamples(
+            await collector.snapshot(),
+            warmupSeconds: options.warmupSeconds,
+            warmupRequests: options.warmupRequests
+        )
+        let wall = Date().timeIntervalSince(started)
+        let duration = options.warmupSeconds > 0
+            ? max(wall - TimeInterval(options.warmupSeconds), 0.000_001)
+            : wall
         let summary = HTTPLoadStats.summarize(
             samples: samples,
             duration: duration,
@@ -162,6 +178,7 @@ enum HTTPLoadRunner {
         return BenchmarkResult(
             summary: summary,
             chart: HTTPLoadStats.chartPoints(samples),
+            samples: samples,
             cancelled: Task.isCancelled
         )
     }
@@ -170,16 +187,17 @@ enum HTTPLoadRunner {
         blueprint: HTTPRequestBlueprint,
         timeout: TimeInterval,
         globals: [String: String],
+        namedResponses: [String: HTTPNamedResponse],
         cookies: HTTPCookieJar?,
         session: URLSession,
         collector: HTTPLoadCollector,
         started: Date
     ) async {
         while !Task.isCancelled {
-            guard await collector.takeSlot() else { return }
+            guard await collector.acquire() else { return }
             let sampleStarted = Date()
             do {
-                let request = try blueprint.prepare(globals: globals)
+                let request = try blueprint.prepare(globals: globals, namedResponses: namedResponses)
                 let (response, data) = try await HTTPClient.send(
                     request,
                     session: session,
@@ -212,31 +230,62 @@ enum HTTPLoadRunner {
 
 private actor HTTPLoadCollector {
     private var samples: [HTTPLoadSample] = []
-    private var started = 0
+    private var startedCount = 0
+    private var inFlight = 0
     private let requestLimit: Int?
     private let deadline: Date
+    private let connections: Int
+    private let rampSeconds: Int
+    private let warmupSeconds: Int
+    private let warmupRequests: Int
+    private let started: Date
     private let onProgress: (@Sendable (HTTPLoadProgress) -> Void)?
     private var lastPublish = Date.distantPast
+    /// Peak connections in flight, for tests of the ramp cap.
+    private(set) var peakConnections = 0
 
     init(
         requestLimit: Int?,
         deadline: Date,
+        connections: Int,
+        rampSeconds: Int,
+        warmupSeconds: Int,
+        warmupRequests: Int,
+        started: Date,
         onProgress: (@Sendable (HTTPLoadProgress) -> Void)?
     ) {
         self.requestLimit = requestLimit
         self.deadline = deadline
+        self.connections = connections
+        self.rampSeconds = rampSeconds
+        self.warmupSeconds = warmupSeconds
+        self.warmupRequests = warmupRequests
+        self.started = started
         self.onProgress = onProgress
     }
 
-    func takeSlot() -> Bool {
-        if Task.isCancelled { return false }
-        if Date() >= deadline { return false }
-        if let requestLimit, started >= requestLimit { return false }
-        started += 1
-        return true
+    func acquire() async -> Bool {
+        while !Task.isCancelled {
+            if Date() >= deadline { return false }
+            if let requestLimit, startedCount >= requestLimit { return false }
+            let allowed = HTTPLoadStats.allowedConnections(
+                elapsed: Date().timeIntervalSince(started),
+                cap: connections,
+                rampSeconds: rampSeconds
+            )
+            if inFlight < allowed {
+                inFlight += 1
+                startedCount += 1
+                peakConnections = max(peakConnections, inFlight)
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
     }
 
     func record(_ sample: HTTPLoadSample) {
+        inFlight = max(0, inFlight - 1)
         samples.append(sample)
         publishIfNeeded()
     }
@@ -247,16 +296,22 @@ private actor HTTPLoadCollector {
 
     private func publishIfNeeded() {
         guard let onProgress else { return }
+        let measured = HTTPLoadStats.measuredSamples(
+            samples,
+            warmupSeconds: warmupSeconds,
+            warmupRequests: warmupRequests
+        )
+        guard !measured.isEmpty else { return }
         let now = Date()
-        guard now.timeIntervalSince(lastPublish) >= HTTPLoadLimits.chartBucket || samples.count == 1 else { return }
+        guard now.timeIntervalSince(lastPublish) >= HTTPLoadLimits.chartBucket || measured.count == 1 else { return }
         lastPublish = now
-        let elapsed = max(samples.last?.elapsed ?? 0, 0.000_001)
+        let elapsed = max(measured.last?.elapsed ?? 0, 0.000_001)
         onProgress(
             HTTPLoadProgress(
-                completed: samples.count,
-                errors: samples.filter { $0.error != nil }.count,
-                requestsPerSecond: Double(samples.count) / elapsed,
-                chart: HTTPLoadStats.chartPoints(samples)
+                completed: measured.count,
+                errors: measured.filter { $0.error != nil }.count,
+                requestsPerSecond: Double(measured.count) / elapsed,
+                chart: HTTPLoadStats.chartPoints(measured)
             )
         )
     }

@@ -102,6 +102,7 @@ enum HTTPRequestParser {
         caretUTF16Offset: Int,
         fileURL: URL?,
         globals: [String: String] = [:],
+        namedResponses: [String: HTTPNamedResponse] = [:],
         now: Date = Date(),
         random: any HTTPRandomSource = SystemHTTPRandom(),
         historyFolder: URL? = nil
@@ -109,6 +110,7 @@ enum HTTPRequestParser {
         let blueprint = try makeBlueprint(text: text, caretUTF16Offset: caretUTF16Offset, fileURL: fileURL)
         return try blueprint.prepare(
             globals: globals,
+            namedResponses: namedResponses,
             now: now,
             random: random,
             historyFolder: historyFolder
@@ -138,15 +140,16 @@ enum HTTPRequestParser {
             fileURL: fileURL,
             tail: tail,
             fileVariables: HTTPSyntax.fileVariables(in: text),
-            options: options
+            options: options,
+            name: HTTPNamedResponses.namesByLine(in: text)[span.startLine]
         )
     }
 
     /// Where each request in `text` starts, for the gutter's send buttons. One parse and one pass
     /// over the bytes, so it costs the same however many requests the file has.
     ///
-    /// A request line is a method (`PUT`, `GET`, …) or a URL that starts with `http://` or
-    /// `https://`. The grammar also reports a request for a trailing body line that has no newline
+    /// A request line is a method (`PUT`, `GET`, `WEBSOCKET`, …) or a URL that starts with `http://`
+    /// or `https://`. The grammar also reports a request for a trailing body line that has no newline
     /// (the closing `}` of a JSON body). That line is not a request: it stays part of the body.
     static func requestLocations(in text: String) -> [HTTPRequestLocation] {
         guard let tree = parseTree(text) else {
@@ -268,7 +271,8 @@ enum HTTPRequestParser {
         fileURL: URL?,
         tail: String,
         fileVariables: [String: String],
-        options: HTTPRequestOptions
+        options: HTTPRequestOptions,
+        name: String?
     ) -> HTTPRequestBlueprint {
         let method = node.child(byFieldName: "method")?.text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             ?? "GET"
@@ -285,7 +289,9 @@ enum HTTPRequestParser {
             fileVariables: fileVariables,
             options: options,
             bindings: HTTPSyntax.bindings(in: scope),
-            outputScope: scope
+            tests: HTTPSyntax.tests(in: scope),
+            outputScope: scope,
+            name: name
         )
     }
 

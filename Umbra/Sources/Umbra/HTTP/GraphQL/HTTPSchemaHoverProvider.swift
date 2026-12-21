@@ -33,8 +33,13 @@ final class HTTPSchemaHoverProvider: HoverProvider, @unchecked Sendable {
         let (store, globals) = snapshot()
         let text = context.document.httpText
         let caret = context.cursor.position.utf16Offset
-        guard let store,
-              let directive = HTTPGraphQLDirective.directive(in: text, caretUTF16: caret),
+        guard let store else { return nil }
+        if let fieldHover = await fieldHover(
+            store: store, text: text, caret: caret, fileURL: context.document.url, globals: globals
+        ) {
+            return fieldHover
+        }
+        guard let directive = HTTPGraphQLDirective.directive(in: text, caretUTF16: caret),
               directive.lineRange.lowerBound <= caret, caret <= directive.lineRange.upperBound else {
             return nil
         }
@@ -71,6 +76,36 @@ final class HTTPSchemaHoverProvider: HoverProvider, @unchecked Sendable {
             contents = "**GraphQL schema** · not loaded\n\n\(address)\n\nRun **HTTP: Refresh GraphQL Schema** to fetch it. Addresses other than `https` and this Mac are only read on request."
         }
         return HoverResult(contents: contents, source: name, actions: [open])
+    }
+
+    /// Hover on a query field: the schema type and the field description.
+    private func fieldHover(
+        store: GraphQLSchemaStore,
+        text: String,
+        caret: Int,
+        fileURL: URL?,
+        globals: [String: String]
+    ) async -> HoverResult? {
+        guard let document = HTTPCompletion.graphQLDocument(in: text, caretUTF16: caret),
+              let directive = HTTPGraphQLDirective.directive(in: text, caretUTF16: caret),
+              case .success(let request) = GraphQLSchemaResolver.resolve(
+                directive, in: text, fileURL: fileURL, globals: globals
+              ) else {
+            return nil
+        }
+        await store.prefetch(request)
+        guard let schema = await store.schema(for: request),
+              let found = GraphQLDiagnostics.field(at: document.caret, in: document.body, schema: schema) else {
+            return nil
+        }
+        var contents = "**\(found.parent).\(found.field.name)**: `\(found.field.type.display)`"
+        if let description = found.field.description, !description.isEmpty {
+            contents += "\n\n\(description)"
+        }
+        if let reason = found.field.deprecationReason, !reason.isEmpty {
+            contents += "\n\nDeprecated: \(reason)"
+        }
+        return HoverResult(contents: contents, source: name)
     }
 
     /// The loaded schema as a fenced excerpt, or nothing when it is not loaded yet. Fenced so

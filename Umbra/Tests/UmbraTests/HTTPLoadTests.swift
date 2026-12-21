@@ -65,6 +65,15 @@ final class HTTPLoadStatsTests: XCTestCase {
         XCTAssertEqual(bench.duration, 60)
         XCTAssertEqual(bench.requestLimit, 0)
         XCTAssertEqual(bench.timeout, 120)
+        XCTAssertEqual(bench.warmupSeconds, 0)
+        XCTAssertEqual(bench.rampSeconds, 0)
+        let warmed = HTTPBenchmarkOptions(
+            connections: 4, duration: 5, requestLimit: 3, timeout: 10,
+            warmupSeconds: 9, warmupRequests: 8, rampSeconds: 90
+        ).clamped()
+        XCTAssertEqual(warmed.warmupSeconds, 4)
+        XCTAssertEqual(warmed.warmupRequests, 2)
+        XCTAssertEqual(warmed.rampSeconds, 60)
     }
 }
 
@@ -245,18 +254,123 @@ final class HTTPClientSessionTests: XCTestCase {
 final class IDEHTTPGutterMenuTests: XCTestCase {
     func testMenuTitlesAndStopEnablement() {
         let idle = IDEHTTPGutterMenu.make(
-            canStop: false, send: {}, repeated: {}, benchmark: {}, stop: {}
+            canStop: false, send: {}, repeated: {}, benchmark: {}, copyCurl: {}, stop: {}
         )
         XCTAssertEqual(
             IDEHTTPGutterMenu.titles(in: idle),
-            ["Send Request", "Repeated Requests…", "Benchmark…", "Stop"]
+            ["Send Request", "Repeated Requests…", "Benchmark…", "Copy as cURL", "Stop"]
         )
         XCTAssertEqual(idle.items.last?.isEnabled, false)
 
         let busy = IDEHTTPGutterMenu.make(
-            canStop: true, send: {}, repeated: {}, benchmark: {}, stop: {}
+            canStop: true, send: {}, repeated: {}, benchmark: {}, copyCurl: {}, stop: {}
         )
         XCTAssertEqual(busy.items.last?.isEnabled, true)
+    }
+}
+
+final class IDEHTTPSupportLoadTests: XCTestCase {
+    private var session: URLSession!
+
+    override func setUp() {
+        super.setUp()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LoadStubHTTPURLProtocol.self]
+        session = URLSession(configuration: configuration)
+        LoadStubHTTPURLProtocol.reset()
+        LoadStubHTTPURLProtocol.handler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]
+            )!
+            return (response, Data("ok".utf8))
+        }
+    }
+
+    override func tearDown() {
+        session.invalidateAndCancel()
+        session = nil
+        LoadStubHTTPURLProtocol.reset()
+        super.tearDown()
+    }
+
+    @MainActor
+    func testResendRepeatsTheLastBenchmarkWithTheSameOptions() async throws {
+        let support = IDEHTTPSupport()
+        let options = HTTPBenchmarkOptions(connections: 2, duration: 5, requestLimit: 4, timeout: 30)
+        support.benchmark(
+            text: "GET https://example.com/bench\n",
+            caretUTF16Offset: 0,
+            fileURL: nil,
+            options: options,
+            session: session
+        )
+        await waitUntilIdle(support)
+        XCTAssertTrue(support.canResend)
+        XCTAssertTrue(support.showsBenchmark)
+        XCTAssertEqual(support.benchmarkSummary?.completed, 4)
+        XCTAssertEqual(LoadStubHTTPURLProtocol.requests.count, 4)
+        XCTAssertEqual(support.resendHelp, "Benchmark Again")
+
+        support.resend()
+        XCTAssertTrue(support.isSending)
+        await waitUntilIdle(support)
+        XCTAssertTrue(support.showsBenchmark)
+        XCTAssertEqual(support.benchmarkSummary?.completed, 4)
+        XCTAssertEqual(LoadStubHTTPURLProtocol.requests.count, 8)
+        XCTAssertEqual(support.resendHelp, "Benchmark Again")
+    }
+
+    @MainActor
+    func testResendRepeatsTheLastRepeatedRequests() async throws {
+        let support = IDEHTTPSupport()
+        support.repeatRequests(
+            text: "GET https://example.com/repeat-again\n",
+            caretUTF16Offset: 0,
+            fileURL: nil,
+            options: HTTPRepeatOptions(count: 3, timeout: 12, waitMilliseconds: 0),
+            session: session
+        )
+        await waitUntilIdle(support)
+        XCTAssertTrue(support.canResend)
+        XCTAssertFalse(support.showsBenchmark)
+        XCTAssertEqual(LoadStubHTTPURLProtocol.requests.count, 3)
+        XCTAssertEqual(support.resendHelp, "Repeat Requests Again")
+
+        support.resend()
+        await waitUntilIdle(support)
+        XCTAssertEqual(LoadStubHTTPURLProtocol.requests.count, 6)
+        XCTAssertEqual(support.resendHelp, "Repeat Requests Again")
+    }
+
+    @MainActor
+    func testBenchmarkHeaderShowsRequestsPerSecondInsteadOfTotalDuration() async throws {
+        let support = IDEHTTPSupport()
+        support.benchmark(
+            text: "GET https://example.com/rate\n",
+            caretUTF16Offset: 0,
+            fileURL: nil,
+            options: HTTPBenchmarkOptions(connections: 2, duration: 5, requestLimit: 4, timeout: 30),
+            session: session
+        )
+        XCTAssertEqual(support.headerMetricText, "0.0 req/s")
+        await waitUntilIdle(support)
+        let duration = try XCTUnwrap(support.lastDuration)
+        XCTAssertGreaterThan(duration, 0)
+        XCTAssertEqual(
+            support.headerMetricText,
+            String(format: "%.1f req/s", support.benchmarkRequestsPerSecond)
+        )
+        XCTAssertFalse(support.headerMetricText?.contains("ms") ?? true)
+        XCTAssertEqual(support.benchmarkRequestsPerSecond, support.benchmarkSummary?.requestsPerSecond)
+    }
+
+    @MainActor
+    private func waitUntilIdle(_ support: IDEHTTPSupport, timeout: TimeInterval = 5) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while support.isSending, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertFalse(support.isSending, "HTTP load run did not finish")
     }
 }
 

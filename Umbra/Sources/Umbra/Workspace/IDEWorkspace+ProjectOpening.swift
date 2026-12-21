@@ -317,6 +317,7 @@ extension IDEWorkspace {
         projectAccess.begin(requested)
         inspections.setRoot(url)
         project.setRoot(url)
+        httpSupport.setProjectRoot(url)
         if let url { IDEAIProjectThreads.shared.reattach(self, root: url) }
         // The Swift run provider is chosen from the folder: an Xcode project tests with xcodebuild,
         // anything else with SwiftPM. A folder opened after launch has to be able to change that.

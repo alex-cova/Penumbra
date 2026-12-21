@@ -29,6 +29,7 @@ extension IDEWorkspace {
         httpGutterStamp = stamp
         let locations = HTTPRequestParser.requestLocations(in: text)
         runEligibility.httpFileCanSend = !locations.isEmpty
+        httpSupport.reloadEnvironments(fileURL: fileURL)
         httpSupport.prefetchSchemas(in: text, fileURL: fileURL)
         textView.reservedLineMarkerSlots = IDEEditorOverlayController.reservedLineMarkerSlots(languageIdentifier: "http", hasMarkerProvider: false)
         textView.setGutterDecorations(locations.map {

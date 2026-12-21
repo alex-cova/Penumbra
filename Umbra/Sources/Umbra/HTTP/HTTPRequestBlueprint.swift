@@ -17,10 +17,14 @@ struct HTTPRequestBlueprint: Sendable {
     var fileVariables: [String: String]
     var options: HTTPRequestOptions
     var bindings: [HTTPResponseBinding]
+    var tests: [HTTPResponseTest]
     var outputScope: String
+    /// `# @name` of this request, if the file gave it one.
+    var name: String?
 
     func prepare(
         globals: [String: String] = [:],
+        namedResponses: [String: HTTPNamedResponse] = [:],
         now: Date = Date(),
         random: any HTTPRandomSource = SystemHTTPRandom(),
         historyFolder: URL? = nil
@@ -28,6 +32,7 @@ struct HTTPRequestBlueprint: Sendable {
         let environment = HTTPTemplateEnvironment(
             fileVariables: fileVariables,
             globals: globals,
+            namedResponses: namedResponses,
             now: now,
             random: random,
             historyFolder: historyFolder ?? HTTPSyntax.historyDirectory()
@@ -68,8 +73,10 @@ struct HTTPRequestBlueprint: Sendable {
             body: body,
             options: options,
             bindings: bindings,
+            tests: tests,
             output: output,
-            digest: digest
+            digest: digest,
+            name: name
         )
     }
 

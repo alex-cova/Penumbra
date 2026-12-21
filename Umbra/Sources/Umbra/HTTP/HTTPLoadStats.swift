@@ -7,6 +7,9 @@ enum HTTPLoadLimits {
     static let connections = 1...50
     static let durationSeconds = 1...60
     static let requestLimit = 0...100_000
+    static let warmupSeconds = 0...59
+    static let warmupRequests = 0...100_000
+    static let rampSeconds = 0...60
     static let chartBucket: TimeInterval = 0.2
     static let maximumChartPoints = 400
 
@@ -37,20 +40,56 @@ struct HTTPBenchmarkOptions: Equatable, Sendable {
     /// 0 means run until `duration`.
     var requestLimit: Int
     var timeout: TimeInterval
+    /// Seconds at the start whose samples are left out of the summary. 0 keeps every sample.
+    var warmupSeconds: Int
+    /// Leading samples left out of the summary. 0 keeps every sample.
+    var warmupRequests: Int
+    /// Seconds between adding one connection, starting at 1. 0 starts at `connections`.
+    var rampSeconds: Int
 
     static let `default` = HTTPBenchmarkOptions(connections: 10, duration: 10, requestLimit: 0, timeout: 30)
 
+    init(
+        connections: Int,
+        duration: TimeInterval,
+        requestLimit: Int,
+        timeout: TimeInterval,
+        warmupSeconds: Int = 0,
+        warmupRequests: Int = 0,
+        rampSeconds: Int = 0
+    ) {
+        self.connections = connections
+        self.duration = duration
+        self.requestLimit = requestLimit
+        self.timeout = timeout
+        self.warmupSeconds = warmupSeconds
+        self.warmupRequests = warmupRequests
+        self.rampSeconds = rampSeconds
+    }
+
     func clamped() -> HTTPBenchmarkOptions {
-        HTTPBenchmarkOptions(
+        let duration = TimeInterval(HTTPLoadLimits.clamp(Int(duration.rounded()), to: HTTPLoadLimits.durationSeconds))
+        let requestLimit = HTTPLoadLimits.clamp(requestLimit, to: HTTPLoadLimits.requestLimit)
+        var warmupRequests = HTTPLoadLimits.clamp(warmupRequests, to: HTTPLoadLimits.warmupRequests)
+        if requestLimit > 0 {
+            warmupRequests = min(warmupRequests, max(0, requestLimit - 1))
+        }
+        return HTTPBenchmarkOptions(
             connections: HTTPLoadLimits.clamp(connections, to: HTTPLoadLimits.connections),
-            duration: TimeInterval(HTTPLoadLimits.clamp(Int(duration.rounded()), to: HTTPLoadLimits.durationSeconds)),
-            requestLimit: HTTPLoadLimits.clamp(requestLimit, to: HTTPLoadLimits.requestLimit),
-            timeout: TimeInterval(HTTPLoadLimits.clamp(Int(timeout.rounded()), to: HTTPLoadLimits.timeoutSeconds))
+            duration: duration,
+            requestLimit: requestLimit,
+            timeout: TimeInterval(HTTPLoadLimits.clamp(Int(timeout.rounded()), to: HTTPLoadLimits.timeoutSeconds)),
+            warmupSeconds: min(
+                HTTPLoadLimits.clamp(warmupSeconds, to: HTTPLoadLimits.warmupSeconds),
+                max(0, Int(duration) - 1)
+            ),
+            warmupRequests: warmupRequests,
+            rampSeconds: HTTPLoadLimits.clamp(rampSeconds, to: HTTPLoadLimits.rampSeconds)
         )
     }
 }
 
-struct HTTPLoadSample: Equatable, Sendable {
+struct HTTPLoadSample: Equatable, Sendable, Codable {
     var elapsed: TimeInterval
     var latency: TimeInterval
     var statusCode: Int?
@@ -177,6 +216,35 @@ enum HTTPLoadStats {
             throughputBytesPerSecond: Double(bytes) / elapsed,
             errorCounts: errorCounts
         )
+    }
+
+    /// Samples that count toward the summary. Warm-up seconds and the first warm-up requests are dropped.
+    static func measuredSamples(
+        _ samples: [HTTPLoadSample],
+        warmupSeconds: Int,
+        warmupRequests: Int
+    ) -> [HTTPLoadSample] {
+        samples.enumerated().compactMap { index, sample in
+            if warmupRequests > 0, index < warmupRequests { return nil }
+            if warmupSeconds > 0, sample.elapsed < TimeInterval(warmupSeconds) { return nil }
+            return sample
+        }
+    }
+
+    /// Connections allowed at `elapsed`. A ramp starts at 1 and adds one every `rampSeconds`.
+    static func allowedConnections(elapsed: TimeInterval, cap: Int, rampSeconds: Int) -> Int {
+        let cap = max(cap, 1)
+        guard rampSeconds > 0 else { return cap }
+        let added = Int(max(elapsed, 0) / TimeInterval(rampSeconds))
+        return min(cap, 1 + added)
+    }
+
+    /// Previous and current chart series, kept separate so a later run can overlay the last one.
+    static func overlay(
+        current: [HTTPLoadChartPoint],
+        previous: [HTTPLoadChartPoint]
+    ) -> (current: [HTTPLoadChartPoint], previous: [HTTPLoadChartPoint]) {
+        (current, previous)
     }
 
     static func chartPoints(

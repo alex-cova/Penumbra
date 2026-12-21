@@ -54,6 +54,8 @@ final class IDEIntelligenceServices {
     let sqlCompletion = SQLCompletionProvider()
     /// Hover on a `###@scheme:` line: whether its schema is loaded. Configured with `httpCompletion`.
     let httpSchemaHover = HTTPSchemaHoverProvider()
+    /// Unknown GraphQL fields, missing required arguments, and wrong variable types.
+    let httpGraphQLDiagnostics = HTTPGraphQLDiagnosticProvider()
 
     /// Every language's intelligence, routed by the document's language: Java, TypeScript, Swift, the app's
     /// Run actions for Java files, `@file` mentions in Markdown, `.http` completion and JSON
@@ -149,6 +151,7 @@ final class IDEIntelligenceServices {
                 providers: LanguageProviders(
                     completion: [httpCompletion],
                     hover: [httpSchemaHover],
+                    diagnostics: [httpGraphQLDiagnostics],
                     semanticTokens: HTTPSemanticTokenProvider()
                 ),
                 policy: LanguagePolicy(disabling: [.snippets, .duplicateSymbolDiagnostics])

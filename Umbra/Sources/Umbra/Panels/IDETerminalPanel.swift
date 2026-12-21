@@ -922,9 +922,24 @@ private struct IDETerminalLayoutMenu: View {
 /// selected: elapsed time, Cancel (syncing) or Reload (idle), and Copy.
 struct IDEHTTPConsoleControls: View {
     @Environment(IDEWorkspace.self) private var workspace
+    @State private var webSocketDraft = ""
 
     var body: some View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
+            if workspace.httpSupport.isWebSocketOpen {
+                TextField("Send text frame", text: $webSocketDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 180)
+                    .onSubmit(sendWebSocketFrame)
+                    .help("Send a WebSocket text frame")
+                IDEIconButton(
+                    systemImage: "paperplane",
+                    help: "Send WebSocket Frame",
+                    isDisabled: webSocketDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ) {
+                    sendWebSocketFrame()
+                }
+            }
             if let statusCode = workspace.httpSupport.lastStatusCode {
                 Text("HTTP \(statusCode)")
                     .font(IDEAppearance.Typography.monoSmall)
@@ -934,10 +949,20 @@ struct IDEHTTPConsoleControls: View {
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
-            if let duration = workspace.httpSupport.lastDuration {
-                Text(String(format: "%.0f ms", duration * 1000))
+            if let metric = workspace.httpSupport.headerMetricText {
+                Text(metric)
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+            if !workspace.httpSupport.environmentNames.isEmpty {
+                Picker("Environment", selection: environmentSelection) {
+                    ForEach(workspace.httpSupport.environmentNames, id: \.self) { name in
+                        Text(name).tag(Optional(name))
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 120)
+                .help("HTTP Environment")
             }
             IDEIconButton(
                 systemImage: "stop.fill",
@@ -948,13 +973,61 @@ struct IDEHTTPConsoleControls: View {
             }
             IDEIconButton(
                 systemImage: "arrow.clockwise",
-                help: "Send Request Again",
+                help: workspace.httpSupport.resendHelp,
                 isDisabled: !workspace.httpSupport.canResend
             ) {
                 workspace.httpSupport.resend()
             }
+            IDEIconButton(
+                systemImage: workspace.httpSupport.showsPrettyBody ? "text.alignleft" : "curlybraces",
+                help: workspace.httpSupport.showsPrettyBody ? "Show Raw Body" : "Show Pretty Body",
+                isDisabled: !workspace.httpSupport.canTogglePretty
+            ) {
+                workspace.httpSupport.togglePrettyBody()
+            }
+            if !workspace.httpSupport.sendHistory.isEmpty {
+                Menu {
+                    ForEach(workspace.httpSupport.sendHistory.reversed()) { entry in
+                        Button(entry.title) {
+                            workspace.httpSupport.restoreHistory(entry.id)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                .menuStyle(.borderlessButton)
+                .help("HTTP History")
+            }
+            IDEIconButton(
+                systemImage: "terminal",
+                help: "Copy as cURL",
+                isDisabled: !workspace.httpSupport.canCopyAsCurl
+            ) {
+                workspace.copyLastHTTPRequestAsCurl()
+            }
+            IDEIconButton(
+                systemImage: "arrow.left.arrow.right",
+                help: "Compare with Previous",
+                isDisabled: !workspace.httpSupport.canCompareWithPrevious
+            ) {
+                workspace.compareHTTPResponseWithPrevious()
+            }
+            IDEIconButton(
+                systemImage: "doc.badge.ellipsis",
+                help: "Compare with Saved File",
+                isDisabled: !workspace.httpSupport.canCompareWithSavedFile
+            ) {
+                workspace.compareHTTPResponseWithSavedFile()
+            }
             IDEIconButton(systemImage: "doc.on.doc", help: "Copy HTTP Response", action: copyOutput)
         }
+    }
+
+    private var environmentSelection: Binding<String?> {
+        Binding(
+            get: { workspace.httpSupport.selectedEnvironmentName },
+            set: { workspace.httpSupport.selectEnvironment($0) }
+        )
     }
 
     private func copyOutput() {
@@ -967,6 +1040,12 @@ struct IDEHTTPConsoleControls: View {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+    }
+
+    private func sendWebSocketFrame() {
+        let text = webSocketDraft
+        webSocketDraft = ""
+        workspace.httpSupport.sendWebSocketText(text)
     }
 }
 

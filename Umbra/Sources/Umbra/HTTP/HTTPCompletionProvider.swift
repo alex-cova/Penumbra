@@ -5,16 +5,32 @@ import Foundation
 /// Primary only at those sites, so a JSON body still gets ordinary word completion.
 final class HTTPCompletionProvider: CompletionProvider, @unchecked Sendable {
     typealias GlobalsSource = @Sendable () -> [String: String]
+    typealias EnvironmentSource = @Sendable (URL?) -> [(name: String, detail: String)]
+    typealias NamedResponseSource = @Sendable () -> [String: HTTPNamedResponse]
 
     let name = "HTTP"
 
     private let lock = NSLock()
     private var globalsSource: GlobalsSource = { [:] }
+    private var environmentSource: EnvironmentSource = { _ in [] }
+    private var namedResponseSource: NamedResponseSource = { [:] }
     private var schemaStore: GraphQLSchemaStore?
 
     func setGlobals(_ source: @escaping GlobalsSource) {
         lock.lock()
         globalsSource = source
+        lock.unlock()
+    }
+
+    func setEnvironment(_ source: @escaping EnvironmentSource) {
+        lock.lock()
+        environmentSource = source
+        lock.unlock()
+    }
+
+    func setNamedResponses(_ source: @escaping NamedResponseSource) {
+        lock.lock()
+        namedResponseSource = source
         lock.unlock()
     }
 
@@ -50,7 +66,7 @@ final class HTTPCompletionProvider: CompletionProvider, @unchecked Sendable {
         guard let site = HTTPCompletion.site(in: text, caretUTF16: caret) else { return [] }
         switch site {
         case .template:
-            return templateItems(in: text, caret: caret, range: context.range)
+            return templateItems(in: text, caret: caret, range: context.range, fileURL: context.document.url)
         case .method:
             return HTTPCompletion.methods.map {
                 item($0, insert: $0 + " ", kind: .keyword, range: context.range, filter: $0)
@@ -92,7 +108,12 @@ final class HTTPCompletionProvider: CompletionProvider, @unchecked Sendable {
         return GraphQLCompletionItems.items(for: site, schema: schema, range: context.range, source: name)
     }
 
-    private func templateItems(in text: String, caret: Int, range: EditorIntelligence.TextRange) -> [CompletionItem] {
+    private func templateItems(
+        in text: String,
+        caret: Int,
+        range: EditorIntelligence.TextRange,
+        fileURL: URL?
+    ) -> [CompletionItem] {
         var items: [CompletionItem] = HTTPCompletion.functions.map { function in
             let insert = HTTPCompletion.insertion(function.insert, in: text, caretUTF16: caret)
             let caretOffset = function.insert.hasSuffix("()") ? (function.insert as NSString).length - 1 : nil
@@ -114,11 +135,36 @@ final class HTTPCompletionProvider: CompletionProvider, @unchecked Sendable {
             guard let value = fileVariables[name] else { continue }
             items.append(variable(name, value: value, in: text, caret: caret, range: range, priority: 1))
         }
+        for item in environmentItems(fileURL: fileURL) where !seen.contains(item.name) && !item.name.hasPrefix("$") {
+            seen.insert(item.name)
+            items.append(variable(item.name, value: item.detail, in: text, caret: caret, range: range, priority: 0.5))
+        }
         for name in globals.keys.sorted() where !seen.contains(name) && !name.hasPrefix("$") {
             seen.insert(name)
             items.append(variable(name, value: globals[name] ?? "", in: text, caret: caret, range: range, priority: 0))
         }
+        for item in HTTPNamedResponses.completionItems(
+            fileNames: HTTPNamedResponses.names(in: text),
+            stored: namedResponses
+        ) where !seen.contains(item.name) {
+            seen.insert(item.name)
+            items.append(variable(item.name, value: item.detail, in: text, caret: caret, range: range, priority: 0.25))
+        }
         return items
+    }
+
+    private var namedResponses: [String: HTTPNamedResponse] {
+        lock.lock()
+        let source = namedResponseSource
+        lock.unlock()
+        return source()
+    }
+
+    private func environmentItems(fileURL: URL?) -> [(name: String, detail: String)] {
+        lock.lock()
+        let source = environmentSource
+        lock.unlock()
+        return source(fileURL)
     }
 
     private func variable(
@@ -199,7 +245,7 @@ enum HTTPCompletion {
         var detail: String?
     }
 
-    static let methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+    static let methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "WEBSOCKET"]
     static let headerNames = [
         "Accept", "Authorization", "Cache-Control", "Content-Type", "Cookie", "Host", "User-Agent",
     ]
@@ -213,7 +259,7 @@ enum HTTPCompletion {
         "text/html",
         "application/octet-stream",
     ]
-    static let flags = ["no-redirect", "no-cookie-jar", "no-auto-encoding"]
+    static let flags = ["name", "no-redirect", "no-cookie-jar", "no-auto-encoding"]
 
     static let functions: [Function] = [
         Function(label: "$uuid", filter: "$uuid", insert: "$uuid", detail: "uuid"),
@@ -356,6 +402,98 @@ enum HTTPCompletion {
             return body
         }
         return nil
+    }
+
+    /// The GraphQL body that contains `caretUTF16`, including the text after the caret.
+    static func graphQLDocument(in text: String, caretUTF16: Int) -> (start: Int, body: String, caret: Int)? {
+        guard graphQLBody(in: text, caretUTF16: caretUTF16) != nil else { return nil }
+        let caret = min(max(caretUTF16, 0), (text as NSString).length)
+        return graphQLBodies(in: text).first { body in
+            caret >= body.start && caret <= body.start + (body.text as NSString).length
+        }.map { ($0.start, $0.text, caret - $0.start) }
+    }
+
+    /// Every GraphQL body in the file: a `GRAPHQL` request, or a body that starts like an operation.
+    /// JSON `"query"` strings are left out.
+    static func graphQLBodies(in text: String) -> [(start: Int, text: String)] {
+        let ns = text as NSString
+        var bodies: [(start: Int, text: String)] = []
+        var region = Region.betweenRequests
+        var bodyStart: Int?
+        var method: String?
+        var depth = 0
+        var bodyLines: [String] = []
+
+        func finishBody(end: Int) {
+            guard let start = bodyStart else { return }
+            let length = max(0, end - start)
+            let body = ns.substring(with: NSRange(location: start, length: min(length, ns.length - start)))
+            if isGraphQLBody(method: method, body: body) {
+                bodies.append((start, body))
+            }
+            bodyStart = nil
+            bodyLines = []
+            depth = 0
+        }
+
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byLines) { substring, range, _, _ in
+            let line = substring ?? ""
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                if region == .headers {
+                    region = .body
+                    bodyStart = nil
+                }
+                if region == .body, bodyStart != nil {
+                    bodyLines.append(line)
+                }
+                return
+            }
+            if trimmed.hasPrefix("###") || HTTPSyntax.isDirectiveLine(line) {
+                finishBody(end: range.location)
+                region = .betweenRequests
+                method = nil
+                return
+            }
+            if trimmed.hasPrefix("#") || trimmed.hasPrefix("//") || trimmed.hasPrefix("@") {
+                return
+            }
+            let insideOpenBody = region == .body && bodyStart != nil && depth > 0
+            if HTTPSyntax.isRequestLine(line), !insideOpenBody {
+                finishBody(end: range.location)
+                region = .headers
+                method = trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init)
+                return
+            }
+            if region == .headers, headerField(line) != nil {
+                return
+            }
+            region = .body
+            if bodyStart == nil {
+                bodyStart = range.location
+            }
+            bodyLines.append(line)
+            depth += braceBalance(of: trimmed)
+            if (trimmed == "}" || trimmed == "]"), depth <= 0 {
+                finishBody(end: range.location + range.length)
+                region = .betweenRequests
+            }
+        }
+        finishBody(end: ns.length)
+        return bodies
+    }
+
+    private static func isGraphQLBody(method: String?, body: String) -> Bool {
+        if method == "GRAPHQL" { return true }
+        let tokens = GraphQLLexer.lex(body).tokens
+        guard let first = tokens.first else { return false }
+        if first.kind == .name, ["query", "mutation", "subscription", "fragment"].contains(first.text) {
+            return true
+        }
+        if first.isPunctuator("{"), tokens.count < 2 || tokens[1].kind != .string {
+            return true
+        }
+        return false
     }
 
     /// Walks the lines before the caret's line and says where the caret's line belongs. The caret's

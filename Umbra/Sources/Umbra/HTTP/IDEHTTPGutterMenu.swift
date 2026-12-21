@@ -1,11 +1,12 @@
 import AppKit
 
-/// The menu behind a right-click on an `.http` play button: Send, Repeated Requests, Benchmark, Stop.
+/// The menu behind a right-click on an `.http` play button: Send, Repeated Requests, Benchmark, Copy as cURL, Stop.
 @MainActor
 enum IDEHTTPGutterMenu {
     static let sendTitle = "Send Request"
     static let repeatTitle = "Repeated Requests…"
     static let benchmarkTitle = "Benchmark…"
+    static let copyCurlTitle = "Copy as cURL"
     static let stopTitle = "Stop"
 
     static func make(
@@ -13,6 +14,7 @@ enum IDEHTTPGutterMenu {
         send: @escaping () -> Void,
         repeated: @escaping () -> Void,
         benchmark: @escaping () -> Void,
+        copyCurl: @escaping () -> Void,
         stop: @escaping () -> Void
     ) -> NSMenu {
         let menu = NSMenu()
@@ -22,6 +24,7 @@ enum IDEHTTPGutterMenu {
         menu.addItem(sendItem)
         menu.addItem(IDEClosureMenuItem(title: repeatTitle, handler: repeated))
         menu.addItem(IDEClosureMenuItem(title: benchmarkTitle, handler: benchmark))
+        menu.addItem(IDEClosureMenuItem(title: copyCurlTitle, handler: copyCurl))
         menu.addItem(.separator())
         let stopItem = IDEClosureMenuItem(title: stopTitle, handler: stop)
         stopItem.image = IDERunGutterMenu.symbol("stop.fill", color: .systemRed)

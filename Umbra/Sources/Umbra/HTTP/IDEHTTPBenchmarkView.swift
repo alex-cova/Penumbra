@@ -1,3 +1,4 @@
+import AppKit
 import Charts
 import SwiftUI
 
@@ -44,6 +45,11 @@ struct IDEHTTPBenchmarkView: View {
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(.red)
             }
+            if let previous = support.previousBenchmarkSummary {
+                Text(String(format: "prev %.1f req/s", previous.requestsPerSecond))
+                    .font(IDEAppearance.Typography.monoSmall)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
         }
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
@@ -77,25 +83,63 @@ struct IDEHTTPBenchmarkView: View {
             Text(title)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            Chart(support.benchmarkChart) { point in
-                LineMark(
-                    x: .value("Time", point.elapsed),
-                    y: .value(title, point[keyPath: value])
-                )
-                .foregroundStyle(color)
+            Chart {
+                ForEach(support.previousBenchmarkChart) { point in
+                    LineMark(
+                        x: .value("Time", point.elapsed),
+                        y: .value(title, point[keyPath: value])
+                    )
+                    .foregroundStyle(color.opacity(0.35))
+                }
+                ForEach(support.benchmarkChart) { point in
+                    LineMark(
+                        x: .value("Time", point.elapsed),
+                        y: .value(title, point[keyPath: value])
+                    )
+                    .foregroundStyle(color)
+                }
             }
             .chartXAxisLabel("Seconds")
         }
     }
 
     private func summaryText(_ summary: HTTPLoadSummary) -> some View {
-        ScrollView {
-            Text(summary.text)
-                .font(.custom(fontName, size: fontSize))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(IDEAppearance.Spacing.sm)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: IDEAppearance.Spacing.sm) {
+                Button("Copy Markdown") { copyMarkdown() }
+                    .disabled(!support.canExportBenchmark)
+                Button("Save JSON") { saveExport("json") }
+                    .disabled(!support.canExportBenchmark)
+                Button("Save CSV") { saveExport("csv") }
+                    .disabled(!support.canExportBenchmark)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, IDEAppearance.Spacing.sm)
+            .padding(.top, IDEAppearance.Spacing.xs)
+            ScrollView {
+                Text(summary.text)
+                    .font(.custom(fontName, size: fontSize))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(IDEAppearance.Spacing.sm)
+            }
+            .frame(maxHeight: 180)
         }
-        .frame(maxHeight: 180)
+    }
+
+    private func copyMarkdown() {
+        guard let markdown = support.benchmarkMarkdown() else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(markdown, forType: .string)
+    }
+
+    private func saveExport(_ ext: String) {
+        guard let export = support.benchmarkExport(extension: ext) else { return }
+        try? FileManager.default.createDirectory(
+            at: export.url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? export.data.write(to: export.url, options: .atomic)
     }
 }

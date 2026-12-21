@@ -103,6 +103,7 @@ struct SystemHTTPRandom: HTTPRandomSource {
 struct HTTPTemplateEnvironment: Sendable {
     var fileVariables: [String: String]
     var globals: [String: String]
+    var namedResponses: [String: HTTPNamedResponse]
     var now: Date
     var random: any HTTPRandomSource
     var historyFolder: URL
@@ -193,14 +194,11 @@ enum HTTPSyntax {
     }
 
     static func bindings(in scope: String) -> [HTTPResponseBinding] {
-        let ns = scope as NSString
-        return bindingExpression.matches(in: scope, range: NSRange(location: 0, length: ns.length)).compactMap { match in
-            let name = ns.substring(with: match.range(at: 1))
-            guard !name.isEmpty else { return nil }
-            let pathRange = match.range(at: 2)
-            let path = pathRange.location == NSNotFound ? nil : ns.substring(with: pathRange)
-            return HTTPResponseBinding(name: name, jsonPath: path)
-        }
+        HTTPResponseHandlers.parse(in: scope).bindings
+    }
+
+    static func tests(in scope: String) -> [HTTPResponseTest] {
+        HTTPResponseHandlers.parse(in: scope).tests
     }
 
     /// The last `>>` or `>>!` in this request. The path must stay in the file's folder or the history folder.
@@ -225,8 +223,17 @@ enum HTTPSyntax {
     static func cleaningBody(_ text: String, dropComments: Bool) -> String {
         let normalized = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
         let parts = normalized.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+        var inScript = false
         let kept = parts.filter { line in
-            if outputLine(line) != nil || isResponseScriptLine(line) { return false }
+            if inScript {
+                if line.contains("%}") { inScript = false }
+                return false
+            }
+            if isResponseScriptLine(line) {
+                if !line.contains("%}") { inScript = true }
+                return false
+            }
+            if outputLine(line) != nil { return false }
             if dropComments {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 if trimmed.hasPrefix("//") || trimmed.hasPrefix("#") { return false }
@@ -428,6 +435,12 @@ enum HTTPSyntax {
         if stack.contains(expression) {
             throw HTTPRequestParserError.cyclicVariable(expression)
         }
+        if HTTPNamedResponses.isResponseExpression(expression) {
+            guard let value = HTTPNamedResponses.value(for: expression, in: environment.namedResponses) else {
+                throw HTTPRequestParserError.unknownVariable(expression)
+            }
+            return value
+        }
         if let raw = environment.fileVariables[expression] {
             return try expand(raw, in: environment, depth: depth + 1, stack: stack + [expression])
         }
@@ -547,21 +560,24 @@ enum HTTPSyntax {
         }
     }()
 
-    private static let bindingExpression: NSRegularExpression = {
-        do {
-            return try NSRegularExpression(
-                pattern: #"client\.global\.set\(\s*"([^"]+)"\s*,\s*response\.body(?:\.([A-Za-z0-9_.]+))?\s*\)"#
-            )
-        } catch {
-            preconditionFailure("Invalid HTTP response-handler pattern")
-        }
-    }()
 }
 
 enum HTTPResponseValues {
     /// `nil` path is the raw body. A dot path reads JSON. Booleans stay `true` / `false`.
     static func string(in data: Data, path: String?) -> String? {
         if path == nil || path?.isEmpty == true {
+            return String(data: data, encoding: .utf8)
+        }
+        guard let value = jsonValue(in: data, path: path) else { return nil }
+        return stringify(value)
+    }
+
+    /// The JSON value at `path`. A nil path is the parsed body, or the raw text when it is not JSON.
+    static func jsonValue(in data: Data, path: String?) -> Any? {
+        if path == nil || path?.isEmpty == true {
+            if let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) {
+                return json
+            }
             return String(data: data, encoding: .utf8)
         }
         guard let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
@@ -574,7 +590,22 @@ enum HTTPResponseValues {
             }
             current = next
         }
-        return stringify(current)
+        return current
+    }
+
+    /// JavaScript truthiness of a JSON value. Missing, null, false, 0 and "" are false.
+    static func isTruthy(_ value: Any?) -> Bool {
+        guard let value else { return false }
+        if value is NSNull { return false }
+        if let flag = value as? Bool { return flag }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                return number.boolValue
+            }
+            return number.doubleValue != 0
+        }
+        if let string = value as? String { return !string.isEmpty }
+        return true
     }
 
     private static func stringify(_ value: Any) -> String? {

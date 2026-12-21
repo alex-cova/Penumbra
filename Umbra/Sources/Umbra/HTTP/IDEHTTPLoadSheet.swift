@@ -23,6 +23,9 @@ struct IDEHTTPLoadSheet: View {
     @State private var connections = HTTPBenchmarkOptions.default.connections
     @State private var duration = Int(HTTPBenchmarkOptions.default.duration)
     @State private var requestLimit = HTTPBenchmarkOptions.default.requestLimit
+    @State private var warmupSeconds = HTTPBenchmarkOptions.default.warmupSeconds
+    @State private var warmupRequests = HTTPBenchmarkOptions.default.warmupRequests
+    @State private var rampSeconds = HTTPBenchmarkOptions.default.rampSeconds
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
@@ -44,6 +47,9 @@ struct IDEHTTPLoadSheet: View {
                 stepper("Duration (seconds)", value: $duration, range: HTTPLoadLimits.durationSeconds)
                 stepper("Request limit (0 = duration only)", value: $requestLimit, range: HTTPLoadLimits.requestLimit)
                 stepper("Timeout (seconds)", value: $timeout, range: HTTPLoadLimits.timeoutSeconds)
+                stepper("Warm-up (seconds)", value: $warmupSeconds, range: HTTPLoadLimits.warmupSeconds)
+                stepper("Warm-up requests", value: $warmupRequests, range: HTTPLoadLimits.warmupRequests)
+                stepper("Ramp every (seconds, 0 = off)", value: $rampSeconds, range: HTTPLoadLimits.rampSeconds)
             }
 
             HStack {
@@ -90,7 +96,10 @@ struct IDEHTTPLoadSheet: View {
                     connections: connections,
                     duration: TimeInterval(duration),
                     requestLimit: requestLimit,
-                    timeout: TimeInterval(timeout)
+                    timeout: TimeInterval(timeout),
+                    warmupSeconds: warmupSeconds,
+                    warmupRequests: warmupRequests,
+                    rampSeconds: rampSeconds
                 )
             )
         }

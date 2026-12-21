@@ -16,7 +16,7 @@ struct IDEHTTPResponseView: NSViewRepresentable {
         scrollView.drawsBackground = true
         scrollView.backgroundColor = IDEAppearance.NSToken.editor
 
-        let textView = IDEReadOnlyLogTextView()
+        let textView = IDEHTTPResponseTextView()
         textView.isEditable = false
         textView.isSelectable = true
         // ⌘F while this view has focus opens the find bar (`IDEWorkspace.showFind` routes it here).
@@ -82,6 +82,9 @@ struct IDEHTTPResponseView: NSViewRepresentable {
                 lastFontSize = fontSize
             }
 
+            if let httpView = textView as? IDEHTTPResponseTextView {
+                httpView.logLines = log.lines
+            }
             guard renderedLineCount < log.lines.count else { return }
             let newLines = log.lines[renderedLineCount...]
             for line in newLines {
@@ -136,5 +139,22 @@ struct IDEHTTPResponseView: NSViewRepresentable {
                 .foregroundColor: color
             ])
         }
+    }
+}
+
+/// HTTP response log. A click in a JSON body copies the path; Option-click copies the value.
+final class IDEHTTPResponseTextView: IDEReadOnlyLogTextView {
+    var logLines: [HTTPResponseLog.Line] = []
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        guard selectedRange().length == 0 else { return }
+        guard let hit = HTTPJSONInspect.hit(inLog: logLines, utf16Offset: selectedRange().location) else {
+            return
+        }
+        let text = event.modifierFlags.contains(.option) ? hit.value : hit.path
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 }
