@@ -3,17 +3,13 @@
 What is not done, not measured or not verified, as of HEAD. Nothing here has been softened to make a number pass.
 
 ## Performance targets not met
-- **1,000 carets, p95 16 ms.** Measured p50: type 71 ms, backspace 106 ms, enter 618 ms, undo 95 ms. The per-caret
-  `replaceText` pipeline still runs once per caret (line index, redisplay, delegate work); only undo, overlay layout, structure
-  relayout and caret remapping are batched. Enter additionally lexes up to 8 KB before every caret
-  (`EnterController.maximumScanLength`), about 60% of its time in an earlier profile. Fixing this needs the single-pass batched
-  forward path (`IMPLEMENTATION_PLAN.md` 1.3). Not started.
-- **10,000 carets:** never measured.
+- **1,000 carets, p95 16 ms.** Measured p95: type 22.9 ms, backspace 24.1 ms, undo 20.5 ms, Enter 137 ms
+  (`06-PERFORMANCE_REPORT.md`). `replaceText` still runs once per caret. Going further needs a single batched edit.
+- **10,000 carets:** type 205 ms, Enter 1.4 s (p50 of 3).
 - **Single-caret p95 ≤ 1 ms:** p50 is 0.75 ms, but p95 with 9 samples is the maximum and includes one 8.3 ms outlier; not demonstrated.
 - **Not measured at all:** indentation guides, structural bracket highlight, drag autoscroll, Core Graphics against Metal frame cost.
 
 ## Behaviour limits
-- Goal column is a UTF-16 column within the line fragment, not an x position: tabs and wide glyphs do not align across lines.
 - Page Up/Down inside a wrapped line lands on the first fragment.
 - Enter continues a comment only when the line starts with the marker; a trailing comment after code is not continued. Markdown
   numbering below an inserted item is not renumbered; an empty nested item loses its marker instead of outdenting.
@@ -26,7 +22,7 @@ What is not done, not measured or not verified, as of HEAD. Nothing here has bee
 - Indentation guides, paste re-indent, comment continuation and Markdown list continuation have switches in Settings > Editor
   (default on; tested by `IDESmartKeysTests`, not looked at on screen). `keybindings.json` problems are listed in Settings > Editor >
   Custom Keybindings (not looked at on screen; the report text is tested, the view is not).
-- Not built: transpose words, shuffle and reflow, paste as plain text, rectangular paste, per-caret clipboard pieces, an
+- Not built: transpose words, shuffle and reflow, paste as plain text, rectangular paste, an
   active-scope highlight for the guides, Core Graphics/Metal pixel-parity tests for the guides.
 
 ## Verification limits

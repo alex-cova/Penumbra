@@ -1,0 +1,41 @@
+=== enter-session synthetic-20000: 20068 lines, metal=true ===
+  text_copy after an edit: median=  2.019 ms
+  open live=     64 created=     64 malloc=8.37 MB
+  Enter fresh_top median=  0.687 ms  p90=  0.760 ms  shiftVisits/Enter=1  live=96  extracts/Enter=8  decorations/Enter=2
+  Enter fresh_middle median=  1.107 ms  p90=  1.157 ms  shiftVisits/Enter=1  live=200  extracts/Enter=6  decorations/Enter=2
+  Scroll page (437 pages)              median=  2.949 ms  p90=  3.784 ms
+  Scroll step (400 steps of 24 pt)     median=  4.588 ms  p90=  5.633 ms
+  Sticky lines pinned after the last step: 1
+  scrolled_whole_file live=    573 created=  20591 malloc=36.10 MB
+  goto_jumps live=    779 created=  20797 malloc=37.29 MB
+  Select All Occurrences (6336)           40.209 ms  scroll page with them median=  3.722 ms
+  select_all_occurrences live=    542 created=  22718 malloc=38.58 MB
+  after_memory_warning live=    542 created=  22718 malloc=38.68 MB
+  Enter walked_top median=  0.791 ms  p90=  0.896 ms  shiftVisits/Enter=1  live=573  extracts/Enter=7  decorations/Enter=2
+  Enter walked_middle median=  1.107 ms  p90=  1.161 ms  shiftVisits/Enter=1  live=668  extracts/Enter=6  decorations/Enter=2
+  Enter walked_end median=  1.114 ms  p90=  1.154 ms  shiftVisits/Enter=1  live=768  extracts/Enter=6  decorations/Enter=2
+  Set 2376 line markers               median=  0.045 ms
+  Enter markers_top median=  0.910 ms  p90=  0.962 ms  shiftVisits/Enter=1  live=782  extracts/Enter=7  decorations/Enter=2
+  Enter markers_middle median=  1.138 ms  p90=  1.170 ms  shiftVisits/Enter=1  live=813  extracts/Enter=6  decorations/Enter=2
+  Paste 5000 lines              7.192 ms  shiftVisits=0  live=813  (lines +5000)
+metric,file,size_bytes,seconds,extra
+text_copy,synthetic-20000,552477,0.002019,
+handles_open,synthetic-20000,552477,0.000000,live=64 created=64 lines=20068 malloc=8779808
+enter_fresh_top,synthetic-20000,552477,0.000687,samples=15 p95=0.000794 p90=0.000760 shiftVisits=1 live=96 extracts=8 decorations=2
+enter_fresh_middle,synthetic-20000,552477,0.001107,samples=15 p95=0.001214 p90=0.001157 shiftVisits=1 live=200 extracts=6 decorations=2
+scroll_page,synthetic-20000,552477,0.002949,p95=0.004607 p90=0.003784 pages=437
+inlay_memory,synthetic-20000,552477,0.000000,hints=0 before=40632960 after=41137264
+scroll_step,synthetic-20000,552477,0.004588,p95=0.005746 p90=0.005633 steps=400
+handles_scrolled_whole_file,synthetic-20000,552477,0.000000,live=573 created=20591 lines=20097 malloc=37856640
+handles_goto_jumps,synthetic-20000,552477,0.000000,live=779 created=20797 lines=20097 malloc=39103344
+select_all_occurrences,synthetic-20000,552477,0.040209,selections=6336
+scroll_page_with_selections,synthetic-20000,552477,0.003722,p90=0.005151
+handles_select_all_occurrences,synthetic-20000,552477,0.000000,live=542 created=22718 lines=20097 malloc=40454816
+handles_after_memory_warning,synthetic-20000,552477,0.000000,live=542 created=22718 lines=20097 malloc=40560032
+enter_walked_top,synthetic-20000,552477,0.000791,samples=15 p95=0.000974 p90=0.000896 shiftVisits=1 live=573 extracts=7 decorations=2
+enter_walked_middle,synthetic-20000,552477,0.001107,samples=15 p95=0.001193 p90=0.001161 shiftVisits=1 live=668 extracts=6 decorations=2
+enter_walked_end,synthetic-20000,552477,0.001114,samples=15 p95=0.001170 p90=0.001154 shiftVisits=1 live=768 extracts=6 decorations=2
+set_line_markers,synthetic-20000,552477,0.000045,markers=2376
+enter_markers_top,synthetic-20000,552477,0.000910,samples=15 p95=0.001003 p90=0.000962 shiftVisits=1 live=782 extracts=7 decorations=2
+enter_markers_middle,synthetic-20000,552477,0.001138,samples=15 p95=0.001195 p90=0.001170 shiftVisits=1 live=813 extracts=6 decorations=2
+paste_5000_lines,synthetic-20000,552477,0.007192,shiftVisits=0 live=813 linesAdded=5000

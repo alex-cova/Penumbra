@@ -1,0 +1,44 @@
+# edit-matrix host: 18 cores, 64 GB, Version 27.3 (Build 26C62)
+# build: release
+# sizes=[20000, 120000] samples=100 panes=1 ops=["type", "delete", "indent", "scroll"]
+=== edit-matrix synthetic-20000: 20068 lines, 0.53 MB, panes=1, metal=true, open+settle=1.69 s, rss=83.95 MB ===
+  type_start p50=   0.315 p95=   0.403 p99=   0.498 max=   0.560 ms  cpu=  0.327 ms  mat=0 extracts/op=2 decor/op=2
+  type_middle p50=   0.394 p95=   0.421 p99=   0.447 max=   0.470 ms  cpu=  0.394 ms  mat=0 extracts/op=2 decor/op=2
+  type_end p50=   0.355 p95=   0.411 p99=   0.421 max=   0.423 ms  cpu=  0.356 ms  mat=0 extracts/op=2 decor/op=2
+  delete_middle p50=   0.380 p95=   0.409 p99=   0.421 max=   0.428 ms  cpu=  0.381 ms  mat=0 extracts/op=2 decor/op=2
+  indent_1_lines p50=   0.476 p95=   0.515 p99=   0.557 max=   0.573 ms  cpu=  0.477 ms  mat=0 extracts/op=4 decor/op=4
+  indent_50_lines p50=   0.465 p95=   0.504 p99=   0.544 max=   0.562 ms  cpu=  0.468 ms  mat=0 extracts/op=4 decor/op=4
+  scroll_page p50=   2.759 p95=   4.186 p99=   6.501 max=   8.706 ms  cpu=  2.765 ms  mat=0 extracts/op=85 decor/op=47
+  scroll_step24 p50=   5.507 p95=   5.810 p99=   6.854 max=   6.987 ms  cpu=  0.596 ms  mat=0 extracts/op=5 decor/op=1
+  end: rss=103.19 MB malloc=40.08 MB live handles=961
+=== edit-matrix synthetic-120000: 120008 lines, 3.15 MB, panes=1, metal=true, open+settle=1.58 s, rss=143.08 MB ===
+  type_start p50=   0.436 p95=   0.509 p99=   0.638 max=   0.844 ms  cpu=  0.448 ms  mat=0 extracts/op=2 decor/op=2
+  type_middle p50=   0.439 p95=   0.493 p99=   0.551 max=   0.638 ms  cpu=  0.446 ms  mat=0 extracts/op=2 decor/op=2
+  type_end p50=   0.363 p95=   0.398 p99=   0.432 max=   0.442 ms  cpu=  0.368 ms  mat=0 extracts/op=2 decor/op=2
+  delete_middle p50=   0.428 p95=   0.455 p99=   0.457 max=   0.461 ms  cpu=  0.425 ms  mat=0 extracts/op=2 decor/op=2
+  indent_1_lines p50=   0.763 p95=   0.803 p99=   0.811 max=   0.824 ms  cpu=  0.762 ms  mat=0 extracts/op=4 decor/op=4
+  indent_50_lines p50=   2.240 p95=   2.332 p99=   2.358 max=   2.441 ms  cpu=  2.221 ms  mat=0 extracts/op=102 decor/op=102
+  scroll_page p50=   2.695 p95=   4.247 p99=   8.905 max=   8.951 ms  cpu=  2.440 ms  mat=0 extracts/op=86 decor/op=48
+  scroll_step24 p50=   5.373 p95=   5.678 p99=   5.763 max=   8.271 ms  cpu=  0.582 ms  mat=0 extracts/op=5 decor/op=1
+  end: rss=250.62 MB malloc=168.82 MB live handles=1007
+metric,file,size_bytes,seconds,extra
+matrix_open,synthetic-20000,552477,1.685215,rss=88031232 malloc=29112032 lines=20068 panes=1 metal=true
+matrix_type_start,synthetic-20000,552477,0.000315,n=100 p95=0.000403 p99=0.000498 max=0.000560 cpu=0.000327 materialize=0 extracts=2 decorations=2 
+matrix_type_middle,synthetic-20000,552477,0.000394,n=100 p95=0.000421 p99=0.000447 max=0.000470 cpu=0.000394 materialize=0 extracts=2 decorations=2 
+matrix_type_end,synthetic-20000,552477,0.000355,n=100 p95=0.000411 p99=0.000421 max=0.000423 cpu=0.000356 materialize=0 extracts=2 decorations=2 
+matrix_delete_middle,synthetic-20000,552477,0.000380,n=100 p95=0.000409 p99=0.000421 max=0.000428 cpu=0.000381 materialize=0 extracts=2 decorations=2 
+matrix_indent_1_lines,synthetic-20000,552477,0.000476,n=100 p95=0.000515 p99=0.000557 max=0.000573 cpu=0.000477 materialize=0 extracts=4 decorations=4 
+matrix_indent_50_lines,synthetic-20000,552477,0.000465,n=100 p95=0.000504 p99=0.000544 max=0.000562 cpu=0.000468 materialize=0 extracts=4 decorations=4 
+matrix_scroll_page,synthetic-20000,552477,0.002759,n=100 p95=0.004186 p99=0.006501 max=0.008706 cpu=0.002765 materialize=0 extracts=85 decorations=47 
+matrix_scroll_step24,synthetic-20000,552477,0.005507,n=100 p95=0.005810 p99=0.006854 max=0.006987 cpu=0.000596 materialize=0 extracts=5 decorations=1 
+matrix_memory_end,synthetic-20000,552477,0.000000,rss=108199936 malloc=42025440 live=961 created=5521
+matrix_open,synthetic-120000,3305351,1.577681,rss=150028288 malloc=53329904 lines=120008 panes=1 metal=true
+matrix_type_start,synthetic-120000,3305351,0.000436,n=100 p95=0.000509 p99=0.000638 max=0.000844 cpu=0.000448 materialize=0 extracts=2 decorations=2 
+matrix_type_middle,synthetic-120000,3305351,0.000439,n=100 p95=0.000493 p99=0.000551 max=0.000638 cpu=0.000446 materialize=0 extracts=2 decorations=2 
+matrix_type_end,synthetic-120000,3305351,0.000363,n=100 p95=0.000398 p99=0.000432 max=0.000442 cpu=0.000368 materialize=0 extracts=2 decorations=2 
+matrix_delete_middle,synthetic-120000,3305351,0.000428,n=100 p95=0.000455 p99=0.000457 max=0.000461 cpu=0.000425 materialize=0 extracts=2 decorations=2 
+matrix_indent_1_lines,synthetic-120000,3305351,0.000763,n=100 p95=0.000803 p99=0.000811 max=0.000824 cpu=0.000762 materialize=0 extracts=4 decorations=4 
+matrix_indent_50_lines,synthetic-120000,3305351,0.002240,n=100 p95=0.002332 p99=0.002358 max=0.002441 cpu=0.002221 materialize=0 extracts=102 decorations=102 
+matrix_scroll_page,synthetic-120000,3305351,0.002695,n=100 p95=0.004247 p99=0.008905 max=0.008951 cpu=0.002440 materialize=0 extracts=86 decorations=48 
+matrix_scroll_step24,synthetic-120000,3305351,0.005373,n=100 p95=0.005678 p99=0.005763 max=0.008271 cpu=0.000582 materialize=0 extracts=5 decorations=1 
+matrix_memory_end,synthetic-120000,3305351,0.000000,rss=262799360 malloc=177018752 live=1007 created=15449

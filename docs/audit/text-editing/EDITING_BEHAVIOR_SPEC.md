@@ -11,16 +11,21 @@ verified comparison. Where Umbra is known to differ, or I could not tell, the ru
 
 ## Carets and selections
 - Several carets that land on the same position are one caret (`MultiSelectionController.normalize`; fuzz model).
-- The first selection written in a scenario is the primary one; scenarios do not compare which caret is primary.
+- Selections that overlap, start together, or have a caret on their edge merge. Two non-empty selections that only touch stay separate (`SelectionSetTests`, `CaretNavigationKeyTests`).
+- Each selection has a direction and one is primary. Both survive edits, undo and redo (`PrimaryCaretScenarioTests`, `EditingFuzzTests`).
+- **Select Next / Previous Occurrence** continue around the end of the document until every match is selected; the added match is the primary, and **Skip** replaces it (`OccurrenceScenarioTests`).
+- Option-click adds a caret, or removes the selection already there unless it is the only one. A drag after a double or triple click selects whole words or lines (`PointerSelectionScenarioTests`).
+- **Column selection** follows x on screen and takes one range per visible line; folded lines are never part of it. A row too short to reach the column keeps a caret at its end, and typing there adds no padding.
+- Copying several selections remembers each one: with as many carets, a paste gives each its own piece; otherwise every caret gets all of it (`ClipboardPiecesScenarioTests`).
 - **Add Carets to Line Ends** puts a caret at the end of each selected line (`MultiCaretAndTabScenarioTests`). It put them at the starts before D10.
 - **Split Selection into Lines** keeps each line's text selected; **Select Previous Occurrence** searches backward in windows (`SplitSelectionScenarioTests`, `OccurrenceScenarioTests`).
 - **Select Inside Brackets or Quotes** selects the contents of the innermost pair around each selection; again it adds the delimiters; again it goes one pair out. Brackets inside strings and comments do not count. Quotes pair within one line (`PairSelectionScenarioTests`).
 - **Unwrap** removes the innermost pair around a single selection and keeps the contents, as one undo step. With several selections it does nothing.
 
 ## Movement
-- Up/Down keep a goal column per caret across short lines. The column is a UTF-16 offset within the line fragment, **not an x position**: tabs and wide glyphs do not line up (`VerticalMovementScenarioTests`). IntelliJ and Zed keep x; this is a known difference.
+- Up/Down keep a goal x position per caret across short lines, so the caret stays in place on screen past tabs and wide glyphs (`VerticalMovementScenarioTests`). An edit, a click or a sideways move resets it.
 - Page Up/Down move the caret one viewport (minus one line) and scroll with it; Shift extends; every caret moves. In a wrapped line the caret lands on the first fragment (`PageMovementScenarioTests`).
-- Drag-selecting past the top or bottom of the viewport scrolls at 2–40 points per tick (60 Hz) and keeps extending the selection until the pointer returns or the button is released (`DragAutoscrollTests`).
+- Drag-selecting past any edge of the visible text scrolls at 2–40 points per tick (60 Hz) and keeps extending the selection until the pointer returns or the button is released (`DragAutoscrollTests`).
 
 ## Typing and deleting
 - Tab with a selection indents every selected line; Tab with a caret inserts a tab or the indent. ⇧Tab outdents: a full unit, a tab, or the spaces that are there up to one unit (D19, `DifferentialScenarioTests`).
