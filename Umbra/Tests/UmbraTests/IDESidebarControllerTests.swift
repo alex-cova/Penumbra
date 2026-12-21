@@ -75,10 +75,21 @@ final class IDESidebarControllerTests: XCTestCase {
         XCTAssertFalse(sidebar.showsSidebar)
     }
 
+    func testRestoringHiddenPanelClearsExpansionMadeWhileToolsWereHidden() {
+        sidebar.isSidebarVisible = true
+        sidebar.toggleAllToolWindows()
+        host.bottomPanel.isVisible = true
+        host.bottomPanel.isExpanded = true
+        sidebar.toggleAllToolWindows()
+        XCTAssertFalse(host.bottomPanel.isVisible)
+        XCTAssertFalse(host.bottomPanel.isExpanded)
+    }
+
     func testHideAllToolWindowsBringsBackExactlyWhatWasShowing() {
         sidebar.isSidebarVisible = true
         sidebar.isProjectSidebarVisible = false
         host.bottomPanel.isVisible = true
+        host.bottomPanel.isExpanded = true
         sidebar.toggleAllToolWindows()
         XCTAssertFalse(sidebar.isSidebarVisible)
         XCTAssertFalse(host.bottomPanel.isVisible)
@@ -86,6 +97,7 @@ final class IDESidebarControllerTests: XCTestCase {
         XCTAssertTrue(sidebar.isSidebarVisible)
         XCTAssertFalse(sidebar.isProjectSidebarVisible)
         XCTAssertTrue(host.bottomPanel.isVisible)
+        XCTAssertTrue(host.bottomPanel.isExpanded)
         XCTAssertEqual(host.terminalLeaves, 2)
     }
 }

@@ -63,6 +63,78 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
         try? await Task.sleep(for: .seconds(seconds))
     }
 
+    func testFirstExplorerReveal() async throws {
+        workspace.showsFirstRunGuide = false
+        await workspace.openDocument(from: try write("First.java"))
+        let editor = workspace.host(for: workspace.workbench.activePaneID).textView
+        await settle(1)
+        XCTAssertFalse(workspace.sidebar.showsSidebar)
+        let initial = editor.visibleRect.width
+        workspace.sidebar.toggleSidebarTab(.explorer)
+        await settle(1)
+        XCTAssertTrue(workspace.sidebar.showsSidebar)
+        XCTAssertLessThanOrEqual(editor.visibleRect.width, initial - workspace.sidebar.sidebarWidth + 1)
+    }
+
+    func testFirstHTTPReveal() async throws {
+        try await assertFirstPanelReveal(.http) { workspace.sendActiveHTTPRequest() }
+    }
+
+    func testFirstHTTPStripeReveal() async throws {
+        try await assertFirstPanelReveal(.http) { workspace.bottomTabs.toggleToolWindow(.http) }
+    }
+
+    func testFirstProblemsReveal() async throws {
+        workspace.openProjectFolder(directory)
+        try await assertFirstPanelReveal(.problems) { workspace.bottomTabs.show(.problems) }
+    }
+
+    func testFirstRestoredTerminalReveal() async throws {
+        // A read-only command tab exercises the restored-tab path without launching a shell.
+        let tab = IDETerminalTab(id: UUID(), title: "Command", workingDirectory: directory, agentCommandID: UUID())
+        workspace.bottomPanel.tabs = [tab]
+        workspace.bottomPanel.selectedTabID = tab.id
+        try await assertFirstPanelReveal(.terminal) { workspace.bottomTabs.toggleToolWindow(.terminal) }
+    }
+
+    func testFirstDockerReveal() async throws {
+        try await assertFirstPanelReveal(.docker) { workspace.bottomTabs.toggleToolWindow(.docker) }
+    }
+
+    private func assertFirstPanelReveal(_ tab: IDEBottomPanelTab, reveal: () -> Void) async throws {
+        workspace.showsFirstRunGuide = false
+        let url = directory.appendingPathComponent("request.http")
+        // Fail template resolution locally so the send never needs a network connection.
+        try "GET {{missing}}".write(to: url, atomically: true, encoding: .utf8)
+        await workspace.openDocument(from: url)
+        let editor = workspace.host(for: workspace.workbench.activePaneID).textView
+        await settle(1)
+        let initial = editor.visibleRect.height
+        XCTAssertFalse(workspace.bottomPanel.isVisible)
+        reveal()
+        await settle(1)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
+        XCTAssertEqual(workspace.bottomPanel.selectedTab, tab)
+        XCTAssertLessThanOrEqual(editor.visibleRect.height, initial - workspace.bottomPanel.height + 1)
+        let content = try XCTUnwrap(window.contentView)
+        let inset = workspace.bottomPanel.height / 2
+        let point = NSPoint(x: content.bounds.midX, y: content.isFlipped ? content.bounds.height - inset : inset)
+        let hit = content.hitTest(content.convert(point, to: content.superview))
+        XCTAssertNotNil(hit)
+        XCTAssertFalse(hit?.isDescendant(of: editor) == true)
+        if tab == .http {
+            XCTAssertTrue(hit is IDEHTTPResponseTextView, "Hit \(String(describing: hit))")
+        }
+        workspace.bottomTabs.toggleToolWindow(tab)
+        await settle(1)
+        XCTAssertFalse(workspace.bottomPanel.isVisible)
+        XCTAssertEqual(editor.visibleRect.height, initial, accuracy: 1)
+        workspace.bottomTabs.toggleToolWindow(tab)
+        await settle(1)
+        XCTAssertTrue(workspace.bottomTabs.isToolWindowOpen(tab))
+        XCTAssertLessThanOrEqual(editor.visibleRect.height, initial - workspace.bottomPanel.height + 1)
+    }
+
     func testDockedAgentResizesWithOnlyAFolderOpen() async throws {
         let opensAsPage = workspace.agent.settings.opensAsPage
         defer { workspace.agent.settings.opensAsPage = opensAsPage }

@@ -411,3 +411,46 @@ private final class LoadStubHTTPURLProtocol: URLProtocol {
 
     override func stopLoading() {}
 }
+
+final class HTTPLoadFormTests: XCTestCase {
+    func testUnitChangesPreserveEverySupportedDuration() {
+        var form = IDEHTTPBenchmarkForm()
+        XCTAssertEqual(form.options, .default)
+        for seconds in HTTPLoadLimits.durationSeconds {
+            form.setSeconds(seconds)
+            form.useMinutes(true)
+            XCTAssertEqual(form.seconds, seconds)
+            form.useMinutes(false)
+            XCTAssertEqual(form.duration, String(seconds))
+        }
+    }
+
+    func testPresetRoundTrip() throws {
+        var form = IDEHTTPBenchmarkForm()
+        form.minutes = true
+        form.duration = "0,5"
+        form.connections = "3"
+        form.ramp = "2"
+        let data = try JSONEncoder().encode(["Test": form])
+        let saved = try JSONDecoder().decode([String: IDEHTTPBenchmarkForm].self, from: data)
+        XCTAssertEqual(saved["Test"], form)
+        XCTAssertEqual(saved["Test"]?.options?.duration, 30)
+    }
+
+    func testInvalidInputBlocksRun() {
+        var form = IDEHTTPBenchmarkForm()
+        for value in ["", "NaN", "61", "0", "-1"] {
+            form.duration = value
+            XCTAssertNil(form.options)
+        }
+        form.duration = "10"
+        form.warmup = "10"
+        XCTAssertNil(form.options)
+        form.warmup = "9"
+        form.limit = "5"
+        form.requests = "5"
+        XCTAssertNil(form.options)
+        form.requests = "4"
+        XCTAssertNotNil(form.options)
+    }
+}

@@ -49,6 +49,7 @@ final class IDESidebarController {
         var sidebar: Bool
         var gradle: Bool
         var bottomPanel: Bool
+        var bottomPanelExpanded: Bool
     }
 
     @ObservationIgnored private var hiddenToolWindows: HiddenToolWindows?
@@ -202,6 +203,7 @@ final class IDESidebarController {
                 isSidebarVisible = saved.sidebar
                 isProjectSidebarVisible = saved.gradle
                 host.bottomPanel.isVisible = saved.bottomPanel
+                host.bottomPanel.isExpanded = saved.bottomPanelExpanded
             }
             hiddenToolWindows = nil
             host.saveSession()
@@ -210,7 +212,8 @@ final class IDESidebarController {
         let saved = HiddenToolWindows(
             sidebar: isSidebarVisible,
             gradle: isProjectSidebarVisible,
-            bottomPanel: host.bottomPanel.isVisible
+            bottomPanel: host.bottomPanel.isVisible,
+            bottomPanelExpanded: host.bottomPanel.isVisible && host.bottomPanel.isExpanded
         )
         guard saved.sidebar || saved.gradle || saved.bottomPanel else {
             return

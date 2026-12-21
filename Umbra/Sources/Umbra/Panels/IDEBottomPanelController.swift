@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// What the bottom-tabs controller asks of its window.
 @MainActor
@@ -47,8 +48,19 @@ final class IDEBottomPanelController {
         if tab == .problems, host?.isBottomTabAvailable(.problems) != true {
             return
         }
-        bottomPanel.selectedTab = tab
-        revealPanel()
+        if bottomPanel.isVisible {
+            bottomPanel.selectedTab = tab
+        } else {
+            // Animating the reveal separately from selection can leave the editor at full
+            // height while the toolbar already shows the panel as open.
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                bottomPanel.selectedTab = tab
+                bottomPanel.isVisible = true
+            }
+            host?.saveSession()
+        }
         if tab == .sourceControl {
             host?.refreshGitStatus()
         }
@@ -83,11 +95,8 @@ final class IDEBottomPanelController {
             } else {
                 terminal.addTerminalTab()
             }
-        case .sourceControl:
-            show(.sourceControl)
         default:
-            bottomPanel.selectedTab = tab
-            revealPanel()
+            show(tab)
         }
     }
 

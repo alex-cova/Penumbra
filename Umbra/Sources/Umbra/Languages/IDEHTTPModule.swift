@@ -82,7 +82,8 @@ struct IDEHTTPModule: IDELanguageModule {
                     AnyView(IDEHTTPResponseView(
                         log: workspace.httpSupport.responseLog,
                         fontName: workspace.preferences.fontName,
-                        fontSize: workspace.preferences.fontSize
+                        fontSize: workspace.preferences.fontSize,
+                        themeID: workspace.preferences.themeID
                     ))
                 }
             },

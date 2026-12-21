@@ -1,4 +1,6 @@
 import AppKit
+import EditorIntelligence
+import Penumbra
 import SwiftUI
 
 /// Read-only live view of `IDEHTTPSupport.responseLog`, hosted as the "HTTP" tab in the bottom panel.
@@ -6,6 +8,7 @@ struct IDEHTTPResponseView: NSViewRepresentable {
     let log: HTTPResponseLog
     let fontName: String
     let fontSize: Double
+    let themeID: String
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -45,16 +48,35 @@ struct IDEHTTPResponseView: NSViewRepresentable {
         textView.textContainer?.widthTracksTextView = true
         scrollView.documentView = textView
 
+        context.coordinator.scrollView = scrollView
         context.coordinator.textView = textView
-        context.coordinator.render(log, fontName: fontName, fontSize: fontSize, fullReplace: true)
+        context.coordinator.installAppearanceObserver()
+        context.coordinator.render(
+            log,
+            fontName: fontName,
+            fontSize: fontSize,
+            themeID: themeID,
+            isDark: IDEAppearance.scheme.isDark,
+            fullReplace: true
+        )
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        let isDark = IDEAppearance.scheme.isDark
         let fullReplace = context.coordinator.lastRunID != log.runID
             || context.coordinator.lastFontName != fontName
             || context.coordinator.lastFontSize != fontSize
-        context.coordinator.render(log, fontName: fontName, fontSize: fontSize, fullReplace: fullReplace)
+            || context.coordinator.lastThemeID != themeID
+            || context.coordinator.lastIsDark != isDark
+        context.coordinator.render(
+            log,
+            fontName: fontName,
+            fontSize: fontSize,
+            themeID: themeID,
+            isDark: isDark,
+            fullReplace: fullReplace
+        )
     }
 
     func makeCoordinator() -> Coordinator {
@@ -63,23 +85,71 @@ struct IDEHTTPResponseView: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
+        weak var scrollView: NSScrollView?
         weak var textView: NSTextView?
         var lastRunID: UUID?
         var lastFontName: String?
         var lastFontSize: Double?
+        var lastThemeID: String?
+        var lastIsDark: Bool?
+        private var lastLog: HTTPResponseLog?
         private var renderedLineCount = 0
+        private var renderGeneration: UInt64 = 0
+        private var asyncHighlightTasks: [Task<Void, Never>] = []
+        private var appearanceObserver: IDEAppearanceObserver?
 
-        func render(_ log: HTTPResponseLog, fontName: String, fontSize: Double, fullReplace: Bool) {
+        func installAppearanceObserver() {
+            guard appearanceObserver == nil else { return }
+            appearanceObserver = IDEAppearanceObserver { [weak self] in
+                self?.handleAppearanceChange()
+            }
+        }
+
+        private func handleAppearanceChange() {
+            let editorBackground = IDEAppearance.NSToken.editor
+            let foreground = IDEAppearance.NSToken.foreground
+            scrollView?.backgroundColor = editorBackground
+            textView?.backgroundColor = editorBackground
+            textView?.textColor = foreground
+            textView?.insertionPointColor = foreground
+            guard let log = lastLog,
+                  let fontName = lastFontName,
+                  let fontSize = lastFontSize,
+                  let themeID = lastThemeID else { return }
+            render(
+                log,
+                fontName: fontName,
+                fontSize: fontSize,
+                themeID: themeID,
+                isDark: IDEAppearance.scheme.isDark,
+                fullReplace: true
+            )
+        }
+
+        func render(
+            _ log: HTTPResponseLog,
+            fontName: String,
+            fontSize: Double,
+            themeID: String,
+            isDark: Bool,
+            fullReplace: Bool
+        ) {
             guard let textView, let textStorage = textView.textStorage else { return }
             let font = IDEEditorFonts.nsFont(familyName: fontName, size: CGFloat(fontSize))
+            let syntaxTheme = IDEEditorTheme.shared.syntaxTheme(dark: isDark)
             let wasAtBottom = isScrolledToBottom(textView)
 
+            lastLog = log
             if fullReplace {
+                cancelAsyncHighlights()
+                renderGeneration &+= 1
                 textStorage.setAttributedString(NSAttributedString(string: ""))
                 renderedLineCount = 0
                 lastRunID = log.runID
                 lastFontName = fontName
                 lastFontSize = fontSize
+                lastThemeID = themeID
+                lastIsDark = isDark
             }
 
             if let httpView = textView as? IDEHTTPResponseTextView {
@@ -87,18 +157,65 @@ struct IDEHTTPResponseView: NSViewRepresentable {
             }
             guard renderedLineCount < log.lines.count else { return }
             let newLines = log.lines[renderedLineCount...]
+            let generation = renderGeneration
             for line in newLines {
-                let attributed = Self.attributedString(for: line, font: font)
                 if textStorage.length > 0 {
                     textStorage.append(NSAttributedString(string: "\n"))
                 }
+                let lineStartOffset = textStorage.length
+                let (attributed, pendingBody) = Self.attributedString(for: line, font: font, theme: syntaxTheme)
                 textStorage.append(attributed)
+                if let pendingBody {
+                    scheduleAsyncBodyHighlight(
+                        pendingBody,
+                        lineStartOffset: lineStartOffset,
+                        generation: generation,
+                        font: font,
+                        theme: syntaxTheme
+                    )
+                }
             }
             renderedLineCount = log.lines.count
 
             if wasAtBottom {
                 textView.scrollToEndOfDocument(nil)
             }
+        }
+
+        private func cancelAsyncHighlights() {
+            for task in asyncHighlightTasks {
+                task.cancel()
+            }
+            asyncHighlightTasks.removeAll(keepingCapacity: true)
+        }
+
+        private func scheduleAsyncBodyHighlight(
+            _ pending: HTTPResponseHighlighter.PendingAsyncBody,
+            lineStartOffset: Int,
+            generation: UInt64,
+            font: NSFont,
+            theme: PaletteTheme
+        ) {
+            let targetOffset = lineStartOffset + pending.localRange.location
+            let body = pending.body
+            let kind = pending.kind
+            let task = Task { @MainActor [weak self] in
+                let spans = await runDetached(priority: .userInitiated) {
+                    guard !Task.isCancelled else { return [HTTPResponseHighlightSpan]() }
+                    return HTTPResponseHighlighter.bodySpans(for: body, kind: kind, theme: theme)
+                }
+                guard !Task.isCancelled, !spans.isEmpty,
+                      let self,
+                      self.renderGeneration == generation,
+                      let textStorage = self.textView?.textStorage else { return }
+                HTTPResponseHighlighter.apply(
+                    spans: spans,
+                    offset: targetOffset,
+                    to: textStorage,
+                    baseFont: font
+                )
+            }
+            asyncHighlightTasks.append(task)
         }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
@@ -114,7 +231,11 @@ struct IDEHTTPResponseView: NSViewRepresentable {
             return documentHeight - visibleMaxY < 24
         }
 
-        private static func attributedString(for line: HTTPResponseLog.Line, font: NSFont) -> NSAttributedString {
+        private static func attributedString(
+            for line: HTTPResponseLog.Line,
+            font: NSFont,
+            theme: PaletteTheme
+        ) -> (NSAttributedString, HTTPResponseHighlighter.PendingAsyncBody?) {
             let color: NSColor
             switch line {
             case .savedFile(let url):
@@ -126,18 +247,24 @@ struct IDEHTTPResponseView: NSViewRepresentable {
                     .font: font,
                     .link: url
                 ]))
-                return result
+                return (result, nil)
             case .note, .request:
                 color = IDEAppearance.NSToken.muted
-            case .response:
-                color = IDEAppearance.NSToken.foreground
+            case .response(let text):
+                let rendered = HTTPResponseHighlighter.highlightResponse(
+                    text,
+                    font: font,
+                    theme: theme,
+                    defaultForeground: IDEAppearance.NSToken.foreground
+                )
+                return (rendered.attributedString, rendered.pendingAsyncBody)
             case .error:
                 color = NSColor.systemRed
             }
-            return NSAttributedString(string: line.text, attributes: [
+            return (NSAttributedString(string: line.text, attributes: [
                 .font: font,
                 .foregroundColor: color
-            ])
+            ]), nil)
         }
     }
 }
