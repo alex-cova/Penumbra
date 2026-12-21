@@ -8,6 +8,8 @@ extension TextInputView {
             super.mouseDown(with: event)
             return
         }
+        // What is typed after a click is a step of its own.
+        timedUndoManager.endUndoGrouping()
         let point = convert(event.locationInWindow, from: nil)
         if !didRegisterTextDrag {
             registerForDraggedTypes([.string])
@@ -237,6 +239,7 @@ extension TextInputView {
             super.rightMouseDown(with: event)
             return
         }
+        timedUndoManager.endUndoGrouping()
         let point = convert(event.locationInWindow, from: nil)
         if let line = gutterLineForClick(at: point),
            gutterLineClickHandler?(GutterLineClick(line: line, isSecondary: true, event: event)) == true {

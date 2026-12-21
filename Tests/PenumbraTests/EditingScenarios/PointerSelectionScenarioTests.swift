@@ -65,6 +65,27 @@ final class PointerSelectionScenarioTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange, NSRange(location: 1, length: 5))
     }
 
+    // MARK: - Undo steps
+
+    /// AppKit hit tests on its own schedule, whenever it needs to know what is under the pointer.
+    func testThePointerOverTheEditorDoesNotSplitAnUndoStep() {
+        let textView = makeFocusedTextView(text: "")
+        textView.insertText("a")
+        XCTAssertNotNil(textView.window?.contentView?.hitTest(NSPoint(x: 100, y: 100)))
+        textView.insertText("b")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "")
+    }
+
+    func testAClickEndsTheTypingStep() {
+        let textView = makeFocusedTextView(text: "")
+        textView.insertText("a")
+        drag(from: 1, to: 1, in: textView)
+        textView.insertText("b")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "a")
+    }
+
     // MARK: - Option-click
 
     func testOptionClickAddsACaretAndASecondClickRemovesIt() {

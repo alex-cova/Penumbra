@@ -1368,6 +1368,7 @@ final class TextInputView: EditorView {
         }
         set {
             layoutManager.markedRange = newValue
+            timedUndoManager.isComposing = newValue != nil
             if newValue == nil {
                 multiCaretMarkedRanges = nil
             }
@@ -2303,14 +2304,6 @@ final class TextInputView: EditorView {
             hasPendingFullLayout = false
             performFullLayout()
         }
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let result = super.hitTest(point)
-        if result === self {
-            timedUndoManager.endUndoGrouping()
-        }
-        return result
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: EditorTraitCollection?) {

@@ -50,6 +50,13 @@ final class TimedUndoManager: UndoManager {
         didSet { trimIfNeeded() }
     }
 
+    /// While an input method composes, a pause does not end the step: choosing a candidate takes longer than the
+    /// typing timer allows, and undo must remove the whole composition, not go back to its unconverted text.
+    var isComposing = false {
+        didSet {
+            if oldValue, !isComposing, hasOpenGroup, explicitStepDepth == 0 { scheduleTimer() }
+        }
+    }
     private var explicitStepDepth = 0
     /// A step opened by ``beginHeldUndoStep()`` that stays open across events.
     private var isHoldingStep = false
@@ -237,6 +244,7 @@ private extension TimedUndoManager {
 
     @objc private func timerDidTrigger() {
         cancelTimer()
+        guard !isComposing else { return }
         endUndoGrouping()
     }
 }

@@ -63,4 +63,28 @@ final class MultiCaretMarkedTextTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange, NSRange(location: 2, length: 0))
         XCTAssertNil(client.multiCaretMarkedRanges)
     }
+
+    /// Choosing from the candidate list takes longer than the pause that ends a typing step.
+    func testAPauseWhileComposingDoesNotSplitTheUndoStep() {
+        for carets in [[1], [1, 3]] {
+            let (textView, client) = makeTextView("a\nb", carets: carets)
+            client.setMarkedText("かんじ", selectedRange: NSRange(location: 3, length: 0), replacementRange: notFound)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.3))
+            client.insertText("漢字", replacementRange: notFound)
+            XCTAssertEqual(textView.text, carets.count == 1 ? "a漢字\nb" : "a漢字\nb漢字")
+            textView.undoManager?.undo()
+            XCTAssertEqual(textView.text, "a\nb", "\(carets.count) carets")
+            XCTAssertEqual(textView.selectedRanges.map(\.location), carets)
+        }
+    }
+
+    func testTypingAfterACompositionIsItsOwnStepOnceThereWasAPause() {
+        let (textView, client) = makeTextView("", carets: [0])
+        client.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: notFound)
+        client.insertText("か", replacementRange: notFound)
+        RunLoop.main.run(until: Date().addingTimeInterval(1.3))
+        textView.insertText("x")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "か")
+    }
 }
