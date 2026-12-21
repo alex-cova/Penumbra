@@ -240,6 +240,8 @@ struct IDEAgentSettingsView: View {
 
             IDEMCPSettingsSection(store: settings.mcp, manager: agent?.mcp, projectRoot: agent?.projectRoot)
 
+            IDEMCPServerSettingsSection()
+
             }
             if category == .behavior {
             IDEAgentSkillsSection(settings: settings, agent: agent)

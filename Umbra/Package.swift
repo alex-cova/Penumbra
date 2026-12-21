@@ -31,8 +31,10 @@ let package = Package(
     ],
     products: [
         .library(name: "UmbraAgentSupport", targets: ["UmbraAgentSupport"]),
+        .library(name: "UmbraMCPSupport", targets: ["UmbraMCPSupport"]),
         .executable(name: "umbra-agent", targets: ["UmbraAgent"]),
-        .executable(name: "umbra-conversation-mcp", targets: ["UmbraConversationMCP"])
+        .executable(name: "umbra-conversation-mcp", targets: ["UmbraConversationMCP"]),
+        .executable(name: "umbra-mcp", targets: ["UmbraMCP"])
     ],
     dependencies: [
         .package(name: "Penumbra", path: ".."),
@@ -42,7 +44,9 @@ let package = Package(
         .package(path: "../Packages/DatabaseKit"),
         .package(url: "https://github.com/alex-cova/DiagramKit", from: "1.1.0"),
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
-        .package(url: "https://github.com/apple/xcode-project-format", from: "0.1.0")
+        .package(url: "https://github.com/apple/xcode-project-format", from: "0.1.0"),
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "1.0.0"),
+        .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0")
     ],
     targets: [
         // Prebuilt libghostty-vt 1.0.1 (tag vt-1.0.1, commit
@@ -95,10 +99,29 @@ let package = Package(
             ],
             swiftSettings: swift6
         ),
+        // Shared discovery descriptor and constants for Umbra's IDE MCP Server and `umbra-mcp` CLI.
+        .target(
+            name: "UmbraMCPSupport",
+            dependencies: [
+                .product(name: "MCP", package: "swift-sdk")
+            ],
+            swiftSettings: swift6
+        ),
+        // Thin stdio-to-Streamable-HTTP bridge CLI for external MCP clients (Claude Desktop, etc.).
+        // Ships beside the app binary in Contents/MacOS.
+        .executableTarget(
+            name: "UmbraMCP",
+            dependencies: [
+                "UmbraMCPSupport",
+                .product(name: "MCP", package: "swift-sdk")
+            ],
+            swiftSettings: swift6
+        ),
         .executableTarget(
             name: "Umbra",
             dependencies: [
                 "UmbraAgentSupport",
+                "UmbraMCPSupport",
                 .product(name: "Penumbra", package: "Penumbra"),
                 .product(name: "PenumbraLanguages", package: "Penumbra"),
                 .product(name: "PenumbraMarkdownLanguage", package: "Penumbra"),
@@ -119,7 +142,11 @@ let package = Package(
                 .product(name: "DiagramKit", package: "DiagramKit"),
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
-                .product(name: "DatabaseKit", package: "DatabaseKit")
+                .product(name: "DatabaseKit", package: "DatabaseKit"),
+                .product(name: "MCP", package: "swift-sdk"),
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOPosix", package: "swift-nio"),
+                .product(name: "NIOHTTP1", package: "swift-nio")
             ],
             path: "Sources/Umbra",
             exclude: [
@@ -186,7 +213,10 @@ let package = Package(
                 "Umbra",
                 // Built for the tests that start it the way an external agent does.
                 "UmbraConversationMCP",
+                "UmbraMCP",
+                "UmbraMCPSupport",
                 "UmbraAgentSupport",
+                .product(name: "MCP", package: "swift-sdk"),
                 .product(name: "Penumbra", package: "Penumbra"),
                 .product(name: "PenumbraLanguages", package: "Penumbra"),
                 .product(name: "EditorIntelligence", package: "Penumbra"),

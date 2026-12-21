@@ -37,6 +37,7 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
         IDEAppUpdater.startIfNeeded()
         // PostHog error tracking and analytics: both off unless turned on in Settings ▸ Privacy.
         IDETelemetry.shared.start(launchProperties: Self.telemetryLaunchProperties())
+        IDEMCPServerController.shared.startIfEnabled()
         IDESecondaryShortcutMonitor.install()
         // Remember the simulator devices Umbra boots, so a crash does not strand them.
         let ledger = IDESimulatorService.defaultLedgerURL
@@ -116,6 +117,7 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        IDEMCPServerController.shared.applicationWillTerminate()
         IDEWindowRegistry.shared.saveSessionsForTermination()
         IDEWindowRegistry.shared.tearDownAll()
         // A booted device is a few hundred MB: it does not outlive the app that started it.

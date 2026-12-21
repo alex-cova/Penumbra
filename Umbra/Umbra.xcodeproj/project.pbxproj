@@ -8,6 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		C1A10000000000000000000E /* UmbraAgentSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C1A10000000000000000000D /* UmbraAgentSupport */; };
+		C1A200000000000000000021 /* UmbraMCPSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C1A200000000000000000011 /* UmbraMCPSupport */; };
+		C1A200000000000000000022 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = C1A200000000000000000012 /* MCP */; };
+		C1A200000000000000000023 /* NIOCore in Frameworks */ = {isa = PBXBuildFile; productRef = C1A200000000000000000013 /* NIOCore */; };
+		C1A200000000000000000024 /* NIOPosix in Frameworks */ = {isa = PBXBuildFile; productRef = C1A200000000000000000014 /* NIOPosix */; };
+		C1A200000000000000000025 /* NIOHTTP1 in Frameworks */ = {isa = PBXBuildFile; productRef = C1A200000000000000000015 /* NIOHTTP1 */; };
 		000000000000000000000093 /* jacocoagent.jar in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000095 /* jacocoagent.jar */; };
 		000000000000000000000094 /* jacococli.jar in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000096 /* jacococli.jar */; };
 		000000000000000000000017 /* java-debug-adapter.jar in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000016 /* java-debug-adapter.jar */; };
@@ -211,6 +216,11 @@
 				000000000000000000000090 /* XcodeProjectFormat in Frameworks */,
 				00000000000000000000009A /* Sparkle in Frameworks */,
 				00000000000000000000009F /* DatabaseKit in Frameworks */,
+				C1A200000000000000000021 /* UmbraMCPSupport in Frameworks */,
+				C1A200000000000000000022 /* MCP in Frameworks */,
+				C1A200000000000000000023 /* NIOCore in Frameworks */,
+				C1A200000000000000000024 /* NIOPosix in Frameworks */,
+				C1A200000000000000000025 /* NIOHTTP1 in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -301,6 +311,11 @@
 				000000000000000000000092 /* XcodeProjectFormat */,
 				000000000000000000000099 /* Sparkle */,
 				00000000000000000000009E /* DatabaseKit */,
+				C1A200000000000000000011 /* UmbraMCPSupport */,
+				C1A200000000000000000012 /* MCP */,
+				C1A200000000000000000013 /* NIOCore */,
+				C1A200000000000000000014 /* NIOPosix */,
+				C1A200000000000000000015 /* NIOHTTP1 */,
 			);
 			productName = Umbra;
 			productReference = 000000000000000000000004 /* Umbra.app */;
@@ -382,6 +397,8 @@
 				000000000000000000000091 /* XCRemoteSwiftPackageReference "xcode-project-format" */,
 				000000000000000000000098 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				00000000000000000000009D /* XCLocalSwiftPackageReference "../Packages/DatabaseKit" */,
+				C1A200000000000000000001 /* XCRemoteSwiftPackageReference "swift-sdk" */,
+				C1A200000000000000000002 /* XCRemoteSwiftPackageReference "swift-nio" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 000000000000000000000003 /* Products */;
@@ -674,6 +691,22 @@
 				minimumVersion = 2.6.0;
 			};
 		};
+		C1A200000000000000000001 /* XCRemoteSwiftPackageReference "swift-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/modelcontextprotocol/swift-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
+		C1A200000000000000000002 /* XCRemoteSwiftPackageReference "swift-nio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-nio.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.65.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -786,6 +819,31 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 00000000000000000000009D /* XCLocalSwiftPackageReference "../Packages/DatabaseKit" */;
 			productName = DatabaseKit;
+		};
+		C1A200000000000000000011 /* UmbraMCPSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A10000000000000000000C /* XCLocalSwiftPackageReference "." */;
+			productName = UmbraMCPSupport;
+		};
+		C1A200000000000000000012 /* MCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A200000000000000000001 /* XCRemoteSwiftPackageReference "swift-sdk" */;
+			productName = MCP;
+		};
+		C1A200000000000000000013 /* NIOCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A200000000000000000002 /* XCRemoteSwiftPackageReference "swift-nio" */;
+			productName = NIOCore;
+		};
+		C1A200000000000000000014 /* NIOPosix */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A200000000000000000002 /* XCRemoteSwiftPackageReference "swift-nio" */;
+			productName = NIOPosix;
+		};
+		C1A200000000000000000015 /* NIOHTTP1 */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1A200000000000000000002 /* XCRemoteSwiftPackageReference "swift-nio" */;
+			productName = NIOHTTP1;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

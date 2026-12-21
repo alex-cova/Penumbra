@@ -48,8 +48,8 @@ fi
 cp "$BINARY" "$APP_DIR/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_DIR/Contents/MacOS/$APP_NAME"
 
-# Ship all three stdio/CLI entry points beside Umbra. Sign them before sealing the app.
-HELPERS=(umbra-conversation-mcp UmbraACP umbra-agent)
+# Ship all four stdio/CLI entry points beside Umbra. Sign them before sealing the app.
+HELPERS=(umbra-conversation-mcp umbra-mcp UmbraACP umbra-agent)
 for helper in "${HELPERS[@]}"; do
   echo "==> Building $helper…"
   swift build --package-path "$PACKAGE_PATH" -c "$CONFIGURATION" --build-system "$BUILD_SYSTEM" --product "$helper"

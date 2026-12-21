@@ -37,7 +37,7 @@ def timed_out(signum, frame):
 def verify(app):
     signal.signal(signal.SIGALRM, timed_out)
     binaries = app / "Contents" / "MacOS"
-    for name in ("UmbraACP", "umbra-agent", "umbra-conversation-mcp"):
+    for name in ("UmbraACP", "umbra-agent", "umbra-conversation-mcp", "umbra-mcp"):
         executable = binaries / name
         if executable.is_symlink() or not os.access(executable, os.X_OK):
             raise RuntimeError(f"Missing standalone executable: {executable}")
@@ -53,6 +53,7 @@ def verify(app):
                    dict(env, UMBRA_ACP_API_KEY="offline-package-probe"))
         Path("archive.json").write_text("[]")
         initialize([binaries / "umbra-conversation-mcp", "archive.json"], "2025-06-18", env)
+        initialize([binaries / "umbra-mcp"], "2025-11-25", env)
         os.chdir("/")
     print("Verified Umbra CLI usage and ACP and MCP initialization")
 
