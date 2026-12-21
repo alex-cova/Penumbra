@@ -1,4 +1,5 @@
 import AppKit
+import Penumbra
 import XCTest
 @testable import Umbra
 
@@ -24,6 +25,91 @@ final class IDEMultiBufferUndoTests: XCTestCase {
     private func type(_ session: IDEMultiBufferSession, _ old: String, _ new: String) {
         XCTAssertTrue(session.takeEdits(from: session.layout.text.replacingOccurrences(of: old, with: new)))
         session.rebuildLayout() // the viewer does this after it reads the text back
+    }
+
+    func testMirrorRejectsStaleSourceAndMovesLaterExcerptsAfterInsertion() {
+        let source = numbered(30)
+        let session = makeSession(source)
+        let view = TextView()
+        view.isEditable = true
+        type(session, "line 6", "first")
+        type(session, "line 26", "second")
+        view.text = source.replacingOccurrences(of: "line 26", with: "stale")
+        let stale = view.text
+        XCTAssertFalse(session.mirrorEdits(to: view, url: fileA))
+        XCTAssertEqual(view.text, stale)
+        XCTAssertTrue(session.isDirty)
+        view.text = source
+        view.isEditable = false
+        XCTAssertFalse(session.mirrorEdits(to: view, url: fileA))
+        view.isEditable = true
+        XCTAssertTrue(session.mirrorEdits(to: view, url: fileA))
+        XCTAssertTrue(view.text.contains("first"))
+        XCTAssertTrue(view.text.contains("second"))
+        XCTAssertFalse(session.isDirty)
+        type(session, "first", "a\nb")
+        let current = view.text
+        view.text = current.replacingOccurrences(of: "second", with: "external")
+        XCTAssertFalse(session.mirrorEdits(to: view, url: fileA))
+        XCTAssertTrue(view.text.contains("first"))
+        XCTAssertTrue(session.isDirty)
+        view.text = current
+        XCTAssertTrue(session.mirrorEdits(to: view, url: fileA))
+        XCTAssertTrue(view.text.contains("a\nb"))
+        XCTAssertEqual(session.excerpts.map(\.startLine), [4, 25, 2])
+        XCTAssertFalse(session.isDirty)
+    }
+
+    func testMirrorMultipleLineDeltasUseOriginalSourceCoordinates() {
+        let source = numbered(30).replacingOccurrences(of: "\n", with: "\r\n")
+        let hits = [5, 15, 25].map { hit(fileA, line: $0) }
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: hits, context: 1) { _ in source }
+        let session = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: excerpts)
+        let view = TextView()
+        view.text = source
+        view.isEditable = true
+        let transform: (String) -> String = {
+            $0.replacingOccurrences(of: "line 6\r\n", with: "one 👋\r\ntwo\r\nthree\r\n")
+                .replacingOccurrences(of: "line 16\r\n", with: "")
+        }
+        XCTAssertTrue(session.takeEdits(from: transform(session.layout.text)))
+        session.rebuildLayout()
+        view.lineEndings = .lf
+        XCTAssertFalse(session.mirrorEdits(to: view, url: fileA))
+        XCTAssertEqual(view.text, source)
+        XCTAssertTrue(session.isDirty)
+        view.lineEndings = .crlf
+        XCTAssertTrue(session.mirrorEdits(to: view, url: fileA))
+        XCTAssertEqual(view.text, transform(source))
+        XCTAssertEqual(session.excerpts.map(\.startLine), [4, 16, 25])
+        XCTAssertNotNil(session.undoEdit())
+        XCTAssertTrue(session.mirrorEdits(to: view, url: fileA))
+        XCTAssertEqual(view.text, source)
+        XCTAssertEqual(session.excerpts.map(\.startLine), [4, 14, 24])
+    }
+
+    func testRecoveryDraftTracksUndoAndPartialSave() throws {
+        let source = numbered(30)
+        let session = makeSession(source)
+        XCTAssertNil(session.recoveryDraft())
+        type(session, "line 6", "edited A")
+        let first = try XCTUnwrap(session.recoveryDraft())
+        XCTAssertTrue(first.text.contains("edited A"))
+        XCTAssertNotNil(session.undoEdit())
+        XCTAssertNil(session.recoveryDraft())
+        XCTAssertNotNil(session.redoEdit())
+        session.rebuildLayout()
+        type(session, "line 4", "edited B")
+        let both = try XCTUnwrap(session.recoveryDraft())
+        XCTAssertEqual(first.id, both.id)
+        XCTAssertTrue(both.text.contains("edited B"))
+        XCTAssertTrue(both.text.contains("edited A"))
+        session.didSave(session.planSave(of: fileA, source: source))
+        let remaining = try XCTUnwrap(session.recoveryDraft())
+        XCTAssertFalse(remaining.text.contains("edited A"))
+        XCTAssertTrue(remaining.text.contains("edited B"))
+        session.didSave(session.planSave(of: fileB, source: source))
+        XCTAssertNil(session.recoveryDraft())
     }
 
     // MARK: - History

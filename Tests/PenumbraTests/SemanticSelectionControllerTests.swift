@@ -50,3 +50,50 @@ final class SemanticSelectionControllerTests: XCTestCase {
         XCTAssertEqual(controller.expand(from: current) { candidates }, NSRange(location: 3, length: 12))
     }
 }
+
+@MainActor
+final class SyntaxSiblingSelectionTests: XCTestCase {
+    private func editor(_ source: String, language: String) throws -> TextView {
+        let language = try XCTUnwrap(TreeSitterLanguage.bundled(forIdentifier: language))
+        let editor = TextView()
+        editor.setState(TextViewState(text: source, theme: DefaultTheme(), language: language))
+        return editor
+    }
+
+    func testSiblingNavigationAndUndo() throws {
+        let source = "call(\"😀\", alpha, nested(beta, gamma), delta)"
+        let text = source as NSString
+        for language in ["swift", "typescript"] {
+            let view = try editor(source, language: language)
+            let start = NSRange(location: text.range(of: "alpha").location + 1, length: 0)
+            view.selectedRange = start
+            XCTAssertTrue(view.perform(.selectNextSyntaxNode))
+            XCTAssertEqual(view.selectedRange, text.range(of: "nested(beta, gamma)"), language)
+            XCTAssertTrue(view.perform(.selectNextSyntaxNode))
+            XCTAssertEqual(view.selectedRange, text.range(of: "delta"), language)
+            XCTAssertTrue(view.perform(.selectNextSyntaxNode))
+            XCTAssertTrue(view.perform(.undoLastCaretChange))
+            XCTAssertEqual(view.selectedRange, text.range(of: "nested(beta, gamma)"), language)
+            XCTAssertTrue(view.perform(.selectPreviousSyntaxNode))
+            XCTAssertEqual(view.selectedRange, text.range(of: "alpha"), language)
+            XCTAssertEqual(view.text, source)
+        }
+    }
+
+    func testMultipleCaretsCommentsAndBoundaries() throws {
+        let source = "call(first, /* comment */ second); call(last)"
+        let text = source as NSString
+        let view = try editor(source, language: "typescript")
+        let initial = [text.range(of: "first"), text.range(of: "last")]
+        view.selectedRanges = initial
+        view.allowsSyntaxSelectionMove = { _, _ in false }
+        XCTAssertTrue(view.perform(.selectNextSyntaxNode))
+        XCTAssertEqual(view.selectedRanges, initial)
+        view.allowsSyntaxSelectionMove = nil
+        XCTAssertTrue(view.perform(.selectNextSyntaxNode))
+        XCTAssertEqual(view.selectedRanges, [text.range(of: "second"), initial[1]])
+        XCTAssertTrue(view.perform(.undoLastCaretChange))
+        XCTAssertEqual(view.selectedRanges, initial)
+        XCTAssertEqual(view.text, source)
+    }
+}

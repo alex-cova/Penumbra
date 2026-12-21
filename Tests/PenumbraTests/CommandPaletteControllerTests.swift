@@ -17,6 +17,47 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertEqual(joinLines?.shortcutDisplay, "\u{2303}\u{21E7}J")
     }
 
+    func testAliasesRouteToOneActionAndNeverHighlightHiddenText() async throws {
+        let editor = makeFocusedTextView(text: "x")
+        let controller = CommandPaletteController(textView: editor)
+        let registry = controller.commandRegistry
+        let provider = CommandsPaletteProvider(registry: registry)
+        XCTAssertTrue(registry.filtered(query: "accept next word").isEmpty)
+        editor.inlineCompletion = InlineCompletionPresentation(utf16Offset: 0, text: "sample")
+        var received: [EditorActionID] = []
+        editor.editorActionHandler = { received.append($0); return true }
+        let proposals: [(String, EditorActionID)] = [
+            ("accept next word", .acceptInlineProposalWord), ("accept next line", .acceptInlineProposalLine),
+            ("accept edit prediction", .acceptInlineProposal), ("dismiss inline suggestion", .dismissInlineProposal)
+        ]
+        for (query, action) in proposals {
+            let items = await provider.items(matching: query, limit: 10)
+            let item = try XCTUnwrap(items.first)
+            XCTAssertEqual(item.title, action.title)
+            XCTAssertTrue(item.matchedIndices.isEmpty)
+            XCTAssertEqual(items.filter { $0.title == action.title }.count, 1)
+            item.action()
+            XCTAssertEqual(received.last, action)
+        }
+        XCTAssertEqual(registry.filtered(query: "undo selection").first?.title, EditorActionID.undoLastCaretChange.title)
+        XCTAssertEqual(registry.filtered(query: "select previous match").first?.title, EditorActionID.selectPreviousOccurrence.title)
+    }
+
+    func testFindActionFollowsPresetAndUnbindingWithoutReattachment() throws {
+        let editor = makeFocusedTextView(text: "x")
+        let controller = CommandPaletteController(textView: editor)
+        let registry = controller.commandRegistry
+        for preset in [Keymap.sublime, .intelliJ, .vsCode] {
+            editor.keymap = preset
+            let command = try XCTUnwrap(registry.filtered(query: "select next match").first)
+            XCTAssertEqual(command.id, "action.selectNextOccurrence")
+            XCTAssertEqual(command.shortcutDisplay, preset.stroke(for: .selectNextOccurrence)?.displayString)
+        }
+        editor.keymap.unbindAll(.selectNextOccurrence)
+        XCTAssertNil(registry.command(id: "action.selectNextOccurrence")?.shortcutDisplay)
+        XCTAssertNil(registry.filtered(query: "select next match").first?.shortcutDisplay)
+    }
+
     func testSearchEverywhereActionPresentsThePalette() {
         let textView = makeFocusedTextView(text: "x")
         let controller = CommandPaletteController(textView: textView)
@@ -104,11 +145,7 @@ final class CommandPaletteControllerTests: XCTestCase {
     /// fails after adding a new built-in action, add the ID to `findActionIDs`; if it fails after
     /// adding a title-less internal ID, add it to `builtInTitles` or exclude it deliberately here.
     func testFindActionIDsCoversEveryBuiltInTitledAction() {
-        // Only meaningful while an inline suggestion is showing, so Find Action has nothing to offer.
-        let inlineProposalActions: Set<EditorActionID> = [
-            .acceptInlineProposal, .acceptInlineProposalWord, .acceptInlineProposalLine, .dismissInlineProposal
-        ]
-        let titled = Set(EditorActionID.builtInTitles.keys).subtracting(inlineProposalActions)
+        let titled = Set(EditorActionID.builtInTitles.keys)
         let registered = Set(CommandRegistry.findActionIDs)
         let missing = titled.subtracting(registered)
         XCTAssertTrue(missing.isEmpty, "Missing from CommandRegistry.findActionIDs: \(missing.map(\.rawValue).sorted())")

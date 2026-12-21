@@ -17,6 +17,14 @@ final class IDEMultiBufferViewerView: NSView {
     let textView = TextView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let summaryLabel = NSTextField(labelWithString: "")
+    var onReviewDiff: ((IDEMultiBufferRemoval) -> Void)?
+    var onReviewConflicts: ((IDEMultiBufferSession) -> Void)?
+    private let conflictButton = NSButton()
+    private let reviewButton = NSButton()
+    private let review = NSView()
+    private let removalPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let diffButton = NSButton(title: "Open Diff", target: nil, action: nil)
+    private let removedText = NSTextView.scrollableTextView()
     private let refreshButton = NSButton()
     private let expandButton = NSButton()
     private let selectHitsButton = NSButton()
@@ -48,6 +56,13 @@ final class IDEMultiBufferViewerView: NSView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        textView.allowsSyntaxSelectionMove = { [weak self] source, target in
+            guard let session = self?.session, !session.hasPendingText else { return false }
+            return session.layout.bodyRanges.contains { body in
+                body.location <= min(source.location, target.location)
+                    && max(NSMaxRange(source), NSMaxRange(target)) <= NSMaxRange(body)
+            }
+        }
         wantsLayer = true
         layer?.backgroundColor = IDEAppearance.NSToken.editor.cgColor
         titleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -83,6 +98,36 @@ final class IDEMultiBufferViewerView: NSView {
             target: self,
             action: #selector(foldAllPressed)
         )
+        conflictButton.bezelStyle = .accessoryBarAction
+        conflictButton.target = self
+        conflictButton.action = #selector(reviewConflicts)
+        conflictButton.toolTip = "Compare unsaved excerpts with their changed source lines"
+        conflictButton.isHidden = true
+        addSubview(conflictButton)
+        reviewButton.bezelStyle = .accessoryBarAction
+        reviewButton.setButtonType(.toggle)
+        reviewButton.target = self
+        reviewButton.action = #selector(toggleReview)
+        reviewButton.toolTip = "Review lines removed since HEAD"
+        reviewButton.isHidden = true
+        review.isHidden = true
+        removalPicker.target = self
+        removalPicker.action = #selector(displayRemoval)
+        removalPicker.setAccessibilityLabel("Removed block in HEAD")
+        diffButton.target = self
+        diffButton.action = #selector(openRemovalDiff)
+        if let preview = removedText.documentView as? NSTextView {
+            preview.isEditable = false
+            preview.isSelectable = true
+            preview.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            preview.textContainerInset = NSSize(width: 8, height: 6)
+            preview.setAccessibilityLabel("Removed text from HEAD")
+        }
+        review.addSubview(removalPicker)
+        review.addSubview(diffButton)
+        review.addSubview(removedText)
+        addSubview(review)
+        addSubview(reviewButton)
         for view in [titleLabel, summaryLabel, foldAllButton, selectHitsButton, expandButton, refreshButton] as [NSView] {
             addSubview(view)
         }
@@ -146,17 +191,99 @@ final class IDEMultiBufferViewerView: NSView {
             button.frame = CGRect(x: buttonX, y: (bar - buttonSize) / 2, width: buttonSize, height: buttonSize)
             buttonX -= buttonSize + 4
         }
-        let titleWidth = min(titleLabel.intrinsicContentSize.width, max(0, bounds.width * 0.5))
+        let buttonWidth = reviewButton.isHidden ? 0 : reviewButton.intrinsicContentSize.width + 6
+        let reviewX = foldAllButton.frame.minX - 8 - buttonWidth
+        reviewButton.frame = CGRect(x: reviewX, y: 3, width: buttonWidth, height: 24)
+        let conflictWidth = conflictButton.isHidden ? 0 : conflictButton.intrinsicContentSize.width + 6
+        let end = reviewX - conflictWidth
+        conflictButton.frame = CGRect(x: end, y: 3, width: conflictWidth, height: 24)
+        let titleWidth = min(titleLabel.intrinsicContentSize.width, max(0, min(end - inset, bounds.width * 0.5)))
         titleLabel.frame = CGRect(x: inset, y: (bar - 16) / 2, width: titleWidth, height: 16)
         let summaryX = titleLabel.frame.maxX + 10
-        summaryLabel.frame = CGRect(x: summaryX, y: (bar - 15) / 2, width: max(0, foldAllButton.frame.minX - 8 - summaryX), height: 15)
-        textView.frame = CGRect(x: 0, y: bar, width: bounds.width, height: max(0, bounds.height - bar))
+        summaryLabel.frame = CGRect(x: summaryX, y: (bar - 15) / 2, width: max(0, end - summaryX), height: 15)
+        let height = review.isHidden ? 0 : min(260, bounds.height * 0.4)
+        textView.frame = CGRect(x: 0, y: bar, width: bounds.width, height: max(0, bounds.height - bar - height))
+        review.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
+        let controlsY = max(0, height - 30)
+        removalPicker.frame = CGRect(x: inset, y: controlsY, width: max(0, bounds.width - 125), height: 26)
+        diffButton.frame = CGRect(x: bounds.width - 106, y: controlsY, width: 96, height: 26)
+        removedText.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, controlsY - 3))
+    }
+
+    @objc private func reviewConflicts() {
+        commitPendingEdits()
+        if let session { onReviewConflicts?(session) }
+    }
+
+    /// The comparison is selectable for copying. Neither column is an editable buffer.
+    static func conflictComparison(_ review: IDEMultiBufferSession.ConflictReview) -> NSView {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 248))
+        let columns = [("Current source", review.current), ("Staged excerpt", review.excerpt.text)]
+        for (index, column) in columns.enumerated() {
+            let x = CGFloat(index) * 336
+            let label = NSTextField(labelWithString: column.0)
+            label.font = .systemFont(ofSize: 12, weight: .semibold)
+            label.frame = NSRect(x: x, y: 226, width: 324, height: 18)
+            container.addSubview(label)
+            let scroll = NSTextView.scrollableTextView()
+            scroll.frame = NSRect(x: x, y: 0, width: 324, height: 220)
+            scroll.borderType = .bezelBorder
+            if let text = scroll.documentView as? NSTextView {
+                text.isEditable = false
+                text.isSelectable = true
+                text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+                text.textContainerInset = NSSize(width: 6, height: 6)
+                text.string = column.1
+                text.setAccessibilityLabel(column.0)
+            }
+            container.addSubview(scroll)
+        }
+        return container
+    }
+
+    @objc func toggleReview() {
+        review.isHidden.toggle()
+        reviewButton.state = review.isHidden ? .off : .on
+        if review.isHidden {
+            focus()
+        } else {
+            removalPicker.removeAllItems()
+            for (index, removal) in (session?.removals ?? []).enumerated() {
+                let path = IDEMultiBufferSession.relativePath(of: removal.url, root: session?.projectRoot)
+                let lines = removal.headLines
+                let label = lines.count == 1 ? "line \(lines.lowerBound + 1)" : "lines \(lines.lowerBound + 1)–\(lines.upperBound)"
+                let suffix = removal.isTruncated ? " (truncated)" : ""
+                removalPicker.addItem(withTitle: "\(index + 1) · HEAD · \(path) · \(label)\(suffix)")
+            }
+            displayRemoval()
+        }
+        needsLayout = true
+    }
+
+    private var selectedRemoval: IDEMultiBufferRemoval? {
+        let index = removalPicker.indexOfSelectedItem
+        guard let session, session.removals.indices.contains(index) else { return nil }
+        return session.removals[index]
+    }
+
+    @objc private func displayRemoval() {
+        guard let removal = selectedRemoval, let preview = removedText.documentView as? NSTextView else { return }
+        preview.string = removal.preview
+        preview.scrollRangeToVisible(NSRange(location: 0, length: 0))
+    }
+
+    @objc private func openRemovalDiff() {
+        if let selectedRemoval { onReviewDiff?(selectedRemoval) }
     }
 
     // MARK: - Showing
 
     func show(_ session: IDEMultiBufferSession, preferences: IDEPreferences) {
         self.preferences = preferences
+        review.isHidden = true
+        reviewButton.state = .off
+        reviewButton.isHidden = session.removals.isEmpty
+        reviewButton.title = "Removed (\(session.removals.count))"
         isHidden = false
         applyPreferences()
         guard session !== self.session else {
@@ -263,6 +390,15 @@ final class IDEMultiBufferViewerView: NSView {
     private func loadText(keepingCaret: Bool, anchor: CaretAnchor? = nil) {
         guard let session else { return }
         let caret = textView.selectedRange.location
+        // A selection inside one excerpt keeps its length (the headers around it may change length,
+        // its own text does not).
+        let selectionLength: Int = {
+            let selection = textView.selectedRange
+            guard selection.length > 0 else { return 0 }
+            return session.layout.bodyRanges.contains {
+                $0.location <= selection.location && NSMaxRange(selection) <= NSMaxRange($0)
+            } ? selection.length : 0
+        }()
         pushFoldState()
         needsFoldReconcile = true
         isLoadingText = true
@@ -282,12 +418,25 @@ final class IDEMultiBufferViewerView: NSView {
                let header = textView.location(atLSP: TextLocation(lineNumber: session.layout.headerRows[index], column: 0)) {
                 target = header
             }
-            textView.selectedRange = NSRange(location: target, length: 0)
+            var keptLength = 0
+            if selectionLength > 0, let body = session.layout.bodyRanges.last(where: { $0.location <= target }),
+               target < NSMaxRange(body) {
+                keptLength = min(selectionLength, NSMaxRange(body) - target)
+            }
+            textView.selectedRange = NSRange(location: target, length: keptLength)
         } else {
             // The first excerpt's first line, under its header.
             let start = session.layout.bodyStarts.first ?? 0
             textView.selectedRange = NSRange(location: min(start, length), length: 0)
         }
+    }
+
+    /// The editor's highlight for a mark. Its id comes from the mark, not from a fresh UUID: the
+    /// editor compares ranges by id, so a random one made every read-back look like new marks and
+    /// laid the whole multibuffer out again for ranges that had not changed.
+    static func highlightedRange(for mark: IDEMultiBufferMark) -> HighlightedRange {
+        HighlightedRange(id: "multibuffer-mark:\(mark.range.location):\(mark.range.length):\(mark.kind)",
+                         range: mark.range, color: markColor(mark.kind), cornerRadius: 2)
     }
 
     /// Line numbers, header bands and marks, from the session's layout.
@@ -307,7 +456,7 @@ final class IDEMultiBufferViewerView: NSView {
         let band = IDEAppearance.NSToken.accent.withAlphaComponent(0.12).cgColor
         textView.lineBackgrounds = layout.headerRows.map { LineBackground(line: $0 + 1, lineCount: 1, color: band) }
         textView.highlightedRanges = layout.marks.map { mark in
-            HighlightedRange(range: mark.range, color: Self.markColor(mark.kind), cornerRadius: 2)
+            Self.highlightedRange(for: mark)
         }
     }
 
@@ -325,12 +474,24 @@ final class IDEMultiBufferViewerView: NSView {
 
     private func updateSummary() {
         guard let session else { return }
+        conflictButton.isHidden = session.saveConflicts.isEmpty || !session.isDirty
+        conflictButton.title = "Review Conflicts (\(session.saveConflicts.count))"
+        selectHitsButton.isEnabled = session.layout.marks.contains { $0.kind != .deleted }
         titleLabel.stringValue = session.title
         let excerpts = session.excerpts.count
         let files = session.fileCount
         var summary = "\(excerpts) \(excerpts == 1 ? "excerpt" : "excerpts") in \(files) \(files == 1 ? "file" : "files")"
         if session.isDirty {
-            summary += " · edited, ⌘S writes the changes to the files"
+            let pending = Set(session.excerpts.lazy.filter(\.isDirty).map(\.url)).count
+            if session.linkedSources.isEmpty {
+                summary += " · ⌘S saves changes to \(pending) \(pending == 1 ? "file" : "files")"
+            } else {
+                summary += " · \(pending) staged"
+            }
+        }
+        if !session.linkedSources.isEmpty {
+            let count = session.linkedSources.count
+            summary += " · \(count) linked \(count == 1 ? "editor" : "editors")"
         }
         summaryLabel.stringValue = summary
         needsLayout = true
@@ -340,9 +501,41 @@ final class IDEMultiBufferViewerView: NSView {
         guard session.takeEdits(from: textView.text) else { return }
         session.rebuildLayout()
         applyDecorations()
-        updateSummary()
         syncFoldState()
+        publishEdits(session)
+    }
+
+    /// The edit is already in the viewer. Live synchronization may additionally
+    /// renumber headers. Map both ends of every selection across those headers.
+    private func publishEdits(_ session: IDEMultiBufferSession) {
+        let revision = session.headerRevision
+        let old = session.layout
         onEdited?(session)
+        guard self.session === session else { return }
+        guard revision != session.headerRevision else {
+            updateSummary()
+            return
+        }
+        let updated = session.layout
+        func remap(_ offset: Int) -> Int {
+            var low = 0
+            var high = old.bodyStarts.count
+            while low < high {
+                let middle = (low + high) / 2
+                if old.bodyStarts[middle] <= offset { low = middle + 1 } else { high = middle }
+            }
+            let shift = low == 0 ? 0 : updated.bodyStarts[low - 1] - old.bodyStarts[low - 1]
+            let limit = low < updated.bodyStarts.count ? updated.bodyStarts[low] : updated.text.utf16.count
+            return min(offset + shift, limit)
+        }
+        let selections = textView.selectedRanges.map { range in
+            let start = remap(range.location)
+            return NSRange(location: start, length: remap(NSMaxRange(range)) - start)
+        }
+        let scroll = textView.contentOffset
+        reloadText()
+        textView.selectedRanges = selections
+        textView.contentOffset = scroll
     }
 
     // MARK: - Editing
@@ -430,18 +623,20 @@ final class IDEMultiBufferViewerView: NSView {
     /// A caret on every hit still marked (excerpts edited since lose theirs).
     func selectAllHits() {
         commitPendingEdits()
-        guard let session, !session.layout.marks.isEmpty else {
+        guard let session else { return }
+        let editable = session.layout.marks.filter { $0.kind != .deleted }
+        guard !editable.isEmpty else {
             NSSound.beep()
             return
         }
         // A hit in a folded excerpt would take its caret into hidden lines: those excerpts open first.
-        let hitExcerpts = Set(session.layout.marks.compactMap { mark in
+        let hitExcerpts = Set(editable.compactMap { mark in
             textView.lspTextLocation(at: mark.range.location).flatMap { session.excerptIndex(atRow: $0.lineNumber) }
         })
         if session.expandCollapsed(hitExcerpts) {
             reloadText(keeping: captureCaret())
         }
-        textView.selectedRanges = session.layout.marks.map(\.range)
+        textView.selectedRanges = editable.map(\.range)
         focus()
     }
 
@@ -492,8 +687,7 @@ final class IDEMultiBufferViewerView: NSView {
         if let first = changed.first, !changed.contains(caretExcerpt ?? -1), session.layout.bodyStarts.indices.contains(first) {
             textView.selectedRange = NSRange(location: session.layout.bodyStarts[first], length: 0)
         }
-        updateSummary()
-        onEdited?(session)
+        publishEdits(session)
     }
 
     // MARK: - Folding

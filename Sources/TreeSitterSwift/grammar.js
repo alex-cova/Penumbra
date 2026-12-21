@@ -189,7 +189,9 @@ module.exports = grammar({
     [$._contextual_simple_identifier, $.property_behavior_modifier],
     // `override` is a member modifier on declarations but an identifier in expressions.
     [$._contextual_simple_identifier, $.member_modifier],
-    // `@attr func f() -> T` with no body at the top level shares its attribute prefix with `@attr #macro`.
+    // `prefix`/`infix`/`postfix` are function/operator modifiers on declarations but identifiers in expressions (e.g. `prefix(1)`).
+    [$._contextual_simple_identifier, $.function_modifier],
+    // `@attr [modifiers] func f() -> T` with no body at the top level shares its attribute prefix with `@attr #macro`.
     [$._attributed_macro, $._attributed_bodyless_function_declaration],
     [$._contextual_simple_identifier, $.parameter_modifier],
     [$._contextual_simple_identifier, $.type_parameter_pack],
@@ -337,6 +339,11 @@ module.exports = grammar({
         // `override` is contextual: `override func` is a modifier, `override ?? .standard`
         // reads a task-local named `override`.
         "override",
+        // `prefix`, `infix`, and `postfix` are contextual: modifiers on operator functions/declarations,
+        // plain identifiers in expressions (e.g. `prefix(1)` in a String extension).
+        "prefix",
+        "infix",
+        "postfix",
         "unsafe",
         $._parameter_ownership_modifier
       ),
@@ -1673,9 +1680,13 @@ module.exports = grammar({
       prec.right(
         seq($._bodyless_function_declaration, field("body", $.function_body))
       ),
-    // `@_silgen_name("c_symbol") func f() -> T`: an attributed declaration with no body.
+    // `@_silgen_name("c_symbol") [private] func f() -> T`: an attributed declaration with no body.
     _attributed_bodyless_function_declaration: ($) =>
-      seq(repeat1($.attribute), $._modifierless_function_declaration_no_body),
+      seq(
+        repeat1($.attribute),
+        optional(alias(repeat1($._modifier), $.modifiers)),
+        $._modifierless_function_declaration_no_body
+      ),
     _modifierless_function_declaration: ($) =>
       prec.right(
         seq(

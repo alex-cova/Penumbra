@@ -100,14 +100,32 @@ final class SwiftModelTests: XCTestCase {
     }
 
     func testAnAttributedFunctionMayHaveNoBody() throws {
-        // `@_silgen_name` binds a C symbol, so the declaration has no body.
+        // `@_silgen_name` binds a C symbol, so the declaration has no body (with or without modifiers).
         let m = model("""
         @_silgen_name("tree_sitter_javascript") func javascript() -> OpaquePointer
+        @_silgen_name("swift_demangle")
+        private func demangle(_ name: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
         func after() {}
         """)
         XCTAssertTrue(m.errors.isEmpty, "\(m.errors.map(\.bytes))")
         XCTAssertNotNil(declaration("javascript", in: m.declarations))
+        XCTAssertEqual(declaration("demangle", in: m.declarations)?.access, .private)
         XCTAssertNotNil(declaration("after", in: m.declarations))
+    }
+
+    func testPrefixIsAContextualIdentifier() throws {
+        // `prefix` is a function/operator modifier on declarations, but an identifier in
+        // expressions like `prefix(1)` inside a String extension's computed property.
+        let m = model("""
+        prefix operator +++
+        private extension String {
+            var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+            static prefix func +++ (value: String) -> String { value }
+        }
+        """)
+        XCTAssertTrue(m.errors.isEmpty, "\(m.errors.map(\.bytes))")
+        let ext = try XCTUnwrap(m.declarations.first { $0.kind == .extension && $0.name == "String" })
+        XCTAssertEqual(declaration("capitalizedFirst", in: ext.members)?.typeName, "String")
     }
 
     func testOverrideIsAContextualIdentifier() throws {

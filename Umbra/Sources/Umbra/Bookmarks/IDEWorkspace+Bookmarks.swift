@@ -220,7 +220,13 @@ extension IDEWorkspace {
     /// Runs an editor action on the active pane's text view (the Navigate menu's way to the
     /// actions the keymap also binds).
     func performEditorAction(_ action: EditorActionID) {
-        _ = host(for: workbench.activePaneID).textView.perform(action)
+        let pane = workbench.activePane
+        let host = host(for: pane.id)
+        if pane.selectedDocument?.contentKind == .multiBuffer {
+            _ = host.createdMultiBufferViewer?.textView.perform(action)
+        } else {
+            _ = host.textView.perform(action)
+        }
     }
 
     /// The mnemonics in use, in the order the Bookmarks menu lists them.

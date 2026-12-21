@@ -278,6 +278,8 @@ public extension Keymap {
         map.unbindAll(.duplicateLines)
         map.bind(KeyStroke(KeyChord("d", .command)), to: .selectNextOccurrence)
         map.bind(KeyStroke(KeyChord("d", [.command, .shift])), to: .duplicateLines)
+        // Zed and VS Code's Add Selection to Previous Find Match.
+        map.bind(KeyStroke(KeyChord("d", [.control, .command])), to: .selectPreviousOccurrence)
         map.bind(KeyStroke(KeyChord("f", [.command, .shift])), to: .findInFiles)
 
         // ⌘G is Go to Line here, so Find Next / Previous take ⌥⌘G / ⇧⌥⌘G rather than ⌘G / ⇧⌘G.
@@ -338,6 +340,7 @@ public extension Keymap {
         map.bind(KeyStroke(KeyChord("d", .command)), to: .selectNextOccurrence)
         map.bind(KeyStroke(KeyChord("k", .command), KeyChord("d", .command)), to: .skipCurrentOccurrence)
         map.bind(KeyStroke(KeyChord("l", [.command, .shift])), to: .selectAllOccurrences)
+        map.bind(KeyStroke(KeyChord("d", [.control, .command])), to: .selectPreviousOccurrence)
         map.bind(KeyStroke(KeyChord(code: 0x7E, [.command, .option])), to: .addCaretAbove)
         map.bind(KeyStroke(KeyChord(code: 0x7D, [.command, .option])), to: .addCaretBelow)
         map.bind(KeyStroke(KeyChord("u", .command)), to: .undoLastCaretChange)

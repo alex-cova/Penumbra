@@ -53,7 +53,12 @@ extension IDEWorkspace {
     /// editor's piece tree, or a background tab's captured buffer.
     func recoveryCandidates() -> [IDERecoveryJournal.Candidate] {
         var candidates: [IDERecoveryJournal.Candidate] = []
-        for document in workbench.allDocuments() where document.contentKind == .text && document.isDirty {
+        let drafts = multiBuffers.all.compactMap { entry -> (WorkbenchDocument, UInt64)? in
+            guard let draft = entry.session.recoveryDraft() else { return nil }
+            return (draft, entry.session.recoveryGeneration)
+        }
+        let documents = workbench.allDocuments().filter { $0.contentKind == .text && $0.isDirty }
+        for (document, generation) in documents.map({ ($0, $0.contentGeneration) }) + drafts {
             let export: DocumentTextExport
             let fingerprint: IDERecoveryJournal.Candidate.Fingerprint
             let length: Int
@@ -75,7 +80,7 @@ extension IDEWorkspace {
                 length = document.rangeReader?.utf16Length ?? (document.text as NSString).length
                 fingerprint = .init(
                     buffer: document.pendingState.map(ObjectIdentifier.init),
-                    generation: document.contentGeneration,
+                    generation: generation,
                     url: document.url,
                     encodingID: document.encoding.id,
                     selection: selection.flatMap { [$0.location, $0.length] }

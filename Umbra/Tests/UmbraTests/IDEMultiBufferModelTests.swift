@@ -281,6 +281,49 @@ final class IDEMultiBufferModelTests: XCTestCase {
         XCTAssertEqual(plan.conflicts, [IDEMultiBufferSession.Conflict(url: fileA, line: 5)])
     }
 
+    func testConflictReviewRejectsStaleDraftSourceAndMissingLines() throws {
+        let original = numbered(10)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5)], context: 1) { _ in original }
+        let session = IDEMultiBufferSession(title: "Review", projectRoot: nil, excerpts: excerpts)
+        let draft = session.layout.text.replacingOccurrences(of: "line 6", with: "draft")
+        XCTAssertTrue(session.takeEdits(from: draft))
+        let source = original.replacingOccurrences(of: "line 6", with: "external")
+        let conflict = try XCTUnwrap(session.planSave(of: fileA, source: source).conflicts.first)
+        let review = try XCTUnwrap(session.review(conflict, source: source))
+        XCTAssertEqual(review.current, "line 5\nexternal\nline 7\n")
+        XCTAssertNil(session.review(conflict, source: numbered(6)))
+        XCTAssertNil(session.review(conflict, source: ""))
+        XCTAssertFalse(session.resolve(review, as: .keepStaged, source: source + "changed again"))
+        session.hasPendingText = true
+        XCTAssertFalse(session.resolve(review, as: .useSource, source: source))
+        XCTAssertTrue(session.takeEdits(from: draft.replacingOccurrences(of: "draft", with: "later")))
+        XCTAssertFalse(session.resolve(review, as: .useSource, source: source))
+        XCTAssertTrue(session.excerpts[0].text.contains("later"))
+        XCTAssertEqual(session.excerpts[0].originalText, excerpts[0].originalText)
+    }
+
+    func testUseSourceIsUndoableAndLeavesOtherStagedEditsAlone() throws {
+        let original = numbered(20)
+        let hits = [hit(fileA, line: 5), hit(fileB, line: 15)]
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: hits, context: 1) { _ in original }
+        let session = IDEMultiBufferSession(title: "Review", projectRoot: nil, excerpts: excerpts)
+        let draft = session.layout.text.replacingOccurrences(of: "line 6", with: "draft A")
+            .replacingOccurrences(of: "line 16", with: "draft B")
+        XCTAssertTrue(session.takeEdits(from: draft))
+        let source = original.replacingOccurrences(of: "line 6", with: "external")
+        session.saveConflicts = session.planSave(of: fileA, source: source).conflicts
+        let review = try XCTUnwrap(session.review(try XCTUnwrap(session.saveConflicts.first), source: source))
+        XCTAssertTrue(session.resolve(review, as: .useSource, source: source))
+        XCTAssertTrue(session.saveConflicts.isEmpty)
+        XCTAssertFalse(session.excerpts[0].isDirty)
+        XCTAssertTrue(session.excerpts[1].isDirty)
+        XCTAssertTrue(session.layout.text.contains("external"))
+        XCTAssertNotNil(session.undoEdit())
+        XCTAssertTrue(session.layout.text.contains("draft A"))
+        XCTAssertTrue(session.layout.text.contains("draft B"))
+        XCTAssertTrue(session.planSave(of: fileA, source: source).conflicts.isEmpty)
+    }
+
     func testRefreshFollowsMovedLinesAndRereadsChangedOnes() {
         let source = numbered(10)
         let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5)], context: 1) { _ in source }

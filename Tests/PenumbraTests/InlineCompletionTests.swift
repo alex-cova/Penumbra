@@ -481,6 +481,25 @@ final class InlineCompletionControllerTests: XCTestCase {
         XCTAssertEqual(textView.text, "start;first();\n\nnext")
     }
 
+    func testFindActionAcceptsOneWordOfVisibleSuggestion() async throws {
+        let model = OneShotModel(text: "get(0);")
+        let editor = makeTextView("names.", caret: 6)
+        let intelligence = makeController(editor, model: model)
+        let palette = CommandPaletteController(textView: editor)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        editor.insertText("x")
+        editor.deleteBackward()
+        try await waitFor { intelligence.hasInlineSuggestion }
+        XCTAssertTrue(intelligence.hasInlineSuggestion)
+        palette.presentFindAction()
+        palette.paletteView.onQueryChange?("accept next word")
+        try await waitFor { palette.flatItems.first?.title == EditorActionID.acceptInlineProposalWord.title }
+        XCTAssertEqual(palette.flatItems.first?.title, EditorActionID.acceptInlineProposalWord.title)
+        palette.activateSelection()
+        XCTAssertFalse(palette.isPresented)
+        XCTAssertEqual(editor.text, "names.get(")
+    }
+
     func testWordAcceptanceInsertsNextWord() async throws {
         let model = OneShotModel(text: "get(0);")
         let textView = makeTextView("names.", caret: 6)

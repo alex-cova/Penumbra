@@ -385,7 +385,7 @@ final class LanguageServiceRegistryTests: XCTestCase {
         // Spring's configuration service claims `properties` and `yaml` right after Java's (it is registered next), so
         // those two languages come first; a catalog server for either joins that same per-language provider.
         // Spring's HTTP service (a request line → its handler) is registered right after, so `http` joins them there
-        // and keeps its own hover/completion providers in that per-language group.
+        // and keeps its own hover/completion/diagnostic providers in that per-language group.
         let spring = ["properties", "yaml", "http"]
         let rest = catalogNames.filter { !spring.contains($0) }
         XCTAssertEqual(
@@ -397,7 +397,7 @@ final class LanguageServiceRegistryTests: XCTestCase {
             "HTTP and SQL add document-specific hover providers"
         )
         XCTAssertEqual(
-            languages.diagnosticProviders.map(\.name), ["java", "properties", "yaml"] + ["javascript", "typescript", "swift", "python"] + rest + ["sql"],
+            languages.diagnosticProviders.map(\.name), ["java"] + spring + ["javascript", "typescript", "swift", "python"] + rest + ["sql"],
             "Java's javac and inspection providers share one tiered provider"
         )
         XCTAssertEqual(languages.navigationProviders.map(\.name), ["java"] + spring + ["javascript", "typescript", "swift", "python"] + rest + ["sql"])

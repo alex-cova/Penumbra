@@ -100,6 +100,176 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
 
     // MARK: Tests
 
+    func testLiveMultiBufferKeepsClosedFilesStagedAndFollowsSourceEdits() async throws {
+        let file = try write("visible.txt", "before\n")
+        let closed = try write("closed.txt", "other\n")
+        let workspace = makeWorkspace()
+        let (document, source) = try await open(file, in: workspace)
+        _ = workspace.workbench.splitActivePane(edge: .trailing)
+        workspace.multiBuffers.mirrorsVisibleSources = false
+        let hits = [file, closed].map {
+            IDEMultiBufferHit(url: $0, startLine: 0, startColumn: 0, endLine: 0, endColumn: 1, kind: .match)
+        }
+        workspace.openMultiBuffer(title: "Mixed", hits: hits)
+        let pane = workspace.workbench.activePane
+        let viewer = try XCTUnwrap(workspace.host(for: pane.id).createdMultiBufferViewer)
+        let session = try XCTUnwrap(viewer.session)
+        func replace(_ old: String, with new: String) {
+            viewer.textView.replace((viewer.textView.text as NSString).range(of: old), withText: new)
+            viewer.commitPendingEdits()
+        }
+        replace("before", with: "staged")
+        XCTAssertEqual(source.text, "before\n")
+        XCTAssertFalse(document.isDirty)
+        XCTAssertTrue(session.linkedSources.isEmpty)
+        viewer.textView.undoOverride?.undo()
+        workspace.multiBuffers.mirrorsVisibleSources = true
+        replace("other", with: "pending")
+        replace("before", with: "mirrored")
+        XCTAssertEqual(source.text, "mirrored\n")
+        XCTAssertEqual(session.excerpts.filter(\.isDirty).map(\.url), [closed.standardizedFileURL])
+        XCTAssertEqual(try String(contentsOf: closed, encoding: .utf8), "other\n")
+        XCTAssertEqual(Set(workspace.recoveryCandidates().map { $0.manifest.documentID }), [document.id, session.id])
+        edit(source, NSRange(location: 0, length: 8), "from source", document: document)
+        workspace.noteMultiBufferSourcesChanged([file])
+        workspace.refreshVisibleMultiBuffers()
+        XCTAssertTrue(viewer.textView.text.contains("from source"))
+        XCTAssertTrue(viewer.textView.text.contains("pending"))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "before\n")
+    }
+
+    func testLiveMultilineEditRenumbersHeadersAndPreservesSelections() async throws {
+        let original = (1...15).map { "item \($0)\n" }.joined()
+        let file = try write("moving.txt", original)
+        let workspace = makeWorkspace()
+        let (_, source) = try await open(file, in: workspace)
+        _ = workspace.workbench.splitActivePane(edge: .trailing)
+        workspace.multiBuffers.mirrorsVisibleSources = true
+        let hits = [1, 10].map {
+            IDEMultiBufferHit(url: file, startLine: $0, startColumn: 0, endLine: $0, endColumn: 1, kind: .match)
+        }
+        workspace.openMultiBuffer(title: "Moving", hits: hits)
+        let pane = workspace.workbench.activePane
+        let viewer = try XCTUnwrap(workspace.host(for: pane.id).createdMultiBufferViewer)
+        let session = try XCTUnwrap(viewer.session)
+        let editor = viewer.textView
+        XCTAssertTrue(editor.text.contains("moving.txt:9\n"))
+        editor.replace((editor.text as NSString).range(of: "item 2"), withText: "new 👋\nitem 2")
+        let selected = ["item 3", "item 11"]
+        editor.selectedRanges = selected.map { (editor.text as NSString).range(of: $0) }
+        viewer.commitPendingEdits()
+        let expected = original.replacingOccurrences(of: "item 2", with: "new 👋\nitem 2")
+        XCTAssertEqual(source.text, expected)
+        XCTAssertEqual(editor.text, session.layout.text)
+        XCTAssertTrue(editor.text.contains("moving.txt:10\n"))
+        XCTAssertEqual(editor.selectedRanges.compactMap { editor.text(in: $0) }, selected)
+        XCTAssertEqual(session.source(atRow: session.layout.headerRows[1] + 1)?.line, 10)
+        editor.undoOverride?.undo()
+        XCTAssertEqual(source.text, original)
+        XCTAssertTrue(editor.text.contains("moving.txt:9\n"))
+        editor.undoOverride?.redo()
+        XCTAssertEqual(source.text, expected)
+        XCTAssertTrue(editor.text.contains("moving.txt:10\n"))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
+        let outcome = await workspace.saveMultiBuffer(try XCTUnwrap(pane.selectedDocument), reason: .explicit)
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), expected)
+    }
+
+    func testLiveMultiBufferMirrorsUndoAndSavesOnlyOnRequest() async throws {
+        let file = try write("mirror.txt", "before\ncontext\n")
+        let workspace = makeWorkspace()
+        let (document, source) = try await open(file, in: workspace)
+        source.selectedRange = NSRange(location: 9, length: 0)
+        _ = workspace.workbench.splitActivePane(edge: .trailing)
+        workspace.multiBuffers.mirrorsVisibleSources = true
+        let hit = IDEMultiBufferHit(url: file, startLine: 0, startColumn: 0, endLine: 0, endColumn: 6, kind: .match)
+        workspace.openMultiBuffer(title: "Live", hits: [hit])
+        let pane = workspace.workbench.activePane
+        let tab = try XCTUnwrap(pane.selectedDocument)
+        let viewer = try XCTUnwrap(workspace.host(for: pane.id).createdMultiBufferViewer)
+        let session = try XCTUnwrap(viewer.session)
+        viewer.textView.replace((viewer.textView.text as NSString).range(of: "before"), withText: "after 👋")
+        viewer.commitPendingEdits()
+        XCTAssertEqual(source.text, "after 👋\ncontext\n")
+        XCTAssertEqual(source.selectedRange.location, 11)
+        XCTAssertTrue(document.isDirty)
+        XCTAssertFalse(session.isDirty)
+        XCTAssertEqual(workspace.recoveryCandidates().map { $0.manifest.documentID }, [document.id])
+        viewer.textView.undoOverride?.undo()
+        XCTAssertEqual(source.text, "before\ncontext\n")
+        viewer.textView.undoOverride?.redo()
+        XCTAssertEqual(source.text, "after 👋\ncontext\n")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "before\ncontext\n")
+        let outcome = await workspace.saveMultiBuffer(tab, reason: .explicit)
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "after 👋\ncontext\n")
+        XCTAssertTrue(session.linkedSources.isEmpty)
+    }
+
+    func testMultiBufferConflictReviewCancelThenKeepStagedAndSave() async throws {
+        let file = try write("review.txt", "initial\n")
+        let workspace = makeWorkspace()
+        workspace.openProjectFolder(directory)
+        let alerts = ScriptedAlertPresenter([.button(0), .button(1)])
+        workspace.alertPresenter = alerts
+        let hit = IDEMultiBufferHit(url: file, startLine: 0, startColumn: 0, endLine: 0, endColumn: 1, kind: .match)
+        workspace.openMultiBuffer(title: "Review", hits: [hit])
+        let pane = workspace.workbench.activePane
+        let document = try XCTUnwrap(pane.selectedDocument)
+        let viewer = try XCTUnwrap(workspace.host(for: pane.id).createdMultiBufferViewer)
+        let session = try XCTUnwrap(viewer.session)
+        viewer.textView.replace((viewer.textView.text as NSString).range(of: "initial"), withText: "draft 👋")
+        viewer.commitPendingEdits()
+        try "updated\n".write(to: file, atomically: true, encoding: .utf8)
+        let first = await workspace.saveMultiBuffer(document, reason: .explicit)
+        XCTAssertEqual(first, .conflict)
+        XCTAssertTrue(alerts.asked.isEmpty)
+        await workspace.reviewMultiBufferConflicts(session, document: document)
+        XCTAssertEqual(session.saveConflicts.count, 1)
+        XCTAssertEqual(session.excerpts[0].originalText, "initial\n")
+        let accessory = try XCTUnwrap(alerts.asked.first?.accessory)
+        let columns = accessory.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }
+        XCTAssertEqual(columns.map(\.string), ["updated\n", "draft 👋\n"])
+        XCTAssertTrue(columns.allSatisfy { !$0.isEditable && $0.isSelectable })
+        await workspace.reviewMultiBufferConflicts(session, document: document)
+        XCTAssertTrue(session.saveConflicts.isEmpty)
+        XCTAssertTrue(document.isDirty)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "updated\n")
+        let second = await workspace.saveMultiBuffer(document, reason: .explicit)
+        XCTAssertEqual(second, .saved)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "draft 👋\n")
+    }
+
+    func testMultiBufferRecoversLatestDirtyExcerptWithoutWritingChangedSource() async throws {
+        let file = try write("sample.txt", "before\n")
+        let other = try write("clean.txt", "unchanged\n")
+        let first = makeWorkspace()
+        let hits = [file, other].map {
+            IDEMultiBufferHit(url: $0, startLine: 0, startColumn: 0, endLine: 0, endColumn: 1, kind: .match)
+        }
+        first.openMultiBuffer(title: "Search", hits: hits)
+        let buffer = try XCTUnwrap(first.multiBuffers.all.first?.session)
+        for edit in ["draft", "latest 👋"] {
+            XCTAssertTrue(buffer.takeEdits(from: buffer.layout.text.replacingOccurrences(of: "before", with: edit)))
+            first.multiBufferDidChange(buffer)
+            let flushed = await first.recoveryJournal.flush()
+            XCTAssertTrue(flushed)
+        }
+        let session = try await crash(first)
+        try "external".write(to: file, atomically: true, encoding: .utf8)
+        let second = makeWorkspace()
+        await second.persistence.restoreAndWait(session)
+        let draft = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == buffer.id })
+        XCTAssertNil(draft.url)
+        XCTAssertTrue(draft.isDirty)
+        let (text, _) = try await shownText(of: draft, in: second)
+        XCTAssertTrue(text.contains("sample.txt:1"))
+        XCTAssertTrue(text.contains("latest 👋"))
+        XCTAssertFalse(text.contains("unchanged"))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "external")
+    }
+
     func testDirtyFileBackedAndUntitledEditsComeBackWithTheirSelectionAndTheFileIsUntouched() async throws {
         let file = try write("sample.txt", "before\n")
         let first = makeWorkspace()

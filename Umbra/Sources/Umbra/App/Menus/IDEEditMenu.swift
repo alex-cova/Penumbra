@@ -40,6 +40,8 @@ struct IDEEditMenu: View {
         }
         Menu("Selection") {
             Button("Extend Selection") { workspace?.performEditorAction(.expandSelection) }
+            Button("Select Previous Syntax Node") { workspace?.performEditorAction(.selectPreviousSyntaxNode) }
+            Button("Select Next Syntax Node") { workspace?.performEditorAction(.selectNextSyntaxNode) }
             Button("Shrink Selection") { workspace?.performEditorAction(.shrinkSelection) }
             Divider()
             Button("Select Next Occurrence") { workspace?.performEditorAction(.selectNextOccurrence) }

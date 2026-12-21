@@ -24,6 +24,19 @@ final class IDEMultiBufferFoldingViewerTests: XCTestCase {
         return (viewer, session)
     }
 
+    func testSyntaxSelectionOnlyMovesWithinOneCurrentExcerpt() throws {
+        let (viewer, session) = makeViewer()
+        let allows = try XCTUnwrap(viewer.textView.allowsSyntaxSelectionMove)
+        let first = session.layout.bodyRanges[0]
+        let second = session.layout.bodyRanges[1]
+        let caret = NSRange(location: first.location, length: 0)
+        XCTAssertTrue(allows(caret, first))
+        XCTAssertFalse(allows(caret, second))
+        XCTAssertFalse(allows(caret, NSRange(location: first.location - 1, length: 1)))
+        session.hasPendingText = true
+        XCTAssertFalse(allows(caret, first))
+    }
+
     private func wait(_ viewer: IDEMultiBufferViewerView, until condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(5)
         while !condition() {

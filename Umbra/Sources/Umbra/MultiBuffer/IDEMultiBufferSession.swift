@@ -18,15 +18,103 @@ final class IDEMultiBufferSession {
     /// The excerpts are in more than one language.
     let isMixedLanguage: Bool
     let headerPrefix: String
-    private(set) var excerpts: [IDEMultiBufferExcerpt]
+    private(set) var excerpts: [IDEMultiBufferExcerpt] {
+        didSet {
+            cachedDraft = nil
+            recoveryGeneration &+= 1
+        }
+    }
+
+    /// A separate identity keeps recovery from replacing the restored, file-linked tab.
+    private(set) var recoveryGeneration: UInt64 = 0
+
+    private var cachedDraft: WorkbenchDocument?
+
+    /// A detached draft can be reviewed even if the original files disappeared or changed.
+    func recoveryDraft() -> WorkbenchDocument? {
+        if let cachedDraft { return cachedDraft }
+        let sections = excerpts.filter(\.isDirty).map { excerpt in
+            "── \(excerpt.url.path):\(excerpt.startLine + 1) ──\n\(excerpt.text)"
+        }
+        guard !sections.isEmpty else { return nil }
+        let draft = WorkbenchDocument(
+            id: id, displayName: "Recovered excerpts — \(title)",
+            text: sections.joined(separator: "\n\n"), isDirty: true
+        )
+        cachedDraft = draft
+        return draft
+    }
     private(set) var layout: IDEMultiBufferLayout
     /// Set by the viewer when the text changed and the excerpts have not read it back yet.
     var hasPendingText = false
+    /// Open documents that own unsaved edits sent from this tab. Never resolve by path alone.
+    var linkedSources: [UUID: URL] = [:]
+
+    /// Changes only when live edits renumber the headers in the displayed document.
+    private(set) var headerRevision: UInt64 = 0
+
+    /// Only mirror whole, unchanged source spans. A displaced excerpt must go through the
+    /// normal save planner, which can relocate it and report ambiguous matches.
+    func mirrorEdits(to source: TextView, url: URL) -> Bool {
+        guard source.isEditable, !source.isComposingText, !hasPendingText else { return false }
+        let fileIndices = excerpts.indices.filter { excerpts[$0].url == url }
+        let dirty = fileIndices.filter { excerpts[$0].isDirty }
+        guard let first = dirty.first else { return false }
+        // Validate in original coordinates. Even an unedited downstream excerpt must
+        // still match before we move its anchor to a new source line.
+        var shifts: [Int: Int] = [:]
+        var delta = 0
+        var edits: [(range: NSRange, text: String)] = []
+        var previousEnd = 0
+        for index in fileIndices where index >= first {
+            let excerpt = excerpts[index]
+            if delta != 0 { shifts[index] = delta }
+            guard excerpt.isDirty || delta != 0 else { continue }
+            let original = excerpt.originalText
+            guard !original.isEmpty, !excerpt.text.isEmpty,
+                  IDEMultiBufferLines.endsWithBreak(original) == IDEMultiBufferLines.endsWithBreak(excerpt.text),
+                  let start = source.location(atLSP: TextLocation(lineNumber: excerpt.startLine, column: 0)),
+                  start >= previousEnd else { return false }
+            let range = NSRange(location: start, length: original.utf16.count)
+            guard NSMaxRange(range) <= source.documentLength,
+                  IDEMultiBufferLines.endsWithBreak(original) || NSMaxRange(range) == source.documentLength,
+                  let live = source.text(in: range), live.utf16.elementsEqual(original.utf16) else { return false }
+            previousEnd = NSMaxRange(range)
+            guard excerpt.isDirty else { continue }
+            delta += IDEMultiBufferSave.lineDelta(of: excerpt)
+            // Leave unchanged context outside the replacement so source carets stay in place.
+            let shared = zip(original, excerpt.text).prefix { $0.utf8.elementsEqual($1.utf8) }.count
+            let prefix = original.prefix(shared)
+            let old = original.dropFirst(prefix.count)
+            let new = excerpt.text.dropFirst(prefix.count)
+            let suffix = zip(old.reversed(), new.reversed()).prefix { $0.utf8.elementsEqual($1.utf8) }.count
+            let replacement = String(new.dropLast(suffix))
+            // TextView.replace normalizes inserted breaks. If that would change the
+            // excerpt, leave this file staged so undo still has an exact baseline.
+            let lineBreak = Character(source.lineEndings.symbol)
+            guard !replacement.contains(where: {
+                ($0 == "\r\n" || $0 == "\n" || $0 == "\r") && $0 != lineBreak
+            }) else { return false }
+            edits.append((NSRange(location: start + prefix.utf16.count, length: old.dropLast(suffix).utf16.count),
+                          replacement))
+        }
+        guard TextEditApplicator.apply(replacements: edits, in: source, actionName: "Edit in Multibuffer") else {
+            return false
+        }
+        for index in dirty { excerpts[index].originalText = excerpts[index].text }
+        if !shifts.isEmpty {
+            for (index, shift) in shifts { excerpts[index].startLine += shift }
+            rebuildLayout()
+            headerRevision &+= 1
+        }
+        return true
+    }
     /// The excerpts the user folded, by id. The editor forgets its folds each time the text is laid
     /// out again, so the viewer asks for these ones to start collapsed (`IDEMultiBufferFoldingProvider`).
     private(set) var collapsedExcerptIDs: Set<Int> = []
     /// For a tab whose hits are a query that goes stale (the git changes): asks again. Reload uses
     /// it, for a tab without unsaved edits, to show what the query finds now.
+    var removals: [IDEMultiBufferRemoval] = []
     var requery: (@MainActor () async -> [IDEMultiBufferHit])?
     /// What the user typed, by excerpt (`IDEMultiBufferUndoHistory`): the editor's own undo stack
     /// cannot outlive the text being laid out again, this one does.
@@ -247,6 +335,64 @@ final class IDEMultiBufferSession {
         let line: Int
     }
 
+    /// Only a failed save offers review. Keep the source and draft snapshots local
+    /// to the sheet so a later attempt always reads fresh text.
+    var saveConflicts: [Conflict] = []
+    var reviewingConflicts = false
+
+    struct ConflictReview {
+        let conflict: Conflict
+        let excerpt: IDEMultiBufferExcerpt
+        let source: String
+        let current: String
+    }
+
+    enum Resolution { case keepStaged, useSource }
+
+    func review(_ conflict: Conflict, source: String) -> ConflictReview? {
+        guard !hasPendingText,
+              let excerpt = excerpts.first(where: {
+                  $0.url == conflict.url && $0.startLine + 1 == conflict.line && $0.isDirty
+              }) else { return nil }
+        let plan = planSave(of: conflict.url, source: source)
+        guard plan.conflicts.contains(conflict) else { return nil }
+        // Never propose replacing another excerpt's lines or a truncated range.
+        let span = excerpt.startLine..<(excerpt.startLine + excerpt.originalLineCount)
+        guard !span.isEmpty else { return nil }
+        for other in excerpts where other.url == conflict.url && other.id != excerpt.id {
+            let line = plan.placements[other.id] ?? other.startLine
+            if span.overlaps(line..<(line + max(1, other.originalLineCount))) { return nil }
+        }
+        let units = Array(source.utf16)
+        let lines = IDEMultiBufferLines.ranges(units)
+        guard span.upperBound <= lines.count else { return nil }
+        let start = lines[span.lowerBound].location
+        let end = NSMaxRange(lines[span.upperBound - 1])
+        let current = IDEMultiBufferLines.string(units, NSRange(location: start, length: end - start))
+        guard !current.contains(IDEMultiBufferLayout.marker),
+              IDEMultiBufferLines.endsWithBreak(current) == IDEMultiBufferLines.endsWithBreak(excerpt.originalText)
+        else { return nil }
+        return ConflictReview(conflict: conflict, excerpt: excerpt, source: source, current: current)
+    }
+
+    /// Resolving changes the baseline only. The usual save path still checks it before writing.
+    func resolve(_ review: ConflictReview, as choice: Resolution, source: String) -> Bool {
+        guard !hasPendingText, source.utf16.elementsEqual(review.source.utf16),
+              let index = excerpts.firstIndex(where: { $0.id == review.excerpt.id }),
+              excerpts[index] == review.excerpt,
+              excerpts[index].text.utf16.elementsEqual(review.excerpt.text.utf16),
+              self.review(review.conflict, source: source) != nil else { return false }
+        let id = review.excerpt.id
+        excerpts[index].originalText = review.current
+        if choice == .useSource {
+            undoHistory.record(before: [id: review.excerpt.text], after: [id: review.current])
+            excerpts[index].text = review.current
+        }
+        saveConflicts.removeAll { $0 == review.conflict }
+        rebuildLayout()
+        return true
+    }
+
     /// What `planSave` found for one file.
     struct FilePlan {
         let url: URL
@@ -256,6 +402,9 @@ final class IDEMultiBufferSession {
         /// For every excerpt of the file the save could place: where its lines start now.
         let placements: [Int: Int]
         let saved: Set<Int>
+        /// What each saved excerpt said when the plan was made. The write is awaited, and typing
+        /// can change the excerpt before it lands: only this text is on disk.
+        let savedTexts: [Int: String]
         let conflicts: [Conflict]
     }
 
@@ -265,6 +414,7 @@ final class IDEMultiBufferSession {
         var edits: [EditorIntelligence.TextEdit] = []
         var placements: [Int: Int] = [:]
         var saved = Set<Int>()
+        var savedTexts: [Int: String] = [:]
         var conflicts: [Conflict] = []
         var taken: [Range<Int>] = []
         for excerpt in excerpts where excerpt.url == url {
@@ -283,8 +433,10 @@ final class IDEMultiBufferSession {
             guard excerpt.isDirty, let edit = IDEMultiBufferSave.edit(for: excerpt, at: line, in: source) else { continue }
             edits.append(edit)
             saved.insert(excerpt.id)
+            savedTexts[excerpt.id] = excerpt.text
         }
-        return FilePlan(url: url, source: source, edits: edits, placements: placements, saved: saved, conflicts: conflicts)
+        return FilePlan(url: url, source: source, edits: edits, placements: placements, saved: saved,
+                        savedTexts: savedTexts, conflicts: conflicts)
     }
 
     /// The save of `plan` landed: the saved excerpts are clean again, and every placed excerpt of
@@ -298,8 +450,11 @@ final class IDEMultiBufferSession {
                   let line = plan.placements[excerpt.id] else { continue }
             excerpts[index].startLine = line + shift
             if plan.saved.contains(excerpt.id) {
-                shift += IDEMultiBufferSave.lineDelta(of: excerpts[index])
-                excerpts[index].originalText = excerpts[index].text
+                // The text that was written, not the text now: an edit typed while the save was
+                // waiting stays an unsaved edit of the excerpt.
+                let written = plan.savedTexts[excerpt.id] ?? excerpts[index].text
+                shift += IDEMultiBufferLines.ranges(written).count - excerpts[index].originalLineCount
+                excerpts[index].originalText = written
             }
         }
     }
@@ -346,6 +501,7 @@ final class IDEMultiBufferSession {
 @MainActor
 final class IDEMultiBufferStore {
     private var sessions: [UUID: IDEMultiBufferSession] = [:]
+    var mirrorsVisibleSources = ProcessInfo.processInfo.environment["UMBRA_LIVE_MULTIBUFFER"] == "1"
     /// Files that changed since the shown multibuffers last caught up (live updates).
     var pendingSourceURLs: Set<URL> = []
     let liveRefresh = Debouncer()

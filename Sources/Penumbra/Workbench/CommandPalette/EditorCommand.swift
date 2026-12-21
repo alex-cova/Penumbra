@@ -9,7 +9,19 @@ public struct EditorCommand: Identifiable, Sendable {
     /// than a structured shortcut: organizing/filtering commands is this type's job, not owning
     /// keyboard-shortcut dispatch — wire that through `TextView.keyDownHandler` or your own event
     /// loop instead.
-    public let shortcutDisplay: String?
+    public private(set) var shortcutDisplay: String?
+    var aliases: [String] = []
+    var isVisible: (@MainActor @Sendable () -> Bool)?
+    var currentShortcut: (@MainActor @Sendable () -> String?)?
+
+    @MainActor
+    func resolved() -> Self {
+        guard let currentShortcut else { return self }
+        var result = self
+        result.shortcutDisplay = currentShortcut()
+        return result
+    }
+
     public let action: @MainActor @Sendable () -> Void
 
     public init(id: String, title: String, group: String, shortcutDisplay: String? = nil, action: @escaping @MainActor @Sendable () -> Void) {
@@ -63,20 +75,36 @@ public final class CommandRegistry {
     }
 
     public func command(id: String) -> EditorCommand? {
-        commands.first { $0.id == id }
+        commands.first { $0.id == id }?.resolved()
     }
 
     /// Commands matching `query`, ranked by ``FuzzyMatcher``. An empty query returns the first 40
     /// registered commands, unranked.
     public func filtered(query: String) -> [EditorCommand] {
-        FuzzyMatcher.ranked(query: query, items: commands, key: \.title, limit: 40)
+        filteredWithMatches(query: query).map(\.command)
     }
 
     /// Like ``filtered(query:)`` but also returns each command's ``FuzzyMatcher/Match`` so a
     /// palette can highlight the matched characters.
     public func filteredWithMatches(query: String, limit: Int = 40) -> [(command: EditorCommand, match: FuzzyMatcher.Match)] {
-        FuzzyMatcher.rankedWithMatches(query: query, items: commands, key: \.title, limit: limit)
-            .map { ($0.item, $0.match) }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard limit > 0 else { return [] }
+        guard !term.isEmpty else {
+            return commands.lazy.filter { $0.isVisible?() ?? true }.prefix(limit).map { ($0.resolved(), .init(score: 0, matchedIndices: [])) }
+        }
+        var results: [(command: EditorCommand, match: FuzzyMatcher.Match)] = []
+        for command in commands where command.isVisible?() ?? true {
+            var best = FuzzyMatcher.match(query: term, in: command.title)
+            for alias in command.aliases {
+                guard let hit = FuzzyMatcher.match(query: term, in: alias),
+                      hit.score > (best?.score ?? Int.min) else { continue }
+                // Alias offsets cannot be used to highlight the displayed title.
+                best = .init(score: hit.score, matchedIndices: [])
+            }
+            if let best { results.append((command, best)) }
+        }
+        results.sort { $0.match.score > $1.match.score }
+        return results.prefix(limit).map { ($0.command.resolved(), $0.match) }
     }
 
     /// Commands grouped by `group`, preserving the order each group was first seen in

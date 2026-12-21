@@ -56,6 +56,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Go to Type Declaration | `goToTypeDefinition` |  |  |  | ⌃⇧B |
 | Highlight Occurrences of Selection | `toggleOccurrenceHighlighting` |  |  |  |  |
 | Indent Line(s) | `indentLines` |  |  | ⌘#30 |  |
+| Inline Assist (Rewrite with AI) | `inlineAssist` | ⌃↩ | ⌃↩ | ⌃↩ | ⌃\ |
 | Inline Method | `inlineMethod` |  |  |  |  |
 | Inline Variable | `inlineVariable` |  |  |  | ⌥⌘N |
 | Insert Inline Proposal | `acceptInlineProposal` |  |  |  |  |
@@ -99,7 +100,9 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Select In… | `selectIn` |  |  |  |  |
 | Select Line(s) | `selectLines` |  |  | ⌘L |  |
 | Select Next Occurrence | `selectNextOccurrence` | ⇧⌘D | ⌘D | ⌘D | ⇧⌘D / ⌃G |
-| Select Previous Occurrence | `selectPreviousOccurrence` |  |  |  |  |
+| Select Next Syntax Node | `selectNextSyntaxNode` |  |  |  |  |
+| Select Previous Occurrence | `selectPreviousOccurrence` |  | ⌃⌘D | ⌃⌘D |  |
+| Select Previous Syntax Node | `selectPreviousSyntaxNode` |  |  |  |  |
 | Show Context Actions | `showContextActions` | ⌥↩ | ⌥↩ | ⌘. | ⌥↩ |
 | Show Error Description | `showErrorDescription` | ⌘#122 | ⌘#122 |  | ⌘#122 |
 | Show Siblings | `showSiblings` |  |  |  |  |
@@ -121,4 +124,4 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Unselect Last Occurrence | `unselectLastOccurrence` |  |  |  | ⌃⇧G |
 | Unwrap Brackets or Quotes | `unwrapSelection` |  |  |  |  |
 
-115 commands.
+118 commands.

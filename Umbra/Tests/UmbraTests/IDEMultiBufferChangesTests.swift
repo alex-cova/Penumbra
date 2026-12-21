@@ -38,6 +38,30 @@ final class IDEMultiBufferChangesTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(box(tail[0]), [3, 3], "the last line when the removed ones were the end")
     }
 
+    func testRemovedBlocksPreserveHEADLinesAndStayOutsideEditableText() throws {
+        let buffer = "keep\nnext\n"
+        let head = Data("gone 👋\r\nkeep\r\nnext\r\nlast\r\n".utf8)
+        let hits = IDEMultiBufferChanges.hits(head: head, buffer: buffer, url: url)
+        let removed = hits.compactMap(\.removal)
+        XCTAssertEqual(removed.map(\.headLines), [0..<1, 3..<4])
+        XCTAssertEqual(removed.map(\.preview), ["gone 👋", "last"])
+        XCTAssertEqual(removed.map(\.anchor), [0, 1])
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: hits) { _ in buffer }
+        XCTAssertEqual(excerpts.map(\.text), [buffer])
+    }
+
+    func testEmptyFileUsesBoundedReadOnlyDiff() throws {
+        let head = Data(lines(1...500).utf8)
+        let hit = try XCTUnwrap(IDEMultiBufferChanges.hits(head: head, buffer: "", url: url).first)
+        let removed = try XCTUnwrap(hit.removal)
+        XCTAssertEqual(removed.headLines, 0..<500)
+        XCTAssertTrue(removed.isTruncated)
+        XCTAssertFalse(removed.preview.contains("line 401"))
+        XCTAssertFalse(removed.diff.isRightEditable)
+        XCTAssertNil(removed.diff.indexAction)
+        XCTAssertTrue(IDEMultiBufferBuilder.excerpts(for: [hit]) { _ in "" }.isEmpty)
+    }
+
     func testSeveralChangesAreSeveralHits() {
         let head = Data(lines(1...20).utf8)
         let hits = IDEMultiBufferChanges.hits(head: head, buffer: lines(1...20, edited: [3: "x", 15: "y"]), url: url)
@@ -139,6 +163,45 @@ final class IDEMultiBufferGitChangesTests: XCTestCase, @unchecked Sendable {
             if let session = workspace.multiBuffers.session(for: document.id) { return (document, session) }
         }
         return nil
+    }
+
+    func testDeletedFileOpensReadOnlyComparisonWithoutRecreatingIt() async throws {
+        let file = directory.appendingPathComponent("A.txt")
+        try FileManager.default.removeItem(at: file)
+        await eventually("missing delete status") { self.workspace.gitStatus.changes.count == 1 }
+        let result = await workspace.gitChangeHits()
+        let removal = try XCTUnwrap(result.hits.first?.removal)
+        XCTAssertEqual(removal.revisionPath, "A.txt")
+        XCTAssertEqual(removal.headLines, 0..<20)
+        XCTAssertFalse(removal.diff.isRightEditable)
+        workspace.openChangesInMultiBuffer()
+        await eventually("missing review tab") {
+            self.workspace.workbench.allDocuments().contains { $0.contentKind == .diff }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testReviewAndSelectAllSkipDeletedLines() throws {
+        let file = directory.appendingPathComponent("A.txt")
+        let source = "keep\nnext\ninserted\nend\n"
+        let head = Data("gone\nkeep\nnext\nend\n".utf8)
+        let hits = IDEMultiBufferChanges.hits(head: head, buffer: source, url: file)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: hits) { _ in source }
+        let session = IDEMultiBufferSession(title: "Changes", projectRoot: directory, excerpts: excerpts)
+        session.removals = hits.compactMap(\.removal)
+        let viewer = IDEMultiBufferViewerView(frame: CGRect(x: 0, y: 0, width: 700, height: 500))
+        viewer.show(session, preferences: IDEPreferences.shared)
+        viewer.toggleReview()
+        viewer.layoutSubtreeIfNeeded()
+        let preview = try XCTUnwrap(viewer.subviews.flatMap(\.subviews).compactMap {
+            ($0 as? NSScrollView)?.documentView as? NSTextView
+        }.first { $0.string == "gone" })
+        XCTAssertFalse(preview.isEditable)
+        XCTAssertTrue(preview.isSelectable)
+        viewer.selectAllHits()
+        XCTAssertEqual(viewer.textView.selectedRanges, [(viewer.textView.text as NSString).range(of: "inserted")])
+        XCTAssertFalse(viewer.textView.text.contains("gone"))
+        XCTAssertFalse(session.isDirty)
     }
 
     func testTheChangedFilesOpenAtTheirChangesAndReloadAsksGitAgain() async throws {

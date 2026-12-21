@@ -200,6 +200,18 @@
         },
         {
           "type": "STRING",
+          "value": "prefix"
+        },
+        {
+          "type": "STRING",
+          "value": "infix"
+        },
+        {
+          "type": "STRING",
+          "value": "postfix"
+        },
+        {
+          "type": "STRING",
           "value": "unsafe"
         },
         {
@@ -7505,6 +7517,26 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "REPEAT1",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_modifier"
+                }
+              },
+              "named": true,
+              "value": "modifiers"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "SYMBOL",
           "name": "_modifierless_function_declaration_no_body"
         }
@@ -12105,6 +12137,10 @@
     [
       "_contextual_simple_identifier",
       "member_modifier"
+    ],
+    [
+      "_contextual_simple_identifier",
+      "function_modifier"
     ],
     [
       "_attributed_macro",

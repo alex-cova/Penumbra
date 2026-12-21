@@ -649,6 +649,10 @@ extension TextInputView {
             return moveToCodeBlock(end: false, extendingSelection: true)
         case .selectToCodeBlockEnd:
             return moveToCodeBlock(end: true, extendingSelection: true)
+        case .selectNextSyntaxNode:
+            selectSyntaxSibling(forward: true)
+        case .selectPreviousSyntaxNode:
+            selectSyntaxSibling(forward: false)
         case .expandSelection:
             expandSemanticSelection()
         case .shrinkSelection:

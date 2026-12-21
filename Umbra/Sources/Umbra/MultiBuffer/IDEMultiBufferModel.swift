@@ -96,6 +96,7 @@ struct IDEMultiBufferHit: Equatable, Sendable {
     let endLine: Int
     let endColumn: Int
     let kind: Kind
+    var removal: IDEMultiBufferRemoval?
 
     init(url: URL, startLine: Int, startColumn: Int, endLine: Int, endColumn: Int, kind: Kind) {
         self.url = url

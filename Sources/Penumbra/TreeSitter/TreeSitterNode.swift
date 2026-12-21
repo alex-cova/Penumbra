@@ -56,6 +56,13 @@ final class TreeSitterNode {
     var parent: TreeSitterNode? {
         getRelationship(using: ts_node_parent)
     }
+    var isNamed: Bool { ts_node_is_named(rawValue) }
+    var isExtra: Bool { ts_node_is_extra(rawValue) }
+
+    func namedSibling(forward: Bool) -> TreeSitterNode? {
+        getRelationship(using: forward ? ts_node_next_named_sibling : ts_node_prev_named_sibling)
+    }
+
     var previousSibling: TreeSitterNode? {
         getRelationship(using: ts_node_prev_sibling)
     }

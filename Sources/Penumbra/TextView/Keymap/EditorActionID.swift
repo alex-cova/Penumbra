@@ -55,6 +55,8 @@ public extension EditorActionID {
     /// Moves each caret to the bracket matching the one beside it, or to the enclosing opening
     /// bracket (⌃M in the IntelliJ keymap).
     static let goToMatchingBracket = EditorActionID("goToMatchingBracket")
+    static let selectNextSyntaxNode = EditorActionID("selectNextSyntaxNode")
+    static let selectPreviousSyntaxNode = EditorActionID("selectPreviousSyntaxNode")
     static let expandSelection = EditorActionID("expandSelection")
     static let shrinkSelection = EditorActionID("shrinkSelection")
     static let toggleColumnSelectionMode = EditorActionID("toggleColumnSelectionMode")
@@ -263,6 +265,8 @@ public extension EditorActionID {
         .undoLastCaretChange: "Undo Last Caret Change",
         .unselectLastOccurrence: "Unselect Last Occurrence",
         .goToMatchingBracket: "Move Caret to Matching Brace",
+        .selectNextSyntaxNode: "Select Next Syntax Node",
+        .selectPreviousSyntaxNode: "Select Previous Syntax Node",
         .expandSelection: "Extend Selection",
         .shrinkSelection: "Shrink Selection",
         .toggleColumnSelectionMode: "Column Selection Mode",

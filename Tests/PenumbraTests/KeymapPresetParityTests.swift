@@ -40,6 +40,20 @@ final class KeymapPresetParityTests: XCTestCase {
         XCTAssertFalse(Keymap.intelliJ.isChordPrefix(KeyChord("k", .command)), "⌘K is Commit in IntelliJ, not a chord prefix")
     }
 
+    /// ⌃⌘D adds the previous match in Zed and VS Code (`default-macos.json`: `editor::SelectPrevious`), next to the
+    /// presets whose ⌘D adds the next one. `default_` (⌘D duplicates) and IntelliJ keep their own families.
+    func testSelectPreviousOccurrenceIsBoundWhereCommandDSelectsTheNextOne() {
+        let chord = stroke(KeyChord("d", [.control, .command]))
+        XCTAssertEqual(Keymap.sublime.action(for: chord), .selectPreviousOccurrence)
+        XCTAssertEqual(Keymap.vsCode.action(for: chord), .selectPreviousOccurrence)
+        XCTAssertNil(Keymap.default_.action(for: chord))
+        XCTAssertNil(Keymap.intelliJ.action(for: chord))
+        for keymap in [Keymap.sublime, Keymap.vsCode] {
+            XCTAssertEqual(keymap.action(for: stroke(KeyChord("d", .command))), .selectNextOccurrence)
+            XCTAssertEqual(keymap.stroke(for: .selectPreviousOccurrence), chord)
+        }
+    }
+
     func testTheHistoricalBindingsAreStillInDefault() {
         XCTAssertEqual(Keymap.default_.action(for: stroke(KeyChord("d", .command))), .duplicateLines)
         XCTAssertEqual(Keymap.default_.action(for: stroke(KeyChord("l", .command))), .goToLine)

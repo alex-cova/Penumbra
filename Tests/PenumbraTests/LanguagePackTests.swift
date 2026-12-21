@@ -114,7 +114,7 @@ final class LanguagePackTests: XCTestCase {
         let captures = captureNames(language: .javaScript, text: text)
         XCTAssertTrue(captures.contains("keyword"), "Expected keyword, got \(captures)")
         XCTAssertTrue(captures.contains("string"), "Expected string, got \(captures)")
-        XCTAssertTrue(captures.contains("function"), "Expected function, got \(captures)")
+        XCTAssertTrue(captures.contains("function.declaration"), "Expected function.declaration, got \(captures)")
     }
 
     func testJSONHighlightCaptures() {
@@ -130,7 +130,7 @@ final class LanguagePackTests: XCTestCase {
         let text = "def greet(name):\n    return f\"hi {name}\"\n"
         let captures = captureNames(language: .python, text: text)
         XCTAssertTrue(captures.contains("keyword"), "Expected keyword, got \(captures)")
-        XCTAssertTrue(captures.contains("function"), "Expected function, got \(captures)")
+        XCTAssertTrue(captures.contains("function.declaration"), "Expected function.declaration, got \(captures)")
         XCTAssertTrue(captures.contains("string"), "Expected string, got \(captures)")
     }
 
@@ -142,8 +142,8 @@ final class LanguagePackTests: XCTestCase {
             languageProvider: HTMLLanguageProvider()
         )
         let captures = Set(languageMode.captures(in: ByteRange(from: 0, to: (text as NSString).byteCount)).map(\.name))
-        XCTAssertTrue(captures.contains("keyword"), "Expected HTML tag captures, got \(captures)")
-        XCTAssertTrue(captures.contains("property") || captures.contains("function"),
+        XCTAssertTrue(captures.contains("keyword.tag"), "Expected HTML tag captures, got \(captures)")
+        XCTAssertTrue(captures.contains("property.name") || captures.contains("property") || captures.contains("function"),
                       "Expected CSS property or JS function from injections, got \(captures)")
         XCTAssertTrue(captures.contains("number") || captures.contains("constant.builtin") || captures.contains("keyword"),
                       "Expected injected JS/CSS tokens, got \(captures)")
@@ -178,8 +178,8 @@ final class LanguagePackTests: XCTestCase {
     func testCSSHighlightCaptures() {
         let text = "h1 { color: red; }\n"
         let captures = captureNames(language: .css, text: text)
-        XCTAssertTrue(captures.contains("keyword"), "Expected selector/keyword, got \(captures)")
-        XCTAssertTrue(captures.contains("property"), "Expected property, got \(captures)")
+        XCTAssertTrue(captures.contains("keyword.tag"), "Expected selector/keyword.tag, got \(captures)")
+        XCTAssertTrue(captures.contains("property.name"), "Expected property.name, got \(captures)")
     }
 
     func testYAMLHighlightCaptures() {

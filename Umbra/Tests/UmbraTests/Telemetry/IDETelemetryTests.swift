@@ -11,7 +11,7 @@ final class IDETelemetryTests: XCTestCase {
     private var store: IDECrashReportStore!
     private var telemetry: IDETelemetry!
 
-    override func setUp() {
+    override func setUp() async throws {
         transport = RecordingPostHogTransport()
         settings = IDETelemetrySettings(
             defaults: TelemetryTestSupport.defaults(), builtInAPIKey: nil,

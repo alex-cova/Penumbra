@@ -224,6 +224,38 @@ final class TreeSitterInternalLanguageMode: InternalLanguageMode, @unchecked Sen
         operationQueue.addOperation(operation)
     }
 
+    /// Resolve the whole selection in one published tree. A zero-width probe alone
+    /// would pick the first token of a selected expression instead of the expression.
+    func syntaxSibling(at position: LinePosition, selection: NSRange, forward: Bool) -> NSRange? {
+        parseLock.withLock {
+            guard !parseInFlight, hasCompletedInitialParse, let parsedUTF16Range,
+                  parsedUTF16Range.containsUTF16Range(selection),
+                  var node = rootLanguageLayer.layerAndNode(at: position)?.node else { return nil }
+            func range(of node: TreeSitterNode) -> NSRange {
+                NSRange(location: node.startByte.utf16Length, length: node.byteRange.length.utf16Length)
+            }
+            while !node.isNamed || !range(of: node).containsUTF16Range(selection) {
+                guard let parent = node.parent else { return nil }
+                node = parent
+            }
+            // Swift wraps an unlabeled argument in a value_argument of identical extent.
+            while let parent = node.parent, range(of: parent) == range(of: node), parent.isNamed {
+                node = parent
+            }
+            guard !node.isError, !node.isMissing else { return nil }
+            var sibling = node.namedSibling(forward: forward)
+            while let candidate = sibling {
+                if !candidate.isExtra && !candidate.isMissing && !candidate.isError {
+                    let target = range(of: candidate)
+                    guard target.length > 0, parsedUTF16Range.containsUTF16Range(target) else { return nil }
+                    return target
+                }
+                sibling = candidate.namedSibling(forward: forward)
+            }
+            return nil
+        }
+    }
+
     func parsedRangeContains(_ utf16Range: NSRange) -> Bool {
         parseLock.withLock {
             guard let parsedUTF16Range else {

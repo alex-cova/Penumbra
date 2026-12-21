@@ -70,6 +70,12 @@ public struct DocumentTextExport: Sendable {
     public weak var editorDelegate: TextViewDelegate?
     /// Optional handler invoked before default key handling. Return `true` to consume the event.
     public var keyDownHandler: ((NSEvent) -> Bool)?
+    /// Hosts with composite documents can reject a move spanning different excerpts.
+    public var allowsSyntaxSelectionMove: ((NSRange, NSRange) -> Bool)? {
+        get { textInputView.allowsSyntaxSelectionMove }
+        set { textInputView.allowsSyntaxSelectionMove = newValue }
+    }
+
     /// Keystroke → action bindings. Defaults to ``Keymap/default_`` (Penumbra's historical
     /// shortcuts). Assign ``Keymap/intelliJ`` for an IntelliJ-style set.
     public var keymap: Keymap = .default_ {

@@ -20,11 +20,17 @@ extension IDEWorkspace {
         let excerpts = IDEMultiBufferBuilder.excerpts(for: hits) { [weak self] url in
             self?.multiBufferSourceText(of: url)
         }
+        let removals = hits.compactMap(\.removal)
         guard !excerpts.isEmpty else {
+            if let first = removals.first {
+                diffs.openDiff(first.diff, siblings: removals.map(\.diff))
+                return
+            }
             notifications.post("Nothing to show in a multibuffer", detail: "None of the files could be read.", severity: .warning)
             return
         }
         let session = IDEMultiBufferSession(title: title, projectRoot: projectRootURL, excerpts: excerpts)
+        session.removals = removals
         session.requery = requery
         let document = WorkbenchDocument(displayName: title)
         document.contentKind = .multiBuffer
@@ -68,12 +74,18 @@ extension IDEWorkspace {
         for change in changes.prefix(IDEMultiBufferChanges.fileLimit) {
             if Task.isCancelled { break }
             let url = URL(fileURLWithPath: change.path).standardizedFileURL
-            // A deleted file has nothing to show; a folder (an untracked directory) has no text.
-            guard let buffer = multiBufferSourceText(of: url) else { continue }
+            // An unreadable file is not evidence of a deletion.
+            let deleted = change.worktreeCode == "D" || change.indexCode == "D"
+            let missing = deleted && !FileManager.default.fileExists(atPath: url.path)
+            guard let buffer = missing ? "" : multiBufferSourceText(of: url) else { continue }
             let head = await gitStatus.headContents(relativePath: change.originalPath ?? change.relativePath)
             guard head.found else { continue }
             let fileHits = await runDetached {
-                IDEMultiBufferChanges.hits(head: head.data, buffer: buffer, url: url)
+                var hits = IDEMultiBufferChanges.hits(head: head.data, buffer: buffer, url: url)
+                for index in hits.indices {
+                    hits[index].removal?.revisionPath = change.originalPath ?? change.relativePath
+                }
+                return hits
             }
             if !fileHits.isEmpty {
                 hits += fileHits
@@ -142,7 +154,13 @@ extension IDEWorkspace {
 
     /// A file's text as the user sees it: the open buffer with its unsaved edits, else the disk.
     func multiBufferSourceText(of url: URL) -> String? {
-        openBufferText(for: url) ?? (try? String(contentsOf: url, encoding: .utf8))
+        // An empty open buffer is authoritative too, especially during conflict review.
+        if let document = workbench.allDocuments().first(where: {
+            $0.contentKind == .text && $0.url?.standardizedFileURL == url.standardizedFileURL
+        }) {
+            return sourceText(for: document)
+        }
+        return try? String(contentsOf: url, encoding: .utf8)
     }
 
     // MARK: - Showing
@@ -181,8 +199,20 @@ extension IDEWorkspace {
         viewer.onJumpToSource = { [weak self] url, line in
             self?.revealSource(file: url, line: line, selectsLine: false)
         }
-        viewer.onEdited = { [weak self] session in
-            self?.multiBufferDidChange(session)
+        viewer.onEdited = { [weak self, weak viewer] session in
+            guard let self else { return }
+            if self.multiBuffers.mirrorsVisibleSources, viewer?.textView.isComposingText == false {
+                self.mirrorVisibleSources(of: session)
+            }
+            self.multiBufferDidChange(session)
+        }
+        viewer.onReviewConflicts = { [weak self] session in
+            Task { @MainActor [weak self] in
+                await self?.reviewMultiBufferConflicts(session, document: document)
+            }
+        }
+        viewer.onReviewDiff = { [weak self] removal in
+            self?.diffs.openDiff(removal.diff, revealingRightLine: removal.anchor)
         }
         viewer.onRefresh = { [weak self, weak viewer] session in
             guard let self else { return }
@@ -213,17 +243,27 @@ extension IDEWorkspace {
             guard let self else { return }
             let hits = await requery()
             let excerpts = IDEMultiBufferBuilder.excerpts(for: hits) { [weak self] url in self?.multiBufferSourceText(of: url) }
+            guard self.multiBuffers.session(for: document.id) === session,
+                  !session.hasPendingText, !session.isDirty else { return }
+            let removals = hits.compactMap(\.removal)
             guard !excerpts.isEmpty else {
+                session.removals = removals
+                viewer?.show(session, preferences: self.preferences)
+                if let first = removals.first {
+                    self.diffs.openDiff(first.diff, siblings: removals.map(\.diff))
+                    return
+                }
                 self.notifications.post("Nothing left to show", detail: "The query finds no places any more.", severity: .info)
                 return
             }
-            // A pause in typing may have left edits unread, or the user may have typed since the click.
-            guard self.multiBuffers.session(for: document.id) === session, !session.isDirty else { return }
-            let files = Set(excerpts.map { $0.url }).count
+            let files = Set(hits.map { $0.url }).count
             let title = session.title.replacingOccurrences(
                 of: #"\(\d+ files?\)"#, with: "(\(files) \(files == 1 ? "file" : "files"))", options: .regularExpression
             )
             let fresh = IDEMultiBufferSession(title: title, projectRoot: self.projectRootURL, excerpts: excerpts)
+            let refreshedURLs = fresh.sourceURLs
+            fresh.linkedSources = session.linkedSources.filter { refreshedURLs.contains($0.value) }
+            fresh.removals = removals
             fresh.requery = requery
             self.multiBuffers.register(fresh, for: document.id)
             document.displayName = title
@@ -320,14 +360,73 @@ extension IDEWorkspace {
         }
     }
 
+    /// Never activate a background tab or fall through to a disk write during typing.
+    private func mirrorVisibleSources(of session: IDEMultiBufferSession) {
+        guard session.isDirty else { return }
+        var changed = false
+        for pane in workbench.panes {
+            guard let document = pane.selectedDocument, document.contentKind == .text,
+                  let url = document.url?.standardizedFileURL,
+                  let host = editorHosts.peek(pane.id), host.loadedDocumentID == document.id,
+                  !host.textView.isHidden, host.textView.documentURL?.standardizedFileURL == url,
+                  session.mirrorEdits(to: host.textView, url: url) else { continue }
+            document.isDirty = true
+            session.linkedSources[document.id] = url
+            changed = true
+        }
+        if changed {
+            refreshPresentation()
+            updateUnsavedMarkers()
+        }
+    }
+
     /// The excerpts read an edit back: the tab's unsaved mark follows them.
     func multiBufferDidChange(_ session: IDEMultiBufferSession) {
         guard let documentID = multiBuffers.documentID(of: session),
               let document = workbench.allDocuments().first(where: { $0.id == documentID }) else { return }
+        recoveryJournal.noteEdit()
         guard document.isDirty != session.isDirty else { return }
         document.isDirty = session.isDirty
         refreshPresentation()
         updateUnsavedMarkers()
+    }
+
+    // MARK: - Conflict review
+
+    func reviewMultiBufferConflicts(_ session: IDEMultiBufferSession, document: WorkbenchDocument) async {
+        guard !session.reviewingConflicts, multiBuffers.session(for: document.id) === session else { return }
+        session.reviewingConflicts = true
+        defer { session.reviewingConflicts = false }
+        var unavailable = 0
+        for conflict in session.saveConflicts {
+            guard let source = multiBufferSourceText(of: conflict.url),
+                  let review = session.review(conflict, source: source) else {
+                unavailable += 1
+                continue
+            }
+            let path = IDEMultiBufferSession.relativePath(of: conflict.url, root: projectRootURL)
+            var alert = IDEAlert.choice(
+                "Review \(path) · lines \(conflict.line)–\(review.excerpt.endLine + 1)",
+                detail: "Keep Staged prepares the entire excerpt to replace these source lines on save. Use Source replaces the staged text and can be undone.",
+                buttons: [.init(title: "Cancel"), .init(title: "Keep Staged"), .init(title: "Use Source")]
+            )
+            alert.confirmIndex = 1
+            alert.accessory = IDEMultiBufferViewerView.conflictComparison(review)
+            let answer = await alertPresenter.present(&alert, in: window)
+            guard answer == 1 || answer == 2, multiBuffers.session(for: document.id) === session else { return }
+            guard let current = multiBufferSourceText(of: conflict.url),
+                  session.resolve(review, as: answer == 1 ? .keepStaged : .useSource, source: current) else {
+                notifications.post("The comparison changed", detail: "Review the latest versions before choosing again.", severity: .warning)
+                return
+            }
+            livePaneViewer(showing: document)?.reloadText()
+            multiBufferDidChange(session)
+        }
+        if unavailable > 0 {
+            notifications.post("Some excerpts need a fresh comparison",
+                               detail: "Save again to check the current lines. If the range is missing or overlaps another excerpt, open the source and merge manually.",
+                               severity: .warning)
+        }
     }
 
     // MARK: - Saving
@@ -337,28 +436,42 @@ extension IDEWorkspace {
     func saveMultiBuffer(_ document: WorkbenchDocument, reason: IDESaveReason) async -> IDESaveOutcome {
         guard reason != .autosaveIdle, let session = multiBuffers.session(for: document.id) else { return .clean }
         livePaneViewer(showing: document)?.commitPendingEdits()
-        guard session.isDirty else {
+        guard !session.reviewingConflicts else { return .conflict }
+        let linked = session.linkedSources
+        guard session.isDirty || !linked.isEmpty else {
             multiBufferDidChange(session)
             return .clean
         }
         let result = await writeMultiBuffer(session)
+        session.saveConflicts = result.conflicts
         // Zed saves a multibuffer by saving the buffers under it: the open files the edit went
         // into are saved too (closed ones were written on disk already).
-        for url in result.applied {
-            for open in workbench.allDocuments() where open.isDirty && open.contentKind == .text
-                && open.url?.standardizedFileURL == url.standardizedFileURL {
-                _ = await saveDocument(open, reason: reason)
-            }
+        var sourceFailure: IDESaveOutcome?
+        for open in workbench.allDocuments() where open.contentKind == .text {
+            guard let url = open.url?.standardizedFileURL,
+                  linked[open.id] == url || result.applied.contains(url), open.isDirty else { continue }
+            let outcome = await saveDocument(open, reason: reason)
+            if outcome != .saved && outcome != .clean { sourceFailure = outcome }
         }
+        session.linkedSources = session.linkedSources.filter { id, url in
+            workbench.allDocuments().contains { $0.id == id && $0.url?.standardizedFileURL == url && $0.isDirty }
+        }
+        // The writes above were awaited: whatever was typed meanwhile is read back first, so the
+        // layout below does not replace it.
+        let viewer = livePaneViewer(showing: document)
+        viewer?.commitPendingEdits()
+        // The headers were renumbered (a longer line number is a longer header), so the caret goes
+        // back by its file line and column, not by its offset.
+        let anchor = viewer?.captureCaret()
         // Actions on save (a formatter) may have moved lines.
         refreshMultiBufferExcerpts(session)
-        livePaneViewer(showing: document)?.reloadText()
+        viewer?.reloadText(keeping: anchor)
         multiBufferDidChange(session)
         if !result.conflicts.isEmpty {
             let places = result.conflicts.prefix(3).map { "\(IDEMultiBufferSession.relativePath(of: $0.url, root: projectRootURL)):\($0.line)" }
             notifications.post(
                 "Some multibuffer edits were not written",
-                detail: "Their lines changed in the file since they were read: \(places.joined(separator: ", ")). Reload the multibuffer to see the file as it is now.",
+                detail: "Their lines changed in the file since they were read: \(places.joined(separator: ", ")). Choose Review Conflicts in the multibuffer toolbar.",
                 severity: .warning
             )
             return .conflict
@@ -368,7 +481,7 @@ extension IDEWorkspace {
             notifications.post("Some multibuffer edits were not written", detail: detail, severity: .warning)
             return .failed(detail)
         }
-        return .saved
+        return sourceFailure ?? .saved
     }
 
     /// Applies the session's edits as one refactoring step ("Edit in Multibuffer"): open files get
@@ -426,12 +539,21 @@ extension IDEWorkspace {
         }
         editorHosts.peek(pane.id)?.createdMultiBufferViewer?.detach(session)
         guard !shownElsewhere else { return }
-        multiBuffers.removeSession(for: documentID)
-        guard session.isDirty else { return }
+        guard session.isDirty else {
+            multiBuffers.removeSession(for: documentID)
+            recoveryJournal.noteEdit()
+            return
+        }
+        // Keep the journal copy until the asynchronous write has settled.
         Task { @MainActor [weak self] in
             guard let self else { return }
             let result = await self.writeMultiBuffer(session)
+            self.multiBuffers.removeSession(for: documentID)
+            self.recoveryJournal.noteEdit()
             if !result.conflicts.isEmpty || !result.failures.isEmpty {
+                if let draft = session.recoveryDraft() {
+                    self.workbench.openDocument(draft)
+                }
                 self.notifications.post(
                     "Some multibuffer edits were not written",
                     detail: "Their lines changed in the file, or the file could not be written.",

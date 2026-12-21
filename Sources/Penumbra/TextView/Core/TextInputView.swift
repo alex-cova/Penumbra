@@ -1263,6 +1263,7 @@ final class TextInputView: EditorView {
     private let bracketMatchingController: BracketMatchingController
     private let diagnosticEmphasisController = DiagnosticEmphasisController()
     let multiSelectionController = MultiSelectionController()
+    var allowsSyntaxSelectionMove: ((NSRange, NSRange) -> Bool)?
     let semanticSelectionController = SemanticSelectionController()
     private var isApplyingMultipleSelectionUpdate = false
     private var snippetSession: SnippetSession?
@@ -3555,8 +3556,9 @@ extension TextInputView {
                     EditorPerformanceTrace.shared.record(.untilTypingObserver, seconds: seconds)
                     let nextDrawableCount = KeystrokeBudgetMetrics.consumeNextDrawableBeforeObserverCount()
                     EditorPerformanceTrace.shared.recordCount(.metalWaits, count: 0)
-                    let syncLines = EditorPerformanceTrace.shared.counts(for: .syncHighlightLines).reduce(0, +)
-                    EditorPerformanceTrace.shared.recordCount(.syncHighlightLines, count: syncLines)
+                    // `.syncHighlightLines` is recorded where the lines are highlighted. It used to be
+                    // re-recorded here as the running sum, which doubled it on every keystroke and
+                    // trapped on overflow after about 63 inserts while tracing stayed enabled.
                     EditorPerformanceTrace.shared.recordCount(.metalPresents, count: nextDrawableCount)
                 }
                 KeystrokeBudgetMetrics.observerPending = false
@@ -5990,6 +5992,27 @@ extension TextInputView {
         languageMode as? TreeSitterInternalLanguageMode
     }
 
+    func selectSyntaxSibling(forward: Bool) {
+        guard let mode = treeSitterLanguageMode else { return }
+        let current = selectedRanges
+        // `string` rebuilds the whole document on a piece-tree buffer; the length is O(1).
+        let documentLength = stringView.length
+        let moved = current.map { range -> NSRange in
+            guard range.location < documentLength,
+                  let position = lineManager.linePosition(at: range.location),
+                  let target = mode.syntaxSibling(at: position, selection: range, forward: forward),
+                  target.upperBound <= documentLength,
+                  allowsSyntaxSelectionMove?(range, target) != false else { return range }
+            return target
+        }
+        guard moved != current else { return }
+        let primary = multiSelectionController.primaryIndex
+        pushCaretHistory()
+        semanticSelectionController.invalidate()
+        applySelectedRanges(moved, primaryIndex: primary)
+        selectionAnchor = selection?.location
+    }
+
     func expandSemanticSelection() {
         guard let current = selection else { return }
         pushCaretHistory()
@@ -6016,15 +6039,17 @@ extension TextInputView {
     /// every enclosing syntax-node range, or word → line → paragraph → document without a tree.
     private func semanticSelectionCandidates(for current: NSRange) -> [NSRange] {
         var result: [NSRange] = []
-        let documentRange = NSRange(location: 0, length: string.length)
+        // Never read `string` here: on a piece-tree buffer every access materializes the document.
+        let documentLength = stringView.length
+        let documentRange = NSRange(location: 0, length: documentLength)
 
-        if let word = SelectNextOccurrence.wordRange(at: current.location, documentLength: string.length, tokenizer: tokenizer) {
+        if let word = SelectNextOccurrence.wordRange(at: current.location, documentLength: documentLength, tokenizer: tokenizer) {
             result.append(word)
         }
 
         // Probe from inside the current selection (its midpoint) so a zero-width query at a
         // token boundary doesn't resolve to the previous token.
-        let probe = min(max(current.location + current.length / 2, current.location), max(string.length - 1, 0))
+        let probe = min(max(current.location + current.length / 2, current.location), max(documentLength - 1, 0))
         if let languageMode = treeSitterLanguageMode,
            let probePosition = lineManager.linePosition(at: probe),
            var node = languageMode.treeSitterNode(at: probePosition) {
@@ -6063,12 +6088,12 @@ extension TextInputView {
         var end = range.upperBound
         let whitespace = CharacterSet.whitespacesAndNewlines
         while start < end,
-              let scalar = string.substring(with: NSRange(location: start, length: 1)).unicodeScalars.first,
+              let scalar = stringView.substring(in: NSRange(location: start, length: 1))?.unicodeScalars.first,
               whitespace.contains(scalar) {
             start += 1
         }
         while end > start,
-              let scalar = string.substring(with: NSRange(location: end - 1, length: 1)).unicodeScalars.first,
+              let scalar = stringView.substring(in: NSRange(location: end - 1, length: 1))?.unicodeScalars.first,
               whitespace.contains(scalar) {
             end -= 1
         }
