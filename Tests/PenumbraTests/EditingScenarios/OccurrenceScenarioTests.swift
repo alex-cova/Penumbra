@@ -20,8 +20,40 @@ final class OccurrenceScenarioTests: XCTestCase {
         }
     }
 
-    func testDoesNothingAtTheFirstOccurrence() {
-        assertScenario("«foo» bar foo", "«foo» bar foo") { $0.selectPreviousOccurrence() }
+    func testContinuesAroundTheEndOfTheDocumentUntilEveryMatchIsSelected() {
+        assertScenario("«foo» bar foo", "«foo» bar «foo»") { $0.selectPreviousOccurrence() }
+        assertScenario("foo «foo» foo", "«foo» «foo» «foo»") { textView in
+            for _ in 0 ..< 5 { textView.selectNextOccurrence() }
+        }
+    }
+
+    func testTheAddedOccurrenceIsPrimaryAndSkipReplacesIt() {
+        let textView = makeFocusedTextView(text: "foo foo foo foo")
+        textView.selectedRange = NSRange(location: 4, length: 3)
+        textView.selectNextOccurrence()
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 8, length: 3))
+        textView.skipCurrentOccurrence()
+        XCTAssertEqual(textView.selectedRanges, [NSRange(location: 4, length: 3), NSRange(location: 12, length: 3)])
+        textView.skipCurrentOccurrence()
+        XCTAssertEqual(textView.selectedRanges, [NSRange(location: 0, length: 3), NSRange(location: 4, length: 3)], "around the end")
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 0, length: 3))
+    }
+
+    /// Select, skip one, replace the rest, undo, redo.
+    func testARenameWithOneMatchLeftOut() {
+        let textView = makeFocusedTextView(text: "foo foo foo foo")
+        textView.selectedRange = NSRange(location: 0, length: 3)
+        textView.selectNextOccurrence()
+        textView.skipCurrentOccurrence()
+        textView.selectNextOccurrence()
+        let selected = textView.selectedRanges
+        textView.insertText("longer")
+        XCTAssertEqual(textView.text, "longer foo longer longer")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "foo foo foo foo")
+        XCTAssertEqual(textView.selectedRanges, selected)
+        textView.undoManager?.redo()
+        XCTAssertEqual(textView.text, "longer foo longer longer")
     }
 
     func testMatchesAreExactNotPartOfALongerWord() {

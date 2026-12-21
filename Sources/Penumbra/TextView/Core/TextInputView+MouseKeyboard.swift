@@ -29,6 +29,7 @@ extension TextInputView {
             delegate?.textInputView(self, didRequestSelectionInteraction: true)
         }
         isMouseSelecting = true
+        dragGranularity = .character
         pendingOptionClickPoint = nil
         pendingGutterClick = nil
         doubleShiftDetector.noteOtherInput()
@@ -66,9 +67,11 @@ extension TextInputView {
         } else if event.clickCount >= 3 {
             selectParagraph(at: point)
             selectionAnchor = selection?.location
+            if let selection { dragGranularity = .paragraph(selection) }
         } else if event.clickCount == 2 {
             selectWord(at: point)
             selectionAnchor = selection?.location
+            if let selection { dragGranularity = .word(selection) }
         } else if event.clickCount == 1,
                   event.modifierFlags.intersection([.shift, .option, .command, .control]).isEmpty,
                   let selection, selection.length > 0,
@@ -114,7 +117,7 @@ extension TextInputView {
             return
         }
         extendDragSelection(to: point)
-        updateDragAutoscroll(pointerY: point.y)
+        updateDragAutoscroll(pointer: point)
     }
 
     /// Extends the block or linear selection being dragged to `point`.
@@ -124,16 +127,42 @@ extension TextInputView {
             return
         }
         collapseMultiSelectionToPrimary()
-        let anchor = selectionAnchor ?? selection?.location ?? 0
-        if let index = characterIndex(at: point) {
-            setSelectedRange(from: anchor, to: index)
+        guard let index = characterIndex(at: point) else { return }
+        switch dragGranularity {
+        case .character:
+            setSelectedRange(from: selectionAnchor ?? selection?.location ?? 0, to: index)
+        case .word(let origin):
+            extendDragSelection(from: origin, toUnit: wordRange(at: index), under: index)
+        case .paragraph(let origin):
+            extendDragSelection(from: origin, toUnit: paragraphRange(at: index), under: index)
         }
     }
 
-    /// Starts the autoscroll timer while the pointer is past the viewport's top or bottom, stops it otherwise.
-    private func updateDragAutoscroll(pointerY: CGFloat) {
-        let delta = DragAutoscroll.delta(pointerY: pointerY, minY: viewport.minY, maxY: viewport.maxY)
-        guard delta != 0 else {
+    /// Extends a drag that began with a double or triple click from the word or paragraph it began on to the one
+    /// under the pointer. The first one always stays selected, whichever side of it the pointer is on.
+    private func extendDragSelection(from origin: NSRange, toUnit unit: NSRange?, under index: Int) {
+        // Between words the pointer itself is the edge.
+        let unit = unit.flatMap { index >= $0.location && index <= $0.upperBound ? $0 : nil } ?? NSRange(location: index, length: 0)
+        let head: Int
+        if index < origin.location {
+            selectionAnchor = origin.upperBound
+            head = min(unit.location, origin.location)
+        } else {
+            selectionAnchor = origin.location
+            head = index <= origin.upperBound ? origin.upperBound : max(unit.upperBound, origin.upperBound)
+        }
+        setSelectedRange(from: selectionAnchor ?? origin.location, to: head)
+    }
+
+    /// The part of the viewport that shows text; the gutter covers the leading edge.
+    private var dragVisibleRect: CGRect {
+        let gutterWidth = min(gutterContainerView.isHidden ? 0 : gutterContainerView.frame.width, viewport.width)
+        return CGRect(x: viewport.minX + gutterWidth, y: viewport.minY, width: viewport.width - gutterWidth, height: viewport.height)
+    }
+
+    /// Starts the autoscroll timer while the pointer is past an edge of the visible text, stops it otherwise.
+    private func updateDragAutoscroll(pointer: CGPoint) {
+        guard DragAutoscroll.delta(pointer: pointer, visibleRect: dragVisibleRect) != .zero else {
             stopDragAutoscroll()
             return
         }
@@ -162,8 +191,8 @@ extension TextInputView {
             return
         }
         var point = readPointer()
-        let delta = DragAutoscroll.delta(pointerY: point.y, minY: viewport.minY, maxY: viewport.maxY)
-        guard delta != 0 else {
+        let delta = DragAutoscroll.delta(pointer: point, visibleRect: dragVisibleRect)
+        guard delta != .zero else {
             stopDragAutoscroll()
             return
         }
@@ -194,8 +223,7 @@ extension TextInputView {
         if let pendingPoint = pendingOptionClickPoint {
             pendingOptionClickPoint = nil
             if let index = characterIndex(at: pendingPoint) {
-                addSelection(at: index)
-                selectionAnchor = index
+                toggleCaret(at: index)
             }
         }
         if selection?.length == 0 {
@@ -582,29 +610,33 @@ extension TextInputView {
     }
 
     private func selectWord(at point: CGPoint) {
-        guard let position = closestPosition(to: point) else {
-            return
+        if let index = characterIndex(at: point), let range = wordRange(at: index) {
+            selection = range
         }
-        let start = tokenizer.position(from: position, toBoundary: .word, inDirection: .backward) ?? position
-        let end = tokenizer.position(from: position, toBoundary: .word, inDirection: .forward) ?? position
-        guard let startIndex = (start as? IndexedPosition)?.index,
-              let endIndex = (end as? IndexedPosition)?.index else {
-            return
-        }
-        selection = NSRange(location: startIndex, length: endIndex - startIndex)
     }
 
     private func selectParagraph(at point: CGPoint) {
-        guard let position = closestPosition(to: point) else {
-            return
+        if let index = characterIndex(at: point), let range = paragraphRange(at: index) {
+            selection = range
         }
-        let start = tokenizer.position(from: position, toBoundary: .paragraph, inDirection: .backward) ?? position
-        let end = tokenizer.position(from: position, toBoundary: .paragraph, inDirection: .forward) ?? position
-        guard let startIndex = (start as? IndexedPosition)?.index,
-              let endIndex = (end as? IndexedPosition)?.index else {
-            return
+    }
+
+    private func wordRange(at index: Int) -> NSRange? {
+        range(of: .word, at: index)
+    }
+
+    private func paragraphRange(at index: Int) -> NSRange? {
+        range(of: .paragraph, at: index)
+    }
+
+    private func range(of granularity: EditorTextGranularity, at index: Int) -> NSRange? {
+        let position = IndexedPosition(index: index)
+        let start = tokenizer.position(from: position, toBoundary: granularity, inDirection: .backward) ?? position
+        let end = tokenizer.position(from: position, toBoundary: granularity, inDirection: .forward) ?? position
+        guard let start = (start as? IndexedPosition)?.index, let end = (end as? IndexedPosition)?.index, end >= start else {
+            return nil
         }
-        selection = NSRange(location: startIndex, length: endIndex - startIndex)
+        return NSRange(location: start, length: end - start)
     }
 
     /// Performs a keymap action the editor core owns. Returns `false` for actions that need a
@@ -950,7 +982,7 @@ extension TextInputView {
                 newGoals[result.location] = result.x
                 moved.append(NSRange(location: result.location, length: 0))
             }
-            applySelectedRanges(MultiSelectionController.normalize(moved))
+            applyMappedSelections(moved)
         } else if let current = selection {
             let from = current.length > 0 ? (direction == .up ? current.location : current.upperBound) : current.location
             let result = target(from: from, goalX: goals[from])
@@ -958,7 +990,7 @@ extension TextInputView {
             updateSelection(anchor: result.location, activeLocation: result.location, extending: false)
         }
         pageGoalX = newGoals
-        delegate?.textInputView(self, didRequestScrollBy: delta)
+        delegate?.textInputView(self, didRequestScrollBy: CGPoint(x: 0, y: delta))
     }
 
     private func moveSelectionByCharacter(in direction: EditorTextLayoutDirection, extending: Bool) {

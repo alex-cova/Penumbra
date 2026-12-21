@@ -53,4 +53,46 @@ final class VerticalMovementScenarioTests: XCTestCase {
             self.press(TestKeyCode.downArrow, in: textView)
         }
     }
+
+    /// The caret keeps its place on screen, so a tab counts for its width, not for one character.
+    func testMovesFollowTheScreenAcrossTabsAndWideCharacters() {
+        for (text, start) in [("\tabc\nxxxxxxxxxxxxxxxxxxxx", 3), ("中文中文x\nabcdefghijklmnop", 3), ("ab😀😀cd\nabcdefghijklmnop", 6)] {
+            let textView = makeFocusedTextView(text: text)
+            textView.selectedRange = NSRange(location: start, length: 0)
+            let x = textView.caretRect(at: start).minX
+            press(TestKeyCode.downArrow, in: textView)
+            let below = textView.selectedRange.location
+            let error = abs(textView.caretRect(at: below).minX - x)
+            for neighbour in [below - 1, below + 1] where neighbour <= (text as NSString).length {
+                XCTAssertLessThanOrEqual(error, abs(textView.caretRect(at: neighbour).minX - x) + 0.01, "\(text.debugDescription)")
+            }
+            press(TestKeyCode.upArrow, in: textView)
+            XCTAssertEqual(textView.selectedRange.location, start, "back where it began, \(text.debugDescription)")
+        }
+    }
+
+    func testMovesThroughAWrappedLineVisitEveryVisualRowOnce() {
+        let long = String(repeating: "word ", count: 40)
+        let textView = makeFocusedTextView(text: "abcdef\n\(long)\nabcdef")
+        textView.selectedRange = NSRange(location: 4, length: 0)
+        let x = textView.caretRect(at: 4).minX
+        var lastY = textView.caretRect(at: 4).minY
+        while textView.selectedRange.location < 7 + long.count + 1 {
+            press(TestKeyCode.downArrow, in: textView)
+            let rect = textView.caretRect(at: textView.selectedRange.location)
+            XCTAssertGreaterThan(rect.minY, lastY)
+            guard rect.minY > lastY else { return }
+            XCTAssertEqual(rect.minX, x, accuracy: 12)
+            lastY = rect.minY
+        }
+        XCTAssertEqual(textView.selectedRange.location, 7 + long.count + 1 + 4)
+    }
+
+    func testAddingCaretsThroughAShortLineKeepsTheColumn() {
+        let textView = makeFocusedTextView(text: "abcdef\nab\nabcdef")
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        textView.addCaretBelow()
+        textView.addCaretBelow()
+        XCTAssertEqual(textView.selectedRanges.map(\.location), [5, 9, 15])
+    }
 }

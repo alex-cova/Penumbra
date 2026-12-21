@@ -144,7 +144,7 @@ final class MultiSelectionTests: XCTestCase {
     func testAddSelectionAppendsNonEmptyRangeRatherThanReplacing() {
         let controller = MultiSelectionController()
         controller.setSelections([NSRange(location: 0, length: 0)])
-        XCTAssertTrue(controller.addSelection(NSRange(location: 5, length: 3)))
+        controller.setSelections(controller.selections + [NSRange(location: 5, length: 3)])
         XCTAssertEqual(controller.selections, [
             NSRange(location: 0, length: 0),
             NSRange(location: 5, length: 3)

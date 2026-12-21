@@ -3865,11 +3865,14 @@ extension TextView: TextInputViewDelegate {
         }
     }
 
-    func textInputView(_ view: TextInputView, didRequestScrollBy deltaY: CGFloat) {
-        let maximum = max(max(contentSize.height, view.contentSize.height) - bounds.height, 0)
-        let y = min(max(contentOffset.y + deltaY, 0), maximum)
-        if y != contentOffset.y {
-            contentOffset = CGPoint(x: contentOffset.x, y: y)
+    func textInputView(_ view: TextInputView, didRequestScrollBy delta: CGPoint) {
+        let maximumX = max(max(contentSize.width, view.contentSize.width) - bounds.width, 0)
+        let maximumY = max(max(contentSize.height, view.contentSize.height) - bounds.height, 0)
+        // An axis with no delta keeps its offset, even one outside these limits (an inset, a bounce).
+        let offset = CGPoint(x: delta.x == 0 ? contentOffset.x : min(max(contentOffset.x + delta.x, 0), maximumX),
+                             y: delta.y == 0 ? contentOffset.y : min(max(contentOffset.y + delta.y, 0), maximumY))
+        if offset != contentOffset {
+            contentOffset = offset
         }
     }
 

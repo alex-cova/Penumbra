@@ -18,6 +18,12 @@ enum DragAutoscroll {
         return 0
     }
 
+    /// The same for both axes.
+    static func delta(pointer: CGPoint, visibleRect: CGRect) -> CGPoint {
+        CGPoint(x: delta(pointerY: pointer.x, minY: visibleRect.minX, maxY: visibleRect.maxX),
+                y: delta(pointerY: pointer.y, minY: visibleRect.minY, maxY: visibleRect.maxY))
+    }
+
     private static func step(forDistance distance: CGFloat) -> CGFloat {
         min(2 + distance * 0.3, maximumStep)
     }

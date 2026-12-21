@@ -21,12 +21,10 @@ final class CoalescedUndoRecord {
     /// The selections this record puts back when it runs. The record registered by an undo (the redo)
     /// restores the selections that were current when the undo ran, so undo followed by redo returns
     /// to exactly the state before the undo, as single edits always did.
-    let restore: [NSRange]
-    let restorePrimaryIndex: Int
+    let restore: SelectionSet
 
-    init(restore: [NSRange], restorePrimaryIndex: Int) {
+    init(restore: SelectionSet) {
         self.restore = restore
-        self.restorePrimaryIndex = restorePrimaryIndex
     }
 }
 
@@ -36,7 +34,7 @@ extension TextInputView {
     @discardableResult
     func beginCoalescedUndo(restore: [NSRange], primaryIndex: Int) -> Bool {
         guard coalescedUndo == nil else { return false }
-        coalescedUndo = CoalescedUndoRecord(restore: restore, restorePrimaryIndex: primaryIndex)
+        coalescedUndo = CoalescedUndoRecord(restore: selectionsToRestore(restore, primaryIndex: primaryIndex))
         beginBatchedSelectionOverlayUpdates()
         return true
     }
@@ -65,7 +63,7 @@ extension TextInputView {
     /// and applies the selection once.
     private func replayCoalescedUndo(_ record: CoalescedUndoRecord) {
         imeMarkedRange = nil
-        let counterpart = CoalescedUndoRecord(restore: selectedRanges, restorePrimaryIndex: multiSelectionController.primaryIndex)
+        let counterpart = CoalescedUndoRecord(restore: multiSelectionController.current)
         counterpart.actionName = record.actionName
         let outer = coalescedUndo
         coalescedUndo = counterpart
@@ -80,7 +78,7 @@ extension TextInputView {
         if !counterpart.inverses.isEmpty {
             registerCoalescedUndo(counterpart)
         }
-        applySelectedRanges(record.restore, primaryIndex: record.restorePrimaryIndex, notifyDelegate: false)
+        restoreSelections(record.restore)
         setNeedsLayout()
     }
 }

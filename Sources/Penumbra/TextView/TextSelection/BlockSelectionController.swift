@@ -50,7 +50,9 @@ final class BlockSelectionController {
         isStickyModeEnabled = false
     }
 
-    /// Materializes the rectangle into one `NSRange` per covered document row.
+    /// Materializes the rectangle into one range per covered, visible document row. Folded rows are left out: a
+    /// column edit must not reach text the user cannot see. Every range is reversed when the active corner is
+    /// left of the anchor, and the primary is the row nearest the active corner.
     ///
     /// Only the first visual line fragment of each document line participates — a block
     /// selection follows document lines, not wrapped visual lines, matching Xcode's behavior for
@@ -61,26 +63,31 @@ final class BlockSelectionController {
     ///   view-space x position. Callers are expected to typeset off-screen rows on demand (e.g.
     ///   via `LayoutManager.prepareLineForDisplay(atLocation:)`) and to clamp the result to the
     ///   row's own bounds, since a short row must not reach past its own end.
-    func materializedRanges(lineCount: Int, indexForXPosition: (_ row: Int, _ xPosition: CGFloat) -> Int) -> [NSRange] {
+    /// - Parameter isRowHidden: Whether a row is inside a collapsed fold.
+    func materializedSelections(lineCount: Int,
+                                isRowHidden: (_ row: Int) -> Bool,
+                                indexForXPosition: (_ row: Int, _ xPosition: CGFloat) -> Int) -> SelectionSet {
         guard let anchor, let active, lineCount > 0 else {
-            return []
+            return .empty
         }
         let startRow = max(min(anchor.lineIndex, active.lineIndex), 0)
         let endRow = min(max(anchor.lineIndex, active.lineIndex), lineCount - 1)
         guard startRow <= endRow else {
-            return []
+            return .empty
         }
         let leftX = min(anchor.xPosition, active.xPosition)
         let rightX = max(anchor.xPosition, active.xPosition)
         var ranges: [NSRange] = []
         ranges.reserveCapacity(endRow - startRow + 1)
-        for row in startRow...endRow {
+        for row in startRow...endRow where !isRowHidden(row) {
             let startIndex = indexForXPosition(row, leftX)
             let endIndex = indexForXPosition(row, rightX)
             let location = min(startIndex, endIndex)
             let length = max(startIndex, endIndex) - location
             ranges.append(NSRange(location: location, length: length))
         }
-        return ranges
+        return SelectionSet(ranges,
+                            reversed: Array(repeating: active.xPosition < anchor.xPosition, count: ranges.count),
+                            primaryIndex: active.lineIndex < anchor.lineIndex ? 0 : ranges.count - 1)
     }
 }

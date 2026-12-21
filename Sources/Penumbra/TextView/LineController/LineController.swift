@@ -1120,10 +1120,15 @@ extension LineController {
         guard let closestLineFragment = lineFragment(closestTo: point) else {
             return line.location
         }
+        return closestIndex(toX: point.x, in: closestLineFragment)
+    }
+
+    /// The document index of the caret position closest to `x` in `closestLineFragment`.
+    func closestIndex(toX x: CGFloat, in closestLineFragment: LineFragment) -> Int {
         // The line's first fragment keeps room for a line-start chip; Core Text knows only the text.
         let inset = closestLineFragment.leadingInset
-        if inset > 0, point.x < inset { return line.location }
-        let textPoint = CGPoint(x: point.x - inset, y: point.y)
+        if inset > 0, x < inset { return line.location }
+        let textPoint = CGPoint(x: x - inset, y: 0)
         var localLocation = min(
             CTLineGetStringIndexForPosition(closestLineFragment.line, textPoint) + closestLineFragment.typesetterOrigin,
             line.data.length

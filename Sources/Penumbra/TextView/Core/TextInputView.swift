@@ -17,7 +17,7 @@ protocol TextInputViewDelegate: AnyObject {
     func textInputViewDidInvalidateContentSize(_ view: TextInputView)
     func textInputViewDidRequestLayoutFlush(_ view: TextInputView)
     func textInputView(_ view: TextInputView, didProposeContentOffsetAdjustment contentOffsetAdjustment: CGPoint)
-    func textInputView(_ view: TextInputView, didRequestScrollBy deltaY: CGFloat)
+    func textInputView(_ view: TextInputView, didRequestScrollBy delta: CGPoint)
     func textInputViewDidChangeGutterWidth(_ view: TextInputView)
     func textInputViewDidBeginFloatingCursor(_ view: TextInputView)
     func textInputViewDidEndFloatingCursor(_ view: TextInputView)
@@ -63,7 +63,7 @@ final class TextInputView: EditorView {
             if sanitizedRange != _selectedRange || multiSelectionController.hasMultipleSelections {
                 notifyDelegateAboutSelectionChangeInLayoutSubviews = true
                 if !isApplyingMultipleSelectionUpdate {
-                    multiSelectionController.setSelections(sanitizedRange.map { [$0] } ?? [])
+                    setSingleSelection(sanitizedRange)
                 }
                 _selectedRange = sanitizedRange
                 if !isApplyingSnippetSelection && !isApplyingMultipleSelectionUpdate {
@@ -949,7 +949,7 @@ final class TextInputView: EditorView {
             let sanitizedRange = sanitizedSelection(newValue)
             if sanitizedRange != _selectedRange || multiSelectionController.hasMultipleSelections {
                 if !isApplyingMultipleSelectionUpdate {
-                    multiSelectionController.setSelections(sanitizedRange.map { [$0] } ?? [])
+                    setSingleSelection(sanitizedRange)
                 }
                 _selectedRange = sanitizedRange
                 if !isApplyingSnippetSelection && !isApplyingMultipleSelectionUpdate {
@@ -988,7 +988,7 @@ final class TextInputView: EditorView {
                 if !isApplyingMultipleSelectionUpdate,
                    let selectedRange = _selectedRange,
                    multiSelectionController.selections != [selectedRange] {
-                    multiSelectionController.setSelections([selectedRange])
+                    setSingleSelection(selectedRange)
                 }
                 if !isApplyingBlockSelectionUpdate, blockSelectionController.isActive, !blockSelectionController.isStickyModeEnabled {
                     blockSelectionController.end()
@@ -1383,9 +1383,14 @@ final class TextInputView: EditorView {
     private var hasDeletedTextWithPendingLayoutSubviews = false
     private var cancellables: [AnyCancellable] = []
     var selectionAnchor: Int?
-    /// Per-selection anchor/active ends kept by ``extendAllSelections(_:)``; only valid while they
-    /// still match `selectedRanges`.
-    var multiSelectionEnds: [SelectionEnds] = []
+    /// What a mouse drag extends the selection by: set by the click that started it.
+    enum DragGranularity {
+        case character
+        /// The word or paragraph the click selected, which the drag keeps.
+        case word(NSRange)
+        case paragraph(NSRange)
+    }
+    var dragGranularity = DragGranularity.character
     var isMouseSelecting = false
     var dragAutoscrollTimer: Timer?
     /// The selection undo restores for the delete in progress, when it differs from what is selected while it runs
@@ -1612,7 +1617,7 @@ final class TextInputView: EditorView {
         if hasOnlyCarets {
             copyCaretLines()
         } else if multiSelectionController.hasMultipleSelections {
-            EditorPasteboard.general.string = joinedMultiSelectionText()
+            copyAllSelections()
         } else if let selectedTextRange = selectedTextRange, let text = text(in: selectedTextRange) {
             EditorPasteboard.general.string = text
         }
@@ -1623,11 +1628,19 @@ final class TextInputView: EditorView {
             return
         }
         if EditorPasteboard.general.isLineCopy, hasOnlyCarets, string.hasSuffix("\n") || string.hasSuffix("\r") {
-            pasteLines(string)
+            pasteLines(string, pieces: EditorPasteboard.general.pieces)
             return
         }
         if multiSelectionController.hasMultipleSelections {
             let selections = multiSelectionController.selections
+            if let pieces = EditorPasteboard.general.pieces {
+                if pieces.count == selections.count {
+                    insertDistributedTextAtAllSelections(pieces.map(prepareTextForInsertion))
+                } else {
+                    insertTextAtAllSelections(prepareTextForInsertion(string))
+                }
+                return
+            }
             let clipboardLines = string.components(separatedBy: lineEndings.symbol)
             if clipboardLines.count == selections.count {
                 // Clipboard has exactly one line per caret — likely a block-copy. Distribute one
@@ -1668,7 +1681,7 @@ final class TextInputView: EditorView {
         if hasOnlyCarets {
             cutCaretLines()
         } else if multiSelectionController.hasMultipleSelections {
-            EditorPasteboard.general.string = joinedMultiSelectionText()
+            copyAllSelections()
             insertTextAtAllSelections("")
         } else if let selectedTextRange = selectedTextRange, let text = text(in: selectedTextRange) {
             EditorPasteboard.general.string = text
@@ -1678,11 +1691,9 @@ final class TextInputView: EditorView {
 
     /// The text of every selected range, in top-to-bottom document order, joined by the
     /// document's line-ending symbol — used by multi-caret/block copy and cut.
-    private func joinedMultiSelectionText() -> String {
-        multiSelectionController.selections
-            .sorted { $0.location < $1.location }
-            .map { text(in: $0) ?? "" }
-            .joined(separator: lineEndings.symbol)
+    private func copyAllSelections() {
+        EditorPasteboard.general.setPieces(multiSelectionController.selections.map { text(in: $0) ?? "" },
+                                           separator: lineEndings.symbol)
     }
 
     @objc override func selectAll(_ sender: Any?) {
@@ -2698,7 +2709,7 @@ private extension TextInputView {
         if multiSelectionController.hasMultipleSelections {
             let adjustedSelections = multiSelectionController.selections.map { foldingModel.adjustedSelection($0) }
             if adjustedSelections != multiSelectionController.selections {
-                applySelectedRanges(adjustedSelections, notifyDelegate: false)
+                applyMappedSelections(adjustedSelections, notifyDelegate: false)
             }
             return
         }
@@ -3023,11 +3034,56 @@ extension TextInputView {
 
 // MARK: - Multi Selection
 extension TextInputView {
-    func applySelectedRanges(_ ranges: [NSRange], primaryIndex: Int = 0, notifyDelegate: Bool = true) {
-        let sanitized = ranges.compactMap { sanitizedSelection($0) }
-        let normalized = MultiSelectionController.normalize(sanitized)
+    /// Sets the selections. `reversed` and `primaryIndex` refer to `ranges` in the order given; sorting and
+    /// merging keep track of them.
+    func applySelectedRanges(_ ranges: [NSRange], reversed: [Bool]? = nil, primaryIndex: Int = 0, notifyDelegate: Bool = true) {
+        let sanitized = ranges.map { sanitizedSelection($0) ?? $0 }
+        applySelections(SelectionSet(sanitized, reversed: reversed, primaryIndex: primaryIndex), notifyDelegate: notifyDelegate)
+    }
+
+    /// Sets the selections a command computed one for one from the current ones, so each keeps its direction
+    /// and the primary stays the primary. Call it while the pre-command selections are still current.
+    func applyMappedSelections(_ ranges: [NSRange], notifyDelegate: Bool = true) {
+        let current = multiSelectionController.current
+        applySelectedRanges(ranges,
+                            reversed: ranges.count == current.ranges.count ? current.reversed : nil,
+                            primaryIndex: current.primaryIndex,
+                            notifyDelegate: notifyDelegate)
+    }
+
+    /// Records `range` as the only selection. It is reversed when `selectionAnchor` is its end.
+    private func setSingleSelection(_ range: NSRange?) {
+        guard let range else {
+            multiSelectionController.set(.empty)
+            return
+        }
+        multiSelectionController.setSelections([range], reversed: [range.length > 0 && selectionAnchor == range.upperBound])
+    }
+
+    /// The selections an undo step puts back. `ranges` are in any order, `primaryIndex` counts in document order.
+    /// Before the edit is applied they are the current selections, whose directions are then kept too.
+    func selectionsToRestore(_ ranges: [NSRange], primaryIndex: Int) -> SelectionSet {
+        let current = multiSelectionController.current
+        if current.ranges.count == ranges.count {
+            if current.ranges == ranges { return current }
+            if ranges.count > 1, current.ranges == ranges.reversed() { return current }
+        }
+        return SelectionSet(ranges.sorted { $0.location < $1.location }, primaryIndex: primaryIndex)
+    }
+
+    /// Puts back selections an undo step recorded. The text is back, but a recorded offset may still be inside a
+    /// character (a caller can name any) or a fold collapsed since, so each is snapped again.
+    func restoreSelections(_ selections: SelectionSet) {
+        applySelectedRanges(selections.ranges, reversed: selections.reversed, primaryIndex: selections.primaryIndex, notifyDelegate: false)
+    }
+
+    private func applySelections(_ selections: SelectionSet, notifyDelegate: Bool) {
+        let normalized = selections.ranges
         isApplyingMultipleSelectionUpdate = true
-        multiSelectionController.setSelections(normalized, primaryIndex: primaryIndex)
+        multiSelectionController.set(selections)
+        if let primary = selections.primary {
+            selectionAnchor = selections.reversed[selections.primaryIndex] ? primary.upperBound : primary.location
+        }
         let primary = multiSelectionController.primarySelection
         if primary != _selectedRange {
             // A nil primary (normalized to an empty set) legitimately clears the selection —
@@ -3099,8 +3155,9 @@ extension TextInputView {
         guard multiSelectionController.hasMultipleSelections else {
             return
         }
-        if let primary = multiSelectionController.primarySelection {
-            applySelectedRanges([primary])
+        let current = multiSelectionController.current
+        if let primary = current.primary {
+            applySelectedRanges([primary], reversed: [current.reversed[current.primaryIndex]])
         }
     }
 
@@ -3110,7 +3167,7 @@ extension TextInputView {
     /// the snapshot reflects the real pre-mutation state (one range) rather than an empty array.
     private func pushCaretHistory() {
         if multiSelectionController.selections.isEmpty, let primary = selection {
-            multiSelectionController.setSelections([primary])
+            setSingleSelection(primary)
         }
         multiSelectionController.pushHistory()
     }
@@ -3118,10 +3175,30 @@ extension TextInputView {
     func addSelection(at location: Int) {
         let range = sanitizedSelection(NSRange(location: location, length: 0)) ?? NSRange(location: location, length: 0)
         pushCaretHistory()
-        guard multiSelectionController.addSelection(range) else {
+        let current = multiSelectionController.current
+        applySelectedRanges(current.ranges + [range], reversed: current.reversed + [false], primaryIndex: current.primaryIndex)
+    }
+
+    /// ⌥-click: adds a caret, or removes the selection that is already there unless it is the only one.
+    func toggleCaret(at location: Int) {
+        let current = multiSelectionController.current
+        guard current.ranges.count > 1,
+              let index = current.ranges.firstIndex(where: { location >= $0.location && location <= $0.upperBound }) else {
+            addSelection(at: location)
             return
         }
-        applySelectedRanges(multiSelectionController.selections, primaryIndex: multiSelectionController.primaryIndex)
+        pushCaretHistory()
+        removeSelection(at: index)
+    }
+
+    /// Drops one of several selections. When it was the primary, the one before it (or the first) takes over.
+    private func removeSelection(at index: Int) {
+        let current = multiSelectionController.current
+        var (ranges, reversed) = (current.ranges, current.reversed)
+        ranges.remove(at: index)
+        reversed.remove(at: index)
+        let primary = index <= current.primaryIndex ? current.primaryIndex - 1 : current.primaryIndex
+        applySelectedRanges(ranges, reversed: reversed, primaryIndex: max(primary, 0))
     }
 
     func addSelectionsOnEachLine() {
@@ -3186,105 +3263,89 @@ extension TextInputView {
     }
 
     func selectNextOccurrence() {
-        if selection?.length == 0,
-           let wordRange = SelectNextOccurrence.wordRange(at: selection?.location ?? 0, documentLength: stringView.length, tokenizer: tokenizer) {
-            pushCaretHistory()
-            applySelectedRanges([wordRange])
-            return
-        }
-        guard let queryRange = selection, queryRange.length > 0,
-              let query = text(in: queryRange), !query.isEmpty else {
-            return
-        }
-        var ranges = selectedRanges.filter { $0.length == queryRange.length }
-        if ranges.isEmpty {
-            ranges = [queryRange]
-        }
-        let searchStart = ranges.map(\.upperBound).max() ?? queryRange.upperBound
-        guard let next = SelectNextOccurrence.nextMatch(for: query,
-                                                          length: queryRange.length,
-                                                          in: occurrenceSource(),
-                                                          after: searchStart) else {
-            return
-        }
-        guard !ranges.contains(where: { $0.location == next.location }) else {
-            return
-        }
-        ranges.append(next)
-        pushCaretHistory()
-        applySelectedRanges(ranges)
+        addOccurrence(forward: true)
     }
 
-    /// The mirror of ``selectNextOccurrence()``: with a caret it selects the word, otherwise it adds the closest
-    /// match before the earliest selected occurrence and makes it the primary selection. No-op at the first one.
+    /// The mirror of ``selectNextOccurrence()``: adds the closest match before the primary selection.
     func selectPreviousOccurrence() {
+        addOccurrence(forward: false)
+    }
+
+    /// With a caret, selects its word. Otherwise adds the closest match after (or before) the primary selection
+    /// that is not selected yet, continuing from the other end of the document, and makes it the primary, so
+    /// the view follows it and the next press goes on from there. No-op when every match is selected.
+    private func addOccurrence(forward: Bool) {
         if selection?.length == 0,
            let wordRange = SelectNextOccurrence.wordRange(at: selection?.location ?? 0, documentLength: stringView.length, tokenizer: tokenizer) {
             pushCaretHistory()
             applySelectedRanges([wordRange])
             return
         }
-        guard let queryRange = selection, queryRange.length > 0,
-              let query = text(in: queryRange), !query.isEmpty else {
+        guard let primary = selection, primary.length > 0,
+              let added = unselectedOccurrence(of: primary, forward: forward) else {
             return
         }
-        var ranges = selectedRanges.filter { $0.length == queryRange.length }
-        if ranges.isEmpty {
-            ranges = [queryRange]
-        }
-        let searchEnd = ranges.map(\.location).min() ?? queryRange.location
-        guard let previous = SelectNextOccurrence.previousMatch(for: query,
-                                                                  length: queryRange.length,
-                                                                  in: occurrenceSource(),
-                                                                  before: searchEnd),
-              !ranges.contains(where: { $0.location == previous.location }) else {
-            return
-        }
-        ranges.append(previous)
+        // Selections that are not occurrences (another length) are dropped, as they always were.
+        let ranges = selectedRanges.filter { $0.length == primary.length }
         pushCaretHistory()
-        applySelectedRanges(ranges.sorted { $0.location < $1.location },
-                            primaryIndex: ranges.sorted { $0.location < $1.location }.firstIndex(of: previous) ?? 0)
+        applySelectedRanges(ranges + [added], primaryIndex: ranges.count)
     }
 
-    /// Replaces the most recently added occurrence range (the one with the highest `location`,
-    /// since `selectNextOccurrence()` always searches forward from the maximum upper bound) with
-    /// the next match after it, rather than appending — lets you skip a match you don't want to
-    /// rename without losing the ones already selected. No-op with fewer than two ranges.
+    /// The closest match of the text in `origin`, after or before it and then around the end of the document,
+    /// that overlaps no selection.
+    private func unselectedOccurrence(of origin: NSRange, forward: Bool) -> NSRange? {
+        guard let query = text(in: origin), !query.isEmpty else {
+            return nil
+        }
+        let source = occurrenceSource()
+        let taken = selectedRanges
+        func overlapsSelection(_ range: NSRange) -> Bool {
+            var (low, high) = (0, taken.count)
+            while low < high {
+                let middle = (low + high) / 2
+                if taken[middle].upperBound <= range.location { low = middle + 1 } else { high = middle }
+            }
+            return low < taken.count && taken[low].location < range.upperBound
+        }
+        var location = forward ? origin.upperBound : origin.location
+        var wrapped = false
+        while true {
+            let match = forward
+                ? SelectNextOccurrence.nextMatch(for: query, length: origin.length, in: source, after: location)
+                : SelectNextOccurrence.previousMatch(for: query, length: origin.length, in: source, before: location)
+            if let match, !wrapped || (forward ? match.location < origin.location : match.location > origin.location) {
+                if !overlapsSelection(match) { return match }
+                location = forward ? match.upperBound : match.location
+            } else if wrapped {
+                return nil
+            } else {
+                wrapped = true
+                location = forward ? 0 : stringView.length
+            }
+        }
+    }
+
+    /// Replaces the occurrence added last (the primary) with the next match, so a match can be left out without
+    /// losing the others. No-op with fewer than two selections.
     func skipCurrentOccurrence() {
-        var ranges = selectedRanges
-        guard ranges.count > 1, let mostRecent = ranges.max(by: { $0.location < $1.location }) else {
+        let current = multiSelectionController.current
+        guard current.ranges.count > 1, let primary = current.primary, primary.length > 0,
+              let next = unselectedOccurrence(of: primary, forward: true) else {
             return
         }
-        let query = text(in: mostRecent) ?? ""
-        guard !query.isEmpty else {
-            return
-        }
-        let searchStart = mostRecent.upperBound
-        guard let next = SelectNextOccurrence.nextMatch(for: query,
-                                                          length: mostRecent.length,
-                                                          in: occurrenceSource(),
-                                                          after: searchStart),
-              !ranges.contains(where: { $0.location == next.location }) else {
-            return
-        }
-        ranges.removeAll { $0.location == mostRecent.location && $0.length == mostRecent.length }
-        ranges.append(next)
+        var ranges = current.ranges
+        ranges[current.primaryIndex] = next
         pushCaretHistory()
-        applySelectedRanges(ranges)
+        applySelectedRanges(ranges, primaryIndex: current.primaryIndex)
     }
 
-    /// Removes the most recently added occurrence (the one with the highest `location`, as in
-    /// ``skipCurrentOccurrence()``) and makes the last remaining selection primary. No-op with
-    /// fewer than two selections.
+    /// Removes the occurrence added last (the primary). No-op with fewer than two selections.
     func unselectLastOccurrence() {
-        var ranges = selectedRanges
-        guard ranges.count > 1, let last = ranges.max(by: { $0.location < $1.location }) else {
+        guard multiSelectionController.hasMultipleSelections else {
             return
         }
-        ranges.removeAll { $0 == last }
-        let primary = ranges.indices.max(by: { ranges[$0].location < ranges[$1].location }) ?? 0
         pushCaretHistory()
-        applySelectedRanges(ranges, primaryIndex: primary)
+        removeSelection(at: multiSelectionController.primaryIndex)
     }
 
     /// Moves every caret to the bracket matching the one it touches, or to just after the
@@ -3329,7 +3390,7 @@ extension TextInputView {
             return
         }
         pushCaretHistory()
-        applySelectedRanges(matches)
+        applySelectedRanges(matches, primaryIndex: matches.firstIndex { $0.location >= queryRange.location } ?? 0)
     }
 
     /// Adds a new caret one visual line above the topmost caret (`.up`) or below the bottommost
@@ -3342,6 +3403,9 @@ extension TextInputView {
             : carets.max(by: { $0.location < $1.location }) else {
             return
         }
+        // Adding carets through a short line keeps the x the run started from, like moving one does.
+        beginVerticalMoves(from: [source.location])
+        defer { endVerticalMoves() }
         guard let newLocation = lineMovementController.location(from: source.location, in: direction, offset: 1),
               newLocation != source.location else {
             return
@@ -3362,7 +3426,7 @@ extension TextInputView {
         guard multiSelectionController.undoLastCaretChange() else {
             return
         }
-        applySelectedRanges(multiSelectionController.selections, primaryIndex: multiSelectionController.primaryIndex)
+        applySelections(multiSelectionController.current, notifyDelegate: true)
     }
 
     /// Replaces, at every selection, the range beginning `relativeStartOffset` UTF-16 units from
@@ -3399,10 +3463,7 @@ extension TextInputView {
             }
             newSelections.append(NSRange(location: newLocation, length: 0))
         }
-        applySelectedRanges(MultiSelectionController.normalize(newSelections))
-        if let primary = selection {
-            selectionAnchor = primary.length == 0 ? primary.location : primary.upperBound
-        }
+        applyMappedSelections(newSelections)
     }
 }
 
@@ -3455,13 +3516,17 @@ extension TextInputView {
         var newX = active.xPosition
         switch direction {
         case .up:
-            newRow = max(active.lineIndex - 1, 0)
+            newRow = visibleRow(from: active.lineIndex, step: -1)
         case .down:
-            newRow = min(active.lineIndex + 1, max(lineManager.lineCount - 1, 0))
+            newRow = visibleRow(from: active.lineIndex, step: 1)
         case .left, .right:
             let currentIndex = layoutManager.closestIndex(toXPosition: newX, inLineAtRow: active.lineIndex)
             let newIndex = lineMovementController.location(from: currentIndex, in: direction, offset: 1) ?? currentIndex
-            newX = caretRectService.caretRect(at: newIndex, allowMovingCaretToNextLineFragment: true).minX
+            // At either end of the row the column stops; the next character is on another row.
+            let row = lineManager.lineInfo(atRow: active.lineIndex)
+            if newIndex >= row.location, newIndex <= row.location + row.length {
+                newX = caretRectService.caretRect(at: newIndex, allowMovingCaretToNextLineFragment: true).minX
+            }
         @unknown default:
             break
         }
@@ -3469,15 +3534,32 @@ extension TextInputView {
         applyMaterializedBlockSelection()
     }
 
+    private func isRowHidden(_ row: Int) -> Bool {
+        foldingModel.isEnabled && foldingModel.isLineHidden(lineManager.lineID(atRow: row))
+    }
+
+    /// The next row up or down that is not folded away, or `row` when there is none.
+    private func visibleRow(from row: Int, step: Int) -> Int {
+        var candidate = row + step
+        while candidate >= 0, candidate < lineManager.lineCount {
+            if !isRowHidden(candidate) { return candidate }
+            candidate += step
+        }
+        return row
+    }
+
     private func applyMaterializedBlockSelection() {
-        let ranges = blockSelectionController.materializedRanges(lineCount: lineManager.lineCount) { [layoutManager] row, x in
+        let selections = blockSelectionController.materializedSelections(
+            lineCount: lineManager.lineCount,
+            isRowHidden: isRowHidden
+        ) { [layoutManager] row, x in
             layoutManager.closestIndex(toXPosition: x, inLineAtRow: row)
         }
-        guard !ranges.isEmpty else {
+        guard !selections.ranges.isEmpty else {
             return
         }
         isApplyingBlockSelectionUpdate = true
-        applySelectedRanges(ranges)
+        applySelectedRanges(selections.ranges, reversed: selections.reversed, primaryIndex: selections.primaryIndex)
         isApplyingBlockSelectionUpdate = false
     }
 }
@@ -3922,7 +4004,7 @@ extension TextInputView {
             if updateSelection {
                 _selectedRange = sanitizedSelection(NSRange(location: newRange.upperBound, length: 0))
                 if !isApplyingMultipleSelectionUpdate {
-                    multiSelectionController.setSelections(_selectedRange.map { [$0] } ?? [])
+                    setSingleSelection(_selectedRange)
                 }
             }
         }
@@ -3933,6 +4015,7 @@ extension TextInputView {
             rebasingInlayOffsets = false
             inlayHintsDidChange(editedLines: textEditResult.lineChangeSet.editedLines)
         }
+        lineMovementController.forgetGoals()
         let textChange = textEditResult.textChange
         let lineChangeSet = textEditResult.lineChangeSet
         if var markerEdit {
@@ -4253,13 +4336,12 @@ extension TextInputView {
             return
         }
         let oldSelectedRange = selectedRangeAfterUndo ?? selection
+        let oldAnchor = selectedRangeAfterUndo == nil ? selectionAnchor : nil
         // An edit that names no restore target while several carets are active (a programmatic replace,
         // a completion) must put the whole set back, not just the primary caret.
-        var selectedRangesAfterUndo = selectedRangesAfterUndo
-        var primaryIndexAfterUndo = primaryIndexAfterUndo
-        if selectedRangesAfterUndo == nil, selectedRangeAfterUndo == nil, multiSelectionController.hasMultipleSelections {
-            selectedRangesAfterUndo = multiSelectionController.selections
-            primaryIndexAfterUndo = multiSelectionController.primaryIndex
+        var selectionsAfterUndo = selectedRangesAfterUndo.map { selectionsToRestore($0, primaryIndex: primaryIndexAfterUndo) }
+        if selectionsAfterUndo == nil, selectedRangeAfterUndo == nil, multiSelectionController.hasMultipleSelections {
+            selectionsAfterUndo = multiSelectionController.current
         }
         timedUndoManager.beginUndoGrouping()
         timedUndoManager.setActionName(actionName)
@@ -4271,9 +4353,10 @@ extension TextInputView {
             // registers its own undo step with the *same* pre-batch set, so however many of them
             // the grouped undo replays, the caret set that lands is that same full pre-batch set —
             // not just the primary caret, which is what a single `NSRange` restore would collapse to.
-            if let selectedRangesAfterUndo, !selectedRangesAfterUndo.isEmpty {
-                textInputView.applySelectedRanges(selectedRangesAfterUndo, primaryIndex: primaryIndexAfterUndo, notifyDelegate: false)
+            if let selectionsAfterUndo, !selectionsAfterUndo.ranges.isEmpty {
+                textInputView.restoreSelections(selectionsAfterUndo)
             } else {
+                if let oldAnchor { textInputView.selectionAnchor = oldAnchor }
                 textInputView.selection = oldSelectedRange
             }
         }
@@ -4334,10 +4417,10 @@ extension TextInputView {
             replaceText(in: range, with: text, selectedRangesAfterUndo: originalSelections, primaryIndexAfterUndo: primaryIndex, updateSelection: false)
             appendCaret(at: range.location + text.utf16.count, afterEditChangingLengthBy: text.utf16.count - range.length, to: &newSelections)
         }
-        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
         endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(finalSelections, notifyDelegate: false)
+        // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
+        applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
@@ -4361,9 +4444,11 @@ extension TextInputView {
             return
         }
         imeMarkedRange = nil
+        // Read before the first site: each one below assigns the single selection it leaves behind.
+        let primaryIndex = multiSelectionController.primaryIndex
         timedUndoManager.beginIsolatedUndoGrouping()
-        pendingMultiSelectionUndoRestore = (selections, multiSelectionController.primaryIndex)
-        let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: multiSelectionController.primaryIndex)
+        pendingMultiSelectionUndoRestore = (selections, primaryIndex)
+        let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
         for selection in selections {
             let lengthBefore = stringView.length
@@ -4375,10 +4460,10 @@ extension TextInputView {
                         to: &newSelections)
         }
         pendingMultiSelectionUndoRestore = nil
-        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
         endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(finalSelections, notifyDelegate: false)
+        // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
+        applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
@@ -4412,12 +4497,11 @@ extension TextInputView {
                 appendCaret(selection, afterEditChangingLengthBy: 0, to: &newSelections)
             }
         }
-        let finalSelections = MultiSelectionController.normalize(newSelections.ranges.sorted { $0.location < $1.location })
         if edits {
             endCoalescedUndo(started: coalescing)
             timedUndoManager.endUndoGrouping()
         }
-        applySelectedRanges(finalSelections, notifyDelegate: false)
+        applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
         if edits {
             delegate?.textInputViewDidChange(self)
@@ -4487,12 +4571,11 @@ extension TextInputView {
             } ?? NSRange(location: range.location + insertedLength, length: 0)
             appendCaret(caret, afterEditChangingLengthBy: insertedLength - range.length, to: &newSelections)
         }
-        let finalSelections = MultiSelectionController.normalize(newSelections.ranges)
         endCoalescedUndo(started: coalescing)
         if isolatedUndo {
             timedUndoManager.endUndoGrouping()
         }
-        applySelectedRanges(finalSelections, primaryIndex: primaryIndex, notifyDelegate: false)
+        applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
@@ -4524,6 +4607,14 @@ extension TextInputView {
         guard !deleteOperations.isEmpty else {
             return
         }
+        // Two carets in one run of indentation can both reach back to the same stop. Each keeps only what
+        // is after the caret before it, so no character is deleted twice.
+        for index in deleteOperations.indices.dropLast() {
+            let (range, previousEnd) = (deleteOperations[index].deleteRange, deleteOperations[index + 1].deleteRange.upperBound)
+            if range.location < previousEnd {
+                deleteOperations[index] = (NSRange(location: previousEnd, length: range.upperBound - previousEnd), previousEnd)
+            }
+        }
         guard deleteOperations.allSatisfy({ shouldChangeText(in: $0.deleteRange, replacementText: "") }) else {
             return
         }
@@ -4542,10 +4633,10 @@ extension TextInputView {
         for selection in selections where selection.length == 0 && selection.location == 0 {
             newSelections.appendFinal(selection)
         }
-        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
         endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(finalSelections, notifyDelegate: false)
+        // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
+        applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -4555,6 +4646,7 @@ extension TextInputView {
 
     private func deleteForwardAtAllSelections() {
         let selections = multiSelectionController.selections.sorted { $0.location > $1.location }
+        var newSelections = CaretShiftAccumulator()
         var deleteOperations: [(deleteRange: NSRange, caretLocation: Int)] = []
         for selection in selections {
             if selection.length > 0 {
@@ -4562,6 +4654,8 @@ extension TextInputView {
                 continue
             }
             guard selection.location < stringView.length else {
+                // Nothing to delete at the end of the document, but the caret stays.
+                newSelections.append(selection, afterEditChangingLengthBy: 0)
                 continue
             }
             let deleteRange = stringView.rangeOfComposedCharacterSequence(at: selection.location)
@@ -4576,7 +4670,6 @@ extension TextInputView {
         timedUndoManager.beginIsolatedUndoGrouping()
         let primaryIndex = multiSelectionController.primaryIndex
         let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
-        var newSelections = CaretShiftAccumulator()
         for operation in deleteOperations {
             replaceText(in: operation.deleteRange,
                        with: "",
@@ -4585,10 +4678,10 @@ extension TextInputView {
                        updateSelection: false)
             appendCaret(at: operation.caretLocation, afterEditChangingLengthBy: -operation.deleteRange.length, to: &newSelections)
         }
-        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
         endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(finalSelections, notifyDelegate: false)
+        // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
+        applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -4725,7 +4818,7 @@ extension TextInputView {
         guard !newSelections.isEmpty else {
             return
         }
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location })
+        applyMappedSelections(newSelections)
     }
 
     /// Maps a pre-edit (row, column) to its post-edit document offset, using the per-row delta
@@ -4829,7 +4922,7 @@ extension TextInputView {
             selection = result.selections[0]
             selectionAnchor = result.selections[0].location
         } else {
-            applySelectedRanges(MultiSelectionController.normalize(result.selections), primaryIndex: primaryIndex)
+            applySelectedRanges(result.selections, primaryIndex: primaryIndex)
         }
     }
 
@@ -4953,7 +5046,7 @@ extension TextInputView {
             selection = newSelections[0]
             selectionAnchor = newSelections[0].location
         } else {
-            applySelectedRanges(MultiSelectionController.normalize(newSelections))
+            applyMappedSelections(newSelections)
         }
     }
 
@@ -5048,7 +5141,7 @@ extension TextInputView {
                 carets.append(NSRange(location: job.originalCaret + shift + movedByThisLine, length: 0))
                 shift += appended
             }
-            applySelectedRanges(carets, notifyDelegate: false)
+            applyMappedSelections(carets, notifyDelegate: false)
             if let primary = selection {
                 selectionAnchor = primary.location
             }
@@ -5065,7 +5158,7 @@ extension TextInputView {
             shift += appended
         }
         if placed.allSatisfy({ !$0.separates }) {
-            applySelectedRanges(placed.map { NSRange(location: $0.caret, length: 0) }, notifyDelegate: false)
+            applyMappedSelections(placed.map { NSRange(location: $0.caret, length: 0) }, notifyDelegate: false)
             if let primary = selection {
                 selectionAnchor = primary.location
             }
@@ -5089,7 +5182,7 @@ extension TextInputView {
             }
             delta += stringView.length - lengthBefore
         }
-        applySelectedRanges(finalCarets, notifyDelegate: false)
+        applySelectedRanges(finalCarets, primaryIndex: primaryIndex, notifyDelegate: false)
         if let primary = selection {
             selectionAnchor = primary.location
         }
@@ -5235,7 +5328,7 @@ extension TextInputView {
         guard !newSelections.isEmpty else {
             return
         }
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location })
+        applyMappedSelections(newSelections)
     }
 }
 
@@ -5265,7 +5358,7 @@ extension TextInputView {
         }
         pushCaretHistory()
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
-        applySelectedRanges(newRanges)
+        applyMappedSelections(newRanges)
     }
 
     /// Inserts a copy of every line touched by the current selection immediately below it, in one
@@ -5333,7 +5426,7 @@ extension TextInputView {
         guard !newSelections.isEmpty else {
             return
         }
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location })
+        applyMappedSelections(newSelections)
     }
 
     /// Deletes every line touched by the current selection, in one undo step (⌘⌫). Each
@@ -5409,7 +5502,7 @@ extension TextInputView {
         if newSelections.isEmpty {
             newSelections = [NSRange(location: 0, length: 0)]
         }
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location })
+        applyMappedSelections(newSelections)
     }
 
     /// Downward row shift a caret at `row` receives from `duplicateSelectedLines()`: the height of
@@ -5513,7 +5606,7 @@ extension TextInputView {
             selection = newSelections[0]
             selectionAnchor = newSelections[0].location
         } else {
-            applySelectedRanges(newSelections.sorted { $0.location < $1.location })
+            applyMappedSelections(newSelections)
         }
     }
 
@@ -5659,7 +5752,7 @@ extension TextInputView {
             return
         }
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location })
+        applyMappedSelections(newSelections)
     }
 }
 
@@ -6212,7 +6305,7 @@ extension TextInputView {
             selection = newSelections[0]
             selectionAnchor = newSelections[0].location
         } else {
-            applySelectedRanges(MultiSelectionController.normalize(newSelections))
+            applyMappedSelections(newSelections)
         }
     }
 }
@@ -6327,7 +6420,7 @@ extension TextInputView {
                 selection = ranges[0]
                 selectionAnchor = ranges[0].location
             } else if !ranges.isEmpty {
-                applySelectedRanges(MultiSelectionController.normalize(ranges), notifyDelegate: true)
+                applySelectedRanges(ranges, notifyDelegate: true)
             }
         case .finished(let caret):
             snippetSession = nil

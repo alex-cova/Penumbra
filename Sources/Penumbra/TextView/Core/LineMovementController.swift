@@ -13,26 +13,30 @@ final class LineMovementController {
         self.lineControllerStorage = lineControllerStorage
     }
 
-    /// Goal column: the column a caret had before a run of vertical moves, keyed by where the last move left it.
-    /// A move up or down from a caret that is still where the previous move put it uses that column instead of
-    /// the column it is at now, so passing through a short line does not lose it. A caret anywhere else (moved
-    /// sideways, clicked, edited) starts again from its own column. The columns are UTF-16 offsets within the
-    /// line fragment, like the movement itself.
-    private var goalColumns: [Int: Int] = [:]
-    private var pendingGoalColumns: [Int: Int] = [:]
+    /// Goal x: where a caret was across its line fragment before a run of vertical moves, keyed by where the last
+    /// move left it. A move up or down from a caret that is still where the previous move put it aims for that x
+    /// instead of its current one, so passing through a short line does not lose it, and tabs and wide glyphs line
+    /// up. A caret anywhere else (moved sideways, clicked, edited) starts again from its own x.
+    private var goals: [Int: CGFloat] = [:]
+    private var pendingGoals: [Int: CGFloat] = [:]
+
+    /// Call when the text or its layout changes: an x measured before means nothing after.
+    func forgetGoals() {
+        goals.removeAll()
+    }
 
     /// Call before a batch of vertical moves (one per caret) with the carets' current active locations; keeps
     /// the goals of the carets that have not moved since.
     func beginVerticalMoves(from carets: [Int]) {
         let live = Set(carets)
-        goalColumns = goalColumns.filter { live.contains($0.key) }
-        pendingGoalColumns = [:]
+        goals = goals.filter { live.contains($0.key) }
+        pendingGoals = [:]
     }
 
     /// Call after the batch: the results of these moves become the goals of the next one.
     func endVerticalMoves() {
-        goalColumns = pendingGoalColumns
-        pendingGoalColumns = [:]
+        goals = pendingGoals
+        pendingGoals = [:]
     }
 
     func location(from location: Int, in direction: EditorTextLayoutDirection, offset: Int) -> Int? {
@@ -109,61 +113,61 @@ private extension LineMovementController {
     }
 
     private func recordGoal(from location: Int, to newLocation: Int?) {
-        guard let newLocation, let goal = goalColumns[location] ?? fragmentColumn(at: location) else { return }
-        pendingGoalColumns[newLocation] = goal
+        guard let newLocation, let goal = goals[location] ?? fragmentX(at: location) else { return }
+        pendingGoals[newLocation] = goal
     }
 
-    /// The offset of `location` within its line fragment.
-    private func fragmentColumn(at location: Int) -> Int? {
+    /// The x of a caret at `location` within its line fragment.
+    private func fragmentX(at location: Int) -> CGFloat? {
         guard let line = lineManager.line(containingCharacterAt: location) else { return nil }
-        let lineLocalLocation = max(min(location - line.location, line.data.totalLength), 0)
-        let lineController = typesetLineController(for: line, toLocation: lineLocalLocation)
-        guard let node = lineController.lineFragmentNode(containingCharacterAt: lineLocalLocation) else { return nil }
-        return lineLocalLocation - node.location
+        let localLocation = max(min(location - line.location, line.data.totalLength), 0)
+        let lineController = typesetLineController(for: line, toLocation: localLocation)
+        guard let fragment = lineController.lineFragmentNode(containingCharacterAt: localLocation)?.data.lineFragment else { return nil }
+        return lineController.caretX(in: fragment, atLocalOffset: min(localLocation, line.data.length), beforeInlayHint: false)
     }
 
     private func locationForMoving(lineOffset: Int, fromLineContainingCharacterAt location: Int) -> Int {
         guard let line = lineManager.line(containingCharacterAt: location) else {
             return location
         }
-        let lineLocalLocation = max(min(location - line.location, line.data.totalLength), 0)
-        let lineController = typesetLineController(for: line, toLocation: lineLocalLocation)
-        guard let lineFragmentNode = lineController.lineFragmentNode(containingCharacterAt: lineLocalLocation) else {
+        let localLocation = max(min(location - line.location, line.data.totalLength), 0)
+        let lineController = typesetLineController(for: line, toLocation: localLocation)
+        guard let fragmentNode = lineController.lineFragmentNode(containingCharacterAt: localLocation),
+              let x = goals[location] ?? fragmentX(at: location) else {
             return location
         }
-        let lineFragmentLocalLocation = goalColumns[location] ?? (lineLocalLocation - lineFragmentNode.location)
-        return locationForMoving(lineOffset: lineOffset, fromLocation: lineFragmentLocalLocation, inLineFragmentAt: lineFragmentNode.index, of: line)
+        if lineOffset < 0 {
+            return locationForMovingUpwards(lineOffset: -lineOffset, toX: x, inLineFragmentAt: fragmentNode.index, of: line)
+        } else if lineOffset > 0 {
+            return locationForMovingDownwards(lineOffset: lineOffset, toX: x, inLineFragmentAt: fragmentNode.index, of: line)
+        } else {
+            return location
+        }
     }
 
-    private func locationForMoving(lineOffset: Int,
-                                   fromLocation location: Int,
-                                   inLineFragmentAt lineFragmentIndex: Int,
-                                   of line: DocumentLineNode) -> Int {
-        if lineOffset < 0 {
-            return locationForMovingUpwards(lineOffset: abs(lineOffset), fromLocation: location, inLineFragmentAt: lineFragmentIndex, of: line)
-        } else if lineOffset > 0 {
-            return locationForMovingDownwards(lineOffset: lineOffset, fromLocation: location, inLineFragmentAt: lineFragmentIndex, of: line)
-        } else {
-            // lineOffset is 0 so we shouldn't change the line
-            let lineController = typesetLineController(for: line, toLocation: line.data.totalLength)
-            let destinationLineFragmentNode = lineController.lineFragmentNode(atIndex: lineFragmentIndex)
-            let lineLocation = line.location
-            let preferredLocation = lineLocation + destinationLineFragmentNode.location + location
-            let lineFragmentMaximumLocation = lineLocation + destinationLineFragmentNode.location + destinationLineFragmentNode.value
-            let lineMaximumLocation = lineLocation + line.data.length
-            let maximumLocation = min(lineFragmentMaximumLocation, lineMaximumLocation)
-            return min(preferredLocation, maximumLocation)
+    /// The caret location closest to `x` in one fragment of `line`. In a wrapped line the end of a fragment is
+    /// drawn as the start of the next, so a caret aimed past the end stops before the fragment's last character.
+    private func location(closestToX x: CGFloat, inLineFragmentAt index: Int, of line: DocumentLineNode) -> Int {
+        let lineController = typesetLineController(for: line, toLocation: line.data.totalLength)
+        guard let fragment = lineController.lineFragmentNode(atIndex: index).data.lineFragment else {
+            return line.location
         }
+        let location = lineController.closestIndex(toX: x, in: fragment)
+        let end = line.location + fragment.range.upperBound
+        guard index < lineController.numberOfLineFragments - 1, location >= end, fragment.range.length > 0 else {
+            return min(location, line.location + line.data.length)
+        }
+        return stringView.rangeOfComposedCharacterSequence(at: end - 1).location
     }
 
     private func locationForMovingUpwards(lineOffset: Int,
-                                          fromLocation location: Int,
+                                          toX x: CGFloat,
                                           inLineFragmentAt lineFragmentIndex: Int,
                                           of line: DocumentLineNode) -> Int {
         let takeLineCount = min(lineFragmentIndex, lineOffset)
         let remainingLineOffset = lineOffset - takeLineCount
         guard remainingLineOffset > 0 else {
-            return locationForMoving(lineOffset: 0, fromLocation: location, inLineFragmentAt: lineFragmentIndex - takeLineCount, of: line)
+            return location(closestToX: x, inLineFragmentAt: lineFragmentIndex - takeLineCount, of: line)
         }
         let lineIndex = line.index
         guard lineIndex > 0 else {
@@ -177,20 +181,20 @@ private extension LineMovementController {
         let numberOfLineFragments = numberOfLineFragments(in: previousLine)
         let newLineFragmentIndex = numberOfLineFragments - 1
         return locationForMovingUpwards(lineOffset: remainingLineOffset - 1,
-                                        fromLocation: location,
+                                        toX: x,
                                         inLineFragmentAt: newLineFragmentIndex,
                                         of: previousLine)
     }
 
     private func locationForMovingDownwards(lineOffset: Int,
-                                            fromLocation location: Int,
+                                            toX x: CGFloat,
                                             inLineFragmentAt lineFragmentIndex: Int,
                                             of line: DocumentLineNode) -> Int {
         let numberOfLineFragments = numberOfLineFragments(in: line)
         let takeLineCount = min(numberOfLineFragments - lineFragmentIndex - 1, lineOffset)
         let remainingLineOffset = lineOffset - takeLineCount
         guard remainingLineOffset > 0 else {
-            return locationForMoving(lineOffset: 0, fromLocation: location, inLineFragmentAt: lineFragmentIndex + takeLineCount, of: line)
+            return location(closestToX: x, inLineFragmentAt: lineFragmentIndex + takeLineCount, of: line)
         }
         let lineIndex = line.index
         guard lineIndex < lineManager.lineCount - 1 else {
@@ -201,7 +205,7 @@ private extension LineMovementController {
         while let foldingModel, foldingModel.isLineHidden(nextLine.id), nextLine.index < lineManager.lineCount - 1 {
             nextLine = lineManager.line(atRow: nextLine.index + 1)
         }
-        return locationForMovingDownwards(lineOffset: remainingLineOffset - 1, fromLocation: location, inLineFragmentAt: 0, of: nextLine)
+        return locationForMovingDownwards(lineOffset: remainingLineOffset - 1, toX: x, inLineFragmentAt: 0, of: nextLine)
     }
 
     private func numberOfLineFragments(in line: DocumentLineNode) -> Int {

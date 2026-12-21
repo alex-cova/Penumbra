@@ -46,7 +46,7 @@ final class TextSegmenter {
             }
         }
         let documentRange = NSRange(location: 0, length: stringView.length)
-        return MultiSelectionController.normalize(allRanges).map { $0.capped(to: documentRange) }
+        return MultiSelectionController.normalize(allRanges, mergingTouching: true).map { $0.capped(to: documentRange) }
     }
 
     /// One range from the start of the first touched paragraph to the end of the last one. Empty

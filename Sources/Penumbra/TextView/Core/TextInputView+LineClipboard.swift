@@ -25,12 +25,11 @@ extension TextInputView {
     func copyCaretLines() -> Bool {
         let rows = caretRows
         guard !rows.isEmpty else { return false }
-        var text = ""
-        for row in rows {
+        let pieces = rows.map { row -> String in
             let line = lineManager.line(atRow: row)
-            text += (stringView.substring(in: NSRange(location: line.location, length: line.data.length)) ?? "") + lineEndings.symbol
+            return (stringView.substring(in: NSRange(location: line.location, length: line.data.length)) ?? "") + lineEndings.symbol
         }
-        EditorPasteboard.general.setString(text, isLineCopy: true)
+        EditorPasteboard.general.setPieces(pieces, separator: "", isLineCopy: true)
         return true
     }
 
@@ -40,21 +39,20 @@ extension TextInputView {
     }
 
     /// Inserts `string` (lines, each ending in a line break) at the start of every caret's line; each caret stays
-    /// on the character it was on.
-    func pasteLines(_ string: String) {
-        let prepared = prepareTextForInsertion(string)
-        let insertedLength = (prepared as NSString).length
+    /// on the character it was on. With as many `pieces` as caret lines, each line gets its own piece.
+    func pasteLines(_ string: String, pieces: [String]?) {
         let rows = caretRows
-        let starts = rows.map { lineManager.line(atRow: $0).location }
-        let carets = selectedRanges.sorted { $0.location < $1.location }
-        let primary = selection
-        insertTextAtAllSelections(prepared, at: starts.map { NSRange(location: $0, length: 0) })
-        // Each earlier line start that received text pushes the caret later in the document down by one paste.
+        let starts = rows.map { lineManager.location(ofRow: $0) }
+        let texts = pieces.flatMap { $0.count == rows.count ? $0 : nil } ?? Array(repeating: string, count: rows.count)
+        let prepared = texts.map(prepareTextForInsertion)
+        let carets = selectedRanges
+        let primaryIndex = multiSelectionController.primaryIndex
+        guard replaceRangesAtAllSelections(zip(starts, prepared).map { (NSRange(location: $0, length: 0), $1) }) else { return }
+        // Each line start at or before a caret that received text pushes it down by that text.
         let moved = carets.map { caret -> NSRange in
-            let before = starts.filter { $0 <= caret.location }.count
-            return NSRange(location: caret.location + before * insertedLength, length: 0)
+            let shift = zip(starts, prepared).reduce(0) { $1.0 <= caret.location ? $0 + $1.1.utf16.count : $0 }
+            return NSRange(location: caret.location + shift, length: 0)
         }
-        let primaryIndex = primary.flatMap { p in carets.firstIndex { $0.location == p.location } } ?? 0
-        applySelectedRanges(MultiSelectionController.normalize(moved), primaryIndex: min(primaryIndex, moved.count - 1))
+        applySelectedRanges(moved, primaryIndex: primaryIndex)
     }
 }

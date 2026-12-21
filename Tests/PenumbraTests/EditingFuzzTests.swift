@@ -37,7 +37,14 @@ final class EditingFuzzTests: XCTestCase {
 
     // MARK: - Driver
 
-    private struct Snapshot { var text: String; var selections: [NSRange] }
+    private struct Snapshot {
+        var text: String
+        var selections: [NSRange]
+        /// Index into `selections`.
+        var primary = 0
+        /// Parallel to `selections`; empty means none is reversed.
+        var reversed: [Bool] = []
+    }
 
     @discardableResult
     private func run(seed: UInt64) -> Bool {
@@ -49,6 +56,7 @@ final class EditingFuzzTests: XCTestCase {
 
         let textView = makeFocusedTextView(text: "")
         textView.undoManager?.removeAllActions()
+        let input = textView.window!.firstResponder as! TextInputView
         // Each seed builds a window and a view; close it so a long run does not pile them up.
         defer {
             // A code-created NSWindow releases itself on close by default; ARC would release it a second time.
@@ -78,8 +86,12 @@ final class EditingFuzzTests: XCTestCase {
                 var picked: [NSRange] = []
                 for _ in 0 ..< wanted * 3 where picked.count < wanted {
                     let candidate = randomRange()
-                    if picked.allSatisfy({ candidate.upperBound < $0.location || candidate.location > $0.upperBound })
-                        && !picked.contains(where: { $0.location == candidate.location }) {
+                    // Two non-empty selections may touch; a caret may not touch anything, or it would merge.
+                    if picked.allSatisfy({ other in
+                        candidate.upperBound < other.location || candidate.location > other.upperBound
+                            || (candidate.length > 0 && other.length > 0
+                                && (candidate.upperBound == other.location || candidate.location == other.upperBound))
+                    }) {
                         picked.append(candidate)
                     }
                 }
@@ -87,7 +99,7 @@ final class EditingFuzzTests: XCTestCase {
             }
             /// Applies `replacement(range)` at every selection of the model, bottom-up, and returns the new text
             /// and the carets placed after each replacement.
-            func applyAtEverySelection(_ replacement: (NSRange) -> (range: NSRange, text: String)) -> (String, [NSRange]) {
+            func applyAtEverySelection(_ replacement: (NSRange) -> (range: NSRange, text: String)) -> Snapshot {
                 var text = model.text as NSString
                 var shift = 0
                 var carets: [NSRange] = []
@@ -101,8 +113,12 @@ final class EditingFuzzTests: XCTestCase {
                 }
                 // Carets that land on the same position are one caret (`MultiSelectionController` normalization).
                 var distinct: [NSRange] = []
-                for caret in carets where distinct.last != caret { distinct.append(caret) }
-                return (text as String, distinct)
+                var primary = 0
+                for (index, caret) in carets.enumerated() {
+                    if distinct.last != caret { distinct.append(caret) }
+                    if index == model.primary { primary = distinct.count - 1 }
+                }
+                return Snapshot(text: text as String, selections: distinct, primary: primary)
             }
 
             switch random.next() % 12 {
@@ -110,8 +126,7 @@ final class EditingFuzzTests: XCTestCase {
                 let text = randomText().replacingOccurrences(of: "\r\n", with: "x").replacingOccurrences(of: "\n", with: "y")
                 log.append("type \(text.debugDescription) over \(model.selections)")
                 undoStack.append(model); redoStack.removeAll()
-                let (newText, carets) = applyAtEverySelection { ($0, text) }
-                model = Snapshot(text: newText, selections: carets)
+                model = applyAtEverySelection { ($0, text) }
                 textView.insertText(text)
                 textView.undoManager?.endUndoGrouping()
             case 3 ..< 5: // replace an arbitrary range (any text, including line breaks), then collapse to one caret
@@ -125,29 +140,31 @@ final class EditingFuzzTests: XCTestCase {
                 textView.undoManager?.endUndoGrouping()
                 // Where a programmatic replace leaves the selections is not specified, so the model does not
                 // predict it: pin one caret, and let the invariants check that whatever the view did is valid.
-                model.selections = [NSRange(location: range.location + (normalized as NSString).length, length: 0)]
+                model = Snapshot(text: model.text, selections: [NSRange(location: range.location + (normalized as NSString).length, length: 0)])
                 textView.selectedRanges = model.selections
             case 5 ..< 7: // move the caret(s) / select
                 let selections = randomSelections()
-                log.append("select \(selections)")
-                model.selections = selections
-                textView.selectedRanges = selections
+                let primary = Int(random.next() % UInt64(selections.count))
+                let reversed = selections.map { $0.length > 0 && random.next() % 2 == 0 }
+                log.append("select \(selections) primary \(primary) reversed \(reversed)")
+                model = Snapshot(text: model.text, selections: selections, primary: primary, reversed: reversed)
+                input.applySelectedRanges(selections, reversed: reversed, primaryIndex: primary)
             case 7: // delete: selections are removed, an empty caret removes the grapheme before it
                 log.append("delete at \(model.selections)")
                 let previous = model
                 let before = boundaries
-                let (newText, carets) = applyAtEverySelection { selection in
+                let edited = applyAtEverySelection { selection in
                     if selection.length > 0 { return (selection, "") }
                     guard selection.location > 0, let index = before.firstIndex(of: selection.location), index > 0 else {
                         return (selection, "")
                     }
                     return (NSRange(location: before[index - 1], length: selection.location - before[index - 1]), "")
                 }
-                model = Snapshot(text: newText, selections: carets)
+                model = edited
                 textView.deleteBackward()
                 textView.undoManager?.endUndoGrouping()
                 // A delete that removed nothing (caret at the start) registers no undo step.
-                if newText != previous.text {
+                if edited.text != previous.text {
                     undoStack.append(previous)
                     redoStack.removeAll()
                 }
@@ -183,6 +200,11 @@ final class EditingFuzzTests: XCTestCase {
                       validBoundaries.contains(range.location), validBoundaries.contains(range.upperBound) else {
                     return fail("selection \(range) is out of bounds or inside a grapheme cluster of \(model.text.debugDescription)", step: step)
                 }
+            }
+            let current = input.multiSelectionController.current
+            let expectedReversed = model.reversed.isEmpty ? model.selections.map { _ in false } : model.reversed
+            guard current.primaryIndex == model.primary, current.reversed == expectedReversed else {
+                return fail("primary \(current.primaryIndex) reversed \(current.reversed), model \(model.primary) \(expectedReversed), at \(viewSelections)", step: step)
             }
             guard viewSelections == model.selections else {
                 return fail("selections differ: view \(viewSelections) model \(model.selections) in \(model.text.debugDescription)", step: step)

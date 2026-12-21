@@ -44,10 +44,7 @@ extension TextInputView {
             let location = target(reference) ?? (range.length > 0 ? reference : range.location)
             return NSRange(location: location, length: 0)
         }
-        applySelectedRanges(MultiSelectionController.normalize(newSelections))
-        if let primary = selection {
-            selectionAnchor = primary.length == 0 ? primary.location : primary.upperBound
-        }
+        applyMappedSelections(newSelections)
     }
 
     /// A keyboard caret move turns a column drag into plain carets, as in IntelliJ outside
@@ -71,10 +68,7 @@ extension TextInputView {
             let line = lineManager.lineInfo(atRow: row)
             return NSRange(location: line.location + line.length, length: 0)
         }
-        applySelectedRanges(carets, notifyDelegate: false)
-        if let primary = selection {
-            selectionAnchor = primary.location
-        }
+        applyMappedSelections(carets, notifyDelegate: false)
         insertText(lineEndings.symbol)
     }
 }

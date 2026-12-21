@@ -196,7 +196,10 @@ final class CaretNavigationKeyTests: XCTestCase {
 
         send(keyEvent(keyCode: KeyCode.rightArrow, flags: .shift), to: textView)
         send(keyEvent(keyCode: KeyCode.rightArrow, flags: .shift), to: textView)
-        XCTAssertEqual(textView.selectedRanges, [NSRange(location: 0, length: 4)])
+        XCTAssertEqual(textView.selectedRanges, [NSRange(location: 0, length: 2), NSRange(location: 2, length: 2)],
+                       "selections that only touch stay separate")
+        send(keyEvent(keyCode: KeyCode.rightArrow, flags: .shift), to: textView)
+        XCTAssertEqual(textView.selectedRanges, [NSRange(location: 0, length: 4)], "overlapping ones merge")
     }
 
     // MARK: - ⌥⌫
