@@ -21,7 +21,7 @@ final class IDEGitStatusStashTests: XCTestCase, @unchecked Sendable {
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
         }
-        try await write("a.txt", "base\n")
+        try write("a.txt", "base\n")
         _ = try await runner.run(["add", "a.txt"], in: directory)
         _ = try await runner.run(["commit", "-q", "-m", "base"], in: directory)
     }

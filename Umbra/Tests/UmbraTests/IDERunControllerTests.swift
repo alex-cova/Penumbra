@@ -51,18 +51,16 @@ final class IDERunControllerTests: XCTestCase, @unchecked Sendable {
     private var host: FakeHost!
     private var run: IDERunController!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("run-controller-\(UUID().uuidString)")
         let project = directory.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        MainActor.assumeIsolated {
-            host = FakeHost(root: project, store: directory.appendingPathComponent("store.json"))
-            run = IDERunController()
-            run.attach(host: host)
-        }
+        host = FakeHost(root: project, store: directory.appendingPathComponent("store.json"))
+        run = IDERunController()
+        run.attach(host: host)
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
     }
 

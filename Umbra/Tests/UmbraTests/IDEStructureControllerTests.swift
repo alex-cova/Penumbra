@@ -28,7 +28,7 @@ final class IDEStructureControllerTests: XCTestCase {
     private var host: FakeHost!
     private var structure: IDEStructureController!
 
-    override func setUp() {
+    override func setUp() async throws {
         host = FakeHost(root: URL(fileURLWithPath: "/tmp/umbra-structure"))
         structure = IDEStructureController(settle: DocumentSettleCoordinator())
         structure.attach(host: host)

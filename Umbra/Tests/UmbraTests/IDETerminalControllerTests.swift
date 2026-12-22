@@ -31,7 +31,7 @@ final class IDETerminalControllerTests: XCTestCase {
     private var host: FakeHost!
     private var terminal: IDETerminalController!
 
-    override func setUp() {
+    override func setUp() async throws {
         panel = IDEBottomPanelModel()
         host = FakeHost()
         terminal = IDETerminalController(bottomPanel: panel)

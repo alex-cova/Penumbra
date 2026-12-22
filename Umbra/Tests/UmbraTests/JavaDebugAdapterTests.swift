@@ -7,7 +7,7 @@ import XCTest
 /// a JDK and the built adapter jar; without them the tests skip rather than fail.
 final class JavaDebugAdapterTests: XCTestCase {
     /// One adapter process, talked to over its JSON-lines protocol.
-    private final class Adapter {
+    private final class Adapter: @unchecked Sendable {
         private let process = Process()
         private let input = Pipe()
         private let condition = NSCondition()

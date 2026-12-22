@@ -27,7 +27,7 @@ final class IDERefactoringControllerTests: XCTestCase {
     private var host: FakeHost!
     private var refactorings: IDERefactoringController!
 
-    override func setUp() {
+    override func setUp() async throws {
         host = FakeHost()
         refactorings = IDERefactoringController(workbench: EditorWorkbench())
         refactorings.attach(host: host)

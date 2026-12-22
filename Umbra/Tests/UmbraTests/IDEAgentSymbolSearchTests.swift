@@ -118,8 +118,8 @@ final class IDEAgentSymbolToolTests: XCTestCase {
     }
 
     func testTheLimitCapsRowsAndSaysSo() async {
-        let many = (1...30).map {
-            IDEAgentSymbol(name: "Item\($0)", qualifiedName: "demo.Item\($0)", kind: "class", isType: true, detail: nil, fileURL: file, line: $0, utf16Offset: 0)
+        let many = (1...30).map { (line: Int) in
+            IDEAgentSymbol(name: "Item\(line)", qualifiedName: "demo.Item\(line)", kind: "class", isType: true, detail: nil, fileURL: file, line: line, utf16Offset: 0)
         }
         let tool = IDEFindSymbolTool(search: FakeSearch(all: many))
         let defaulted = await runTool(tool, root: project, #"{"query":"Item"}"#)

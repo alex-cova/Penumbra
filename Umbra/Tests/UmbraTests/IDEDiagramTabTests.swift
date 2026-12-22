@@ -192,9 +192,10 @@ final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
 
     func testAGradleFailureIsShownAndRetryRecovers() async throws {
         let session = makeSession(.gradleModules)
-        var succeed = false
+        @MainActor final class LoadToggle { var succeed = false }
+        let toggle = LoadToggle()
         session.load = { request, _ in
-            if succeed {
+            if toggle.succeed {
                 return IDEDiagramDocumentBuilder.load(
                     from: GradleDependencyGraph(
                         rootKey: "project::",
@@ -210,7 +211,7 @@ final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
         try await waitUntil { if case .failed = session.state { return true } else { return false } }
         XCTAssertEqual(session.state, .failed("not synced"))
 
-        succeed = true
+        toggle.succeed = true
         session.refresh()
         try await waitUntil { session.state == .ready }
         XCTAssertEqual(session.document.nodes.map(\.kind), [.project])

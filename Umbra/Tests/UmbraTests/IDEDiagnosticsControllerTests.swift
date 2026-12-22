@@ -29,7 +29,7 @@ final class IDEDiagnosticsControllerTests: XCTestCase {
     private var diagnostics: IDEDiagnosticsController!
     private let shown = URL(fileURLWithPath: "/tmp/umbra-diagnostics/A.java")
 
-    override func setUp() {
+    override func setUp() async throws {
         workbench = EditorWorkbench()
         let document = WorkbenchDocument(displayName: "A.java")
         document.url = shown

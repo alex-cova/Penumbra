@@ -38,7 +38,7 @@ final class IDETabsControllerTests: XCTestCase {
     private var host: FakeHost!
     private var tabs: IDETabsController!
 
-    override func setUp() {
+    override func setUp() async throws {
         workbench = EditorWorkbench()
         host = FakeHost()
         tabs = IDETabsController(workbench: workbench)

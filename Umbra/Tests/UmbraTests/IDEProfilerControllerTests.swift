@@ -29,7 +29,7 @@ final class IDEProfilerControllerTests: XCTestCase {
     private var host: FakeHost!
     private var controller: IDEProfilerController!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("profiler-controller-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appendingPathComponent("app"), withIntermediateDirectories: true)
         host = FakeHost(root: root)
@@ -38,7 +38,7 @@ final class IDEProfilerControllerTests: XCTestCase {
         controller.attach(host: host)
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: root)
     }
 

@@ -199,7 +199,7 @@ final class IDEBottomPanelLayoutTests: XCTestCase {
         XCTAssertEqual(model.visibleTabIDs, [tabs[0].id, tabs[2].id, tabs[1].id])
         model.drop(tabs[1].id, onto: tabs[0].id, at: .center)
         XCTAssertEqual(model.visibleTabIDs, [tabs[1].id, tabs[2].id, tabs[0].id])
-        model.closeTab(tabs[2].id)
+        _ = model.closeTab(tabs[2].id)
         model.drop(tabs[2].id, onto: tabs[0].id, at: .center)
         XCTAssertFalse(model.visibleTabIDs.contains(tabs[2].id), "a closed tab is not dropped")
     }

@@ -32,7 +32,7 @@ final class IDEDiffControllerTests: XCTestCase {
     private var pasteboard: NSPasteboard!
     private var diffs: IDEDiffController!
 
-    override func setUp() {
+    override func setUp() async throws {
         workbench = EditorWorkbench()
         host = FakeHost()
         host.workbench = workbench
@@ -41,7 +41,7 @@ final class IDEDiffControllerTests: XCTestCase {
         diffs.attach(host: host)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         pasteboard.releaseGlobally()
     }
 

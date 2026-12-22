@@ -129,9 +129,12 @@ final class IDEDiffTabTests: XCTestCase, @unchecked Sendable {
             case .revision: return .failed("no git")
             }
         }
-        var asked = 0
-        var answer = false
-        session.confirmOverwrite = { _ in asked += 1; return answer }
+        @MainActor final class OverwritePrompt {
+            var asked = 0
+            var answer = false
+        }
+        let prompt = OverwritePrompt()
+        session.confirmOverwrite = { _ in prompt.asked += 1; return prompt.answer }
         viewer.show(session, preferences: IDEPreferences.shared)
         defer { viewer.detach(session) }
         await waitForCondition(timeout: 2) { session.chunks.count == 1 }
@@ -139,13 +142,13 @@ final class IDEDiffTabTests: XCTestCase, @unchecked Sendable {
         viewer.applyLeftToRight(chunk: 0, append: false)
         try "someone else\n".write(to: file, atomically: true, encoding: .utf8)
         session.save()
-        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(prompt.asked, 1)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "someone else\n", "Cancel wrote anyway")
         XCTAssertTrue(session.isRightDirty)
 
-        answer = true
+        prompt.answer = true
         session.save()
-        XCTAssertEqual(asked, 2)
+        XCTAssertEqual(prompt.asked, 2)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "one\ntwo\nthree\n")
         XCTAssertFalse(session.isRightDirty)
     }
