@@ -29,3 +29,6 @@ __pycache__/
 
 # Launch profiles (Scripts/profile-launch.sh)
 /build/launch-traces/
+.build-perf-base/
+.build-perf-opt1/
+Umbra/.build-release-test/
