@@ -14,6 +14,8 @@ public enum SwiftExpectedType {
     /// A call's argument list read from the text, for the moment the tree has no node for it
     /// (`paint(.|)`): the callee, which argument the caret is in, and its label.
     private static func findInText(at byte: Int, parsed: SwiftParsed, resolver: SwiftResolver) async -> String? {
+        if let returned = singleExpressionResult(at: byte, parsed: parsed, resolver: resolver) { return returned }
+        if let assigned = await assignmentTarget(at: byte, parsed: parsed, resolver: resolver) { return assigned }
         guard let site = SwiftCallSite.find(parsed: parsed, at: byte) else { return nil }
         let overloads = await resolver.callees(of: site.callee, at: site.calleeStart)
         guard let chosen = site.compatible(overloads.map(\.declaration)).first,
@@ -22,6 +24,34 @@ public enum SwiftExpectedType {
         // A top-level function has no owner; a member's `Self` is the type it was found on.
         let owner = overloads.first { $0.declaration.nameBytes == chosen.nameBytes }?.owner
         return SwiftResolver.replacingSelf(SwiftTypeNames.unwrappedOptional(typeName), with: owner)
+    }
+
+    /// `{ .| }` as the whole body of a function: the function's result type.
+    private static func singleExpressionResult(at byte: Int, parsed: SwiftParsed, resolver: SwiftResolver) -> String? {
+        let bytes = Array(parsed.text.utf8)
+        var back = min(byte, bytes.count)
+        while back > 0, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[back - 1]) { back -= 1 }
+        guard let function = parsed.model.enclosingMember(at: byte), function.kind == .function,
+              back == function.bodyBytes.lowerBound, let result = function.typeName else { return nil }
+        return SwiftTypeNames.unwrappedOptional(
+            SwiftResolver.replacingSelf(result, with: resolver.enclosingTypeName(at: byte))
+        )
+    }
+
+    /// `value = .|`, read from the text: the tree has no assignment until the right side exists.
+    private static func assignmentTarget(at byte: Int, parsed: SwiftParsed, resolver: SwiftResolver) async -> String? {
+        let bytes = Array(parsed.text.utf8)
+        func skippingSpaces(_ from: Int) -> Int {
+            var position = from
+            while position > 0, bytes[position - 1] == 0x20 || bytes[position - 1] == 0x09 { position -= 1 }
+            return position
+        }
+        let equals = skippingSpaces(min(byte, bytes.count))
+        // A lone `=`, not the end of `==`, `!=`, `<=` or a compound assignment.
+        guard equals > 1, bytes[equals - 1] == 0x3D, !"=!<>+-*/%&|^~".utf8.contains(bytes[equals - 2]),
+              let target = SwiftSite.textChain(endingAt: skippingSpaces(equals - 1), bytes: bytes),
+              case .instance(let type) = await resolver.value(of: target.chain, at: target.start) else { return nil }
+        return SwiftTypeNames.unwrappedOptional(type)
     }
 
     private static func findInTree(at byte: Int, parsed: SwiftParsed, resolver: SwiftResolver) async -> String? {
