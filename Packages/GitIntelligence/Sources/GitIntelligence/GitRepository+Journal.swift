@@ -138,9 +138,12 @@ extension GitRepository {
             case (nil, nil):
                 break
             }
-            if let after = change.after, !(try await remoteBranchesContaining(after)).isEmpty {
-                let names = (try await remoteBranchesContaining(after)).prefix(2).joined(separator: ", ")
-                warnings.append("\(change.name) at \(after.prefix(7)) is already on \(names). Undoing it here does not touch the remote, and sharing the result will need a force push.")
+            if let after = change.after {
+                let remotes = await remoteBranchesContaining(after)
+                if !remotes.isEmpty {
+                    let names = remotes.prefix(2).joined(separator: ", ")
+                    warnings.append("\(change.name) at \(after.prefix(7)) is already on \(names). Undoing it here does not touch the remote, and sharing the result will need a force push.")
+                }
             }
         }
 
