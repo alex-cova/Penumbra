@@ -462,6 +462,8 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
             guard textView.stringViewObjectIdentifier == identity, textView.contentGeneration == generation else {
                 continue
             }
+            // The edits would be refused; do not switch the editor's line ending without them.
+            guard !textView.isComposingText else { return }
             // The editor converts inserted line breaks to its own ending, which would put back the
             // ones `end_of_line` rewrote. The project names the file's ending, so later typing uses it too.
             if let ending {

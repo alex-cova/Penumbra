@@ -2888,6 +2888,12 @@ public struct DocumentTextExport: Sendable {
         textInputView.hasMarkedText()
     }
 
+    /// Ends a composition, keeping its text as typed. For an edit the user asked for at the caret, such as
+    /// accepting a completion.
+    func endComposition() {
+        textInputView.endComposition()
+    }
+
     /// True while Tab / Shift-Tab cycle snippet placeholders.
     public var hasActiveSnippetSession: Bool {
         textInputView.hasActiveSnippetSession

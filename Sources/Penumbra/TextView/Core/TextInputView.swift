@@ -1377,6 +1377,8 @@ final class TextInputView: EditorView {
     /// The marked text at every caret, in document order, while an input method composes with
     /// several carets. `imeMarkedRange` is the primary caret's.
     var multiCaretMarkedRanges: [NSRange]?
+    /// The edit being made is the input method's own, which sets the marked range itself.
+    private var isApplyingMarkedText = false
     private var floatingCaretView: FloatingCaretView?
     private var insertionPointColorBeforeFloatingBegan: NSColor = .label
     private var maximumLeadingCharacterPairComponentLength = 0
@@ -1658,8 +1660,11 @@ final class TextInputView: EditorView {
         if let selectedTextRange = selectedTextRange {
             var preparedText = prepareTextForInsertion(string)
             if reindentsPastedText, let selection = selection, let indent = reindentTarget(forPasteAt: selection.location) {
+                let next = stringView.substring(in: NSRange(location: selection.upperBound,
+                                                            length: min(1, stringView.length - selection.upperBound))) ?? ""
                 preparedText = PasteReindenter.reindent(preparedText, targetIndent: indent,
-                                                        tabWidth: indentStrategy.tabLength, lineBreak: lineEndings.symbol)
+                                                        tabWidth: indentStrategy.tabLength, lineBreak: lineEndings.symbol,
+                                                        isFollowedByText: !next.isEmpty && !Self.containsLineBreak(next))
             }
             replace(selectedTextRange, withText: preparedText)
         }
@@ -3839,6 +3844,9 @@ extension TextInputView {
         guard !batchReplaceSet.replacements.isEmpty else {
             return
         }
+        let composition = compositionSurviving(batchReplaceSet.replacements.map {
+            ($0.range.nonNegativeLength, ($0.text as NSString).length)
+        })
         var oldLinePosition: LinePosition?
         if let oldSelectedRange = selection {
             oldLinePosition = lineManager.linePosition(at: oldSelectedRange.location)
@@ -3889,6 +3897,10 @@ extension TextInputView {
         if let oldLinePosition = oldLinePosition {
             // By restoring the selected range using the old line position we can better preserve the old selected language.
             moveCaret(to: oldLinePosition)
+        }
+        if let composition {
+            restoreComposition(composition)
+            applySelectedRanges(composition.selections, primaryIndex: composition.primaryIndex)
         }
     }
 
@@ -3957,6 +3969,7 @@ extension TextInputView {
                              updateSelection: Bool = true) {
         let range = snappingToScalarBoundaries(range)
         let nsNewString = newString as NSString
+        let composition = compositionSurviving([(range, nsNewString.length)])
         lastReplaceEditRange = range
         lastReplaceNewString = newString
         indentController.enterScanCache?.textWillChange(from: range.location)
@@ -4005,7 +4018,9 @@ extension TextInputView {
         // had a moment ago. Snap it after the mutation so that offset is measured in the new text.
         EditorPerformanceTrace.shared.measure(.caret) {
             if updateSelection {
-                _selectedRange = sanitizedSelection(NSRange(location: newRange.upperBound, length: 0))
+                // An edit elsewhere leaves the caret in the text being composed.
+                let caret = composition?.selections[composition?.primaryIndex ?? 0]
+                _selectedRange = sanitizedSelection(caret ?? NSRange(location: newRange.upperBound, length: 0))
                 if !isApplyingMultipleSelectionUpdate {
                     setSingleSelection(_selectedRange)
                 }
@@ -4063,6 +4078,12 @@ extension TextInputView {
         }
         EditorPerformanceTrace.shared.measure(.visibleLayout) {
             applyLineChangesToLayoutManager(lineChangeSet)
+        }
+        if let composition {
+            restoreComposition(composition)
+            if updateSelection, composition.selections.count > 1 {
+                applySelectedRanges(composition.selections, primaryIndex: composition.primaryIndex, notifyDelegate: false)
+            }
         }
         if updateSelection {
             // The caret was assigned before the text changed, so the notification from
@@ -5791,7 +5812,9 @@ extension TextInputView {
             return
         }
         imeMarkedRange = markedText.isEmpty ? nil : NSRange(location: range.location, length: markedText.utf16.count)
+        isApplyingMarkedText = true
         replaceText(in: range, with: markedText)
+        isApplyingMarkedText = false
         // The selected range passed to setMarkedText(_:selectedRange:) is local to the marked range.
         let preferredSelectedRange = NSRange(location: range.location + markedSelectedRange.location, length: markedSelectedRange.length)
         _selectedRange = sanitizedSelection(safeSelectionRange(from: preferredSelectedRange))
@@ -5824,6 +5847,56 @@ extension TextInputView {
     func unmarkText() {
         imeMarkedRange = nil
         delegate?.textInputViewDidUpdateMarkedRange(self)
+    }
+
+    /// Ends a composition from the editor's side: the marked text stays as typed, and the input method forgets it.
+    func endComposition() {
+        guard imeMarkedRange != nil else { return }
+        unmarkText()
+        inputContext?.discardMarkedText()
+    }
+
+    /// Where a composition and the selections are once edits made around it have landed.
+    private struct SurvivingComposition {
+        var marked: NSRange
+        var multiCaretMarked: [NSRange]?
+        var selections: [NSRange]
+        var primaryIndex: Int
+    }
+
+    /// Call before `edits` (non-overlapping, in the current text) change the text. Edits outside the marked text
+    /// move it, or the input method would replace the wrong characters when it commits. An edit that touches the
+    /// marked text itself ends the composition. `nil` when no composition is left to follow the edits.
+    private func compositionSurviving(_ edits: [(range: NSRange, newLength: Int)]) -> SurvivingComposition? {
+        guard let marked = imeMarkedRange, !isApplyingMarkedText else { return nil }
+        let everyMarked = multiCaretMarkedRanges ?? [marked]
+        let touchesMarkedText = edits.contains { edit in
+            everyMarked.contains { edit.range.upperBound > $0.location && edit.range.location < $0.upperBound }
+        }
+        guard !touchesMarkedText else {
+            endComposition()
+            return nil
+        }
+        func moved(_ range: NSRange) -> NSRange {
+            let delta = edits.reduce(0) { $1.range.upperBound <= range.location ? $0 + $1.newLength - $1.range.length : $0 }
+            return NSRange(location: range.location + delta, length: range.length)
+        }
+        // A selection inside marked text moves with it; at its end, an insertion right there must not push it away.
+        let selections = selectedRanges.map { selection -> NSRange in
+            guard let home = everyMarked.first(where: { $0.location <= selection.location && selection.upperBound <= $0.upperBound }) else {
+                return moved(selection)
+            }
+            return NSRange(location: moved(home).location + selection.location - home.location, length: selection.length)
+        }
+        guard !selections.isEmpty else { return nil }
+        return SurvivingComposition(marked: moved(marked), multiCaretMarked: multiCaretMarkedRanges?.map(moved),
+                                    selections: selections,
+                                    primaryIndex: min(multiSelectionController.primaryIndex, selections.count - 1))
+    }
+
+    private func restoreComposition(_ composition: SurvivingComposition) {
+        imeMarkedRange = composition.marked
+        multiCaretMarkedRanges = composition.multiCaretMarked
     }
 }
 

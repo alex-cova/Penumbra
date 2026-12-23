@@ -17,6 +17,8 @@ enum IDEWorkspaceEditTarget {
 protocol IDEWorkspaceEditHost: AnyObject {
     var editProjectRoot: URL? { get }
     func editTarget(for url: URL) async -> IDEWorkspaceEditTarget
+    /// Whether an input method is composing text in an editor that shows `url`: its buffer refuses edits.
+    func isComposingText(in url: URL) -> Bool
     /// Renames a file within its folder and retargets open tabs, like the Explorer's rename.
     func renameFile(from: URL, to: URL) throws
     /// Moves a file to another folder (and retargets open tabs).
@@ -29,6 +31,8 @@ protocol IDEWorkspaceEditHost: AnyObject {
 }
 
 extension IDEWorkspaceEditHost {
+    func isComposingText(in url: URL) -> Bool { false }
+
     func createFile(at: URL, contents: String) throws {
         throw IDEWorkspaceEditApplier.Failure.invalidEdit("this host cannot create files")
     }
@@ -87,6 +91,12 @@ struct IDEWorkspaceEditApplier {
             return result
         }
 
+        // Before anything changes: a rename that skipped one file would leave the project half renamed.
+        for url in edit.affectedURLs where host.isComposingText(in: url) {
+            result.failures[url] = TextEditApplicator.composingMessage
+        }
+        guard result.failures.isEmpty else { return result }
+
         for creation in edit.fileCreations {
             do {
                 guard let root = host.editProjectRoot else { throw Failure.noProject }
@@ -111,7 +121,10 @@ struct IDEWorkspaceEditApplier {
             do {
                 switch await host.editTarget(for: url) {
                 case .live(let textView):
-                    TextEditApplicator.apply(edits, in: textView, actionName: actionName)
+                    guard TextEditApplicator.apply(edits, in: textView, actionName: actionName) else {
+                        result.failures[url] = TextEditApplicator.composingMessage
+                        continue
+                    }
                 case .closed:
                     let rewrite = try applyOnDisk(edits, to: url)
                     onDiskRewrite?(url, rewrite.before, rewrite.after)
@@ -178,6 +191,14 @@ struct IDEWorkspaceEditApplier {
 
 extension IDEWorkspace: IDEWorkspaceEditHost {
     var editProjectRoot: URL? { project.rootURL }
+
+    func isComposingText(in url: URL) -> Bool {
+        guard let (_, document) = paneAndDocument(matching: url) else { return false }
+        return workbench.panes.contains { pane in
+            guard let host = editorHosts.peek(pane.id), host.loadedDocumentID == document.id else { return false }
+            return host.textView.isComposingText
+        }
+    }
 
     func editTarget(for url: URL) async -> IDEWorkspaceEditTarget {
         guard let (pane, document) = paneAndDocument(matching: url) else { return .closed }
