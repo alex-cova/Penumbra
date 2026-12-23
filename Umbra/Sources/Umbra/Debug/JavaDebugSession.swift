@@ -285,7 +285,7 @@ final class JavaDebugSession {
     /// clears what was removed or disabled. Does nothing without a connected adapter.
     func sync(_ breakpoints: [JavaBreakpoint], muted: Bool) async {
         guard inputHandle != nil else { return }
-        let wanted = Dictionary(breakpoints.filter(\.isEnabled).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let wanted = Dictionary(breakpoints.filter { $0.isEnabled && $0.kind != .swiftError }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for id in sentBreakpoints.keys where wanted[id] == nil {
             sentBreakpoints[id] = nil
             breakpointVerification[id] = nil

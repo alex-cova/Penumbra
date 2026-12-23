@@ -87,6 +87,7 @@ final class IDEDebuggerController {
             self?.host?.refreshExecutionLineBackgrounds()
             self?.refreshInlineDebugValues()
         }
+        dap.onBreakpointRemoved = { [weak self] id in self?.removeBreakpoint(id: id) }
         dap.onStopped = { [weak self] file, line in
             self?.host?.revealSource(file: file, line: line, selectsLine: false)
             self?.host?.refreshExecutionLineBackgrounds()
@@ -97,6 +98,35 @@ final class IDEDebuggerController {
     func reconfigureSessions() {
         guard let host else { return }
         attach(host: host)
+        updateSwiftThrowBreakpoint()
+    }
+
+    private func updateSwiftThrowBreakpoint() {
+        dap.breaksOnSwiftThrow = !breakpointStore.isMuted(project: projectRoot)
+            && breakpointStore.breakpoints(forProject: projectRoot).contains { $0.isEnabled && $0.kind == .swiftError }
+    }
+
+    /// Attaches the Swift debugger to a process that is already running.
+    func attach(to process: IDEProcessInfo) {
+        guard let host else { return }
+        guard !java.isActive, !dap.isActive else {
+            host.reportRunProblem("Stop the current debug session before attaching.")
+            return
+        }
+        reconfigureSessions()
+        dap.beginLaunch(of: process.name, verb: "Preparing")
+        host.showDebugTab()
+        let lines = enabledLineBreakpointsByPath()
+        let userPath = UserDefaults.standard.string(forKey: "umbra.lldbDapPath")
+            ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
+        Task {
+            guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
+                dap.noteFailure("lldb-dap was not found.")
+                return
+            }
+            await dap.attach(
+                adapterPath: adapter, processID: process.processID, name: process.name, lineBreakpoints: lines)
+        }
     }
 
     /// The Debug tool window shows a Java session, or a DAP one that has been started and not dismissed.
@@ -277,11 +307,11 @@ final class IDEDebuggerController {
     private var projectRoot: URL? { host?.projectRootURL }
 
     /// Enabled line breakpoints, keyed by file path. Empty while breakpoints are muted.
-    func enabledLineBreakpointsByPath() -> [String: [Int]] {
+    func enabledLineBreakpointsByPath() -> [String: [DAPLineBreakpoint]] {
         guard !breakpointsMuted else { return [:] }
-        var lines: [String: [Int]] = [:]
+        var lines: [String: [DAPLineBreakpoint]] = [:]
         for breakpoint in breakpoints where breakpoint.isEnabled && breakpoint.kind == .line && !breakpoint.filePath.isEmpty {
-            lines[breakpoint.filePath, default: []].append(breakpoint.line)
+            lines[breakpoint.filePath, default: []].append(DAPLineBreakpoint(breakpoint))
         }
         return lines
     }
@@ -310,6 +340,7 @@ final class IDEDebuggerController {
             let muted = breakpointsMuted
             Task { await java.sync(breakpoints, muted: muted) }
         }
+        updateSwiftThrowBreakpoint()
         if dap.isActive {
             let lines = enabledLineBreakpointsByPath()
             Task { await dap.setLineBreakpoints(lines) }
