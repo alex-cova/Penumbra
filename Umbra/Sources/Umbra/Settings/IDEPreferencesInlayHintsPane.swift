@@ -25,6 +25,14 @@ struct IDEPreferencesInlayHintsPane: View {
             }
         }
 
+        IDESettingsSection("Swift") {
+            IDESettingsToggle("Inferred Types", isOn: $preferences.swiftInlayTypeHints)
+            Text("From SourceKit-LSP. Language Server Hints must also be on.")
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            IDESettingsToggle("Code Vision: Usage Counts", isOn: $preferences.swiftCodeVisionUsages)
+            IDESettingsToggle("Code Vision: Implementation Counts", isOn: $preferences.swiftCodeVisionImplementations)
+        }
+
         IDESettingsSection("Java") {
             IDESettingsToggle("Parameter Names", isOn: $preferences.javaInlayHints)
             IDESettingsToggle("Inferred Variable Types", isOn: $preferences.javaInlayVariableTypes)
@@ -34,7 +42,7 @@ struct IDEPreferencesInlayHintsPane: View {
             IDETextField(text: $preferences.javaInlayExclusions, placeholder: "Excluded Java symbols", font: .body.monospaced(), axis: .vertical)
                 .lineLimit(2...6)
             Text("Enter one qualified name per line. Use * to match any text.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
         }
 
         IDESettingsSection("Java Code Vision") {
@@ -69,7 +77,7 @@ struct IDEPreferencesInlayHintsPane: View {
                 if preferences.inlayHintsEnabled && preferences.javaInlayHints {
                     Text("width:")
                         .font(preferences.inlayHintsUseEditorFont ? .caption.monospaced() : .caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
                         .padding(.horizontal, IDEAppearance.Spacing.tight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
                 }

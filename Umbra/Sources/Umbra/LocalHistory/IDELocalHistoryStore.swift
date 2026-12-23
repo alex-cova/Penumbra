@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import OSLog
 
 /// Why a revision of a file exists.
 enum IDELocalHistorySource: Codable, Equatable {
@@ -85,7 +86,10 @@ actor IDELocalHistoryStore {
         if known[path] == nil, let prior, Self.isStorable(path: path, text: prior) {
             record(path: path, text: prior, source: .baseline, at: time.addingTimeInterval(-0.001))
         }
-        let after = text.map(store)
+        // A revision whose text could not be written (a full disk) could never be opened or restored, so it is
+        // not listed. Nothing is remembered about it either: the next save tries again.
+        let after = text.flatMap(store)
+        if text != nil, after == nil { return nil }
         let isKnown = known[path] != nil
         let before: String? = known[path] ?? nil
         if label == nil, isKnown, before == after { return nil }
@@ -152,15 +156,22 @@ actor IDELocalHistoryStore {
         events.removeAll { $0.time < cutoff && $0.label == nil }
 
         var sizes = objectSizes()
-        func referenced() -> Set<String> { Set(events.flatMap { [$0.before, $0.after].compactMap { $0 } }) }
-        var live = referenced()
-        var total = live.reduce(0) { $0 + (sizes[$1] ?? 0) }
-        while total > maxBytes, let index = events.firstIndex(where: { $0.label == nil }) {
-            events.remove(at: index)
-            live = referenced()
-            total = live.reduce(0) { $0 + (sizes[$1] ?? 0) }
+        // How many events use each text: a text goes with its last event, without a recount per event.
+        var uses: [String: Int] = [:]
+        for event in events { for hash in [event.before, event.after] { if let hash { uses[hash, default: 0] += 1 } } }
+        var total = uses.keys.reduce(0) { $0 + (sizes[$1] ?? 0) }
+        if total > maxBytes {
+            events.removeAll { event in
+                guard total > maxBytes, event.label == nil else { return false }
+                for hash in [event.before, event.after] {
+                    guard let hash, let count = uses[hash] else { continue }
+                    uses[hash] = count > 1 ? count - 1 : nil
+                    if count == 1 { total -= sizes[hash] ?? 0 }
+                }
+                return true
+            }
         }
-        for (hash, _) in sizes where !live.contains(hash) {
+        for (hash, _) in sizes where uses[hash] == nil {
             try? fileManager.removeItem(at: objectsURL.appendingPathComponent(hash))
             sizes[hash] = nil
         }
@@ -181,15 +192,20 @@ actor IDELocalHistoryStore {
 
     // MARK: - Disk
 
-    private func store(_ text: String) -> String {
+    /// Keeps `text` and returns its hash, or nil when it could not be written.
+    private func store(_ text: String) -> String? {
         let hash = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
         let file = objectsURL.appendingPathComponent(hash)
         guard !fileManager.fileExists(atPath: file.path) else { return hash }
         try? fileManager.createDirectory(at: objectsURL, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        if let compressed = try? (Data(text.utf8) as NSData).compressed(using: .lzfse) as Data {
-            try? compressed.write(to: file, options: .atomic)
-            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        do {
+            try ((Data(text.utf8) as NSData).compressed(using: .lzfse) as Data).write(to: file, options: .atomic)
+        } catch {
+            Logger(subsystem: "com.umbra.editor", category: "local-history")
+                .error("Could not keep a revision: \(error.localizedDescription)")
+            return nil
         }
+        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         return hash
     }
 

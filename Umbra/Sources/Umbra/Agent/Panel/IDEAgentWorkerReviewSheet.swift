@@ -30,14 +30,14 @@ struct IDEAgentWorkerReviewSheet: View {
             }
             if scope == .combined {
                 Text("Applies the selected file to the project without staging it. Worker files stay in place.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
-            if let message { Text(message).textSelection(.enabled).foregroundStyle(.secondary) }
+            if let message { Text(message).textSelection(.enabled).foregroundStyle(IDEAppearance.ColorToken.muted) }
             HStack(spacing: 10) {
                 List(snapshot?.files ?? [], selection: $selection) { file in
                     VStack(alignment: .leading) {
                         Text(verbatim: "\(file.status)  \(file.path)").lineLimit(2).truncationMode(.middle)
-                        if let old = file.oldPath { Text("From " + old).font(.caption) }
+                        if let old = file.oldPath { Text("From " + old).font(IDEAppearance.Typography.caption) }
                     }
                     .tag(file.path)
                 }
@@ -49,7 +49,7 @@ struct IDEAgentWorkerReviewSheet: View {
                                              viewportWidth: max(0, pane.size.width - 2 * IDEAppearance.Spacing.xs))
                         }
                         if let warning = scope == .combined ? preview.conflict : preview.discardBlock {
-                            Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(IDEAppearance.ColorToken.warning)
                         }
                     }
                 } else if snapshot?.files.isEmpty == true {

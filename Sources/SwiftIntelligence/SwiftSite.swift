@@ -120,7 +120,14 @@ public enum SwiftSite {
     public static func textChain(endingAt end: Int, bytes: [UInt8]) -> (chain: SwiftChain, start: Int)? {
         var parts: [(name: String, start: Int)] = []
         var position = min(end, bytes.count)
+        var specialised = false
         while position > 0 {
+            // `Pile<Int>.` names the type `Pile`; the arguments do not change its members.
+            specialised = false
+            if bytes[position - 1] == 0x3E, let open = genericListStart(endingAt: position, bytes: bytes) {
+                position = open
+                specialised = true
+            }
             var start = position
             while start > 0, isIdentifierByte(bytes[start - 1]) { start -= 1 }
             guard start < position, !(bytes[start] >= 0x30 && bytes[start] <= 0x39) else { return nil }
@@ -147,11 +154,40 @@ public enum SwiftSite {
         }
         guard let first = parts.last else { return nil }
         let ordered = Array(parts.reversed())
+        let base: SwiftChain.Base = switch first.name {
+        case "self": .selfValue
+        case "super": .superValue
+        case _ where specialised: .metatype(first.name)
+        default: .name(first.name, at: first.start)
+        }
         let chain = SwiftChain(
-            base: .name(first.name, at: first.start),
+            base: base,
             steps: ordered.dropFirst().map { .member($0.name) }
         )
         return (chain, first.start)
+    }
+
+    /// Where the `<…>` ending at `end` opens, when everything inside reads as type arguments and a
+    /// capitalised name stands before it.
+    private static func genericListStart(endingAt end: Int, bytes: [UInt8]) -> Int? {
+        var depth = 0
+        var position = end
+        while position > 0 {
+            let byte = bytes[position - 1]
+            position -= 1
+            if byte == 0x3E {
+                depth += 1
+            } else if byte == 0x3C {
+                depth -= 1
+                if depth == 0 { break }
+            } else if !isIdentifierByte(byte), !" ,.:?[]".utf8.contains(byte) {
+                return nil
+            }
+        }
+        guard depth == 0, position > 0, isIdentifierByte(bytes[position - 1]) else { return nil }
+        var start = position
+        while start > 0, isIdentifierByte(bytes[start - 1]) { start -= 1 }
+        return bytes[start] >= 0x41 && bytes[start] <= 0x5A ? position : nil
     }
 
     private static func isReceiverEnd(_ byte: UInt8) -> Bool {

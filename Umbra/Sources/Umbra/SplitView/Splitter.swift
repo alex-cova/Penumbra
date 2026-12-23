@@ -47,7 +47,7 @@ struct Splitter: SplitDivider {
             case .horizontal:
                 Color.clear
                     .frame(width: invisibleThickness)
-                    .padding(0)
+                    .padding(0) // token-exempt: no padding
                 RoundedRectangle(cornerRadius: visibleThickness / 2)
                     .fill(dividerColor)
                     .frame(width: visibleThickness)
@@ -56,7 +56,7 @@ struct Splitter: SplitDivider {
             case .vertical:
                 Color.clear
                     .frame(height: invisibleThickness)
-                    .padding(0)
+                    .padding(0) // token-exempt: no padding
                 RoundedRectangle(cornerRadius: visibleThickness / 2)
                     .fill(dividerColor)
                     .frame(height: visibleThickness)

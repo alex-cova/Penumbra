@@ -146,6 +146,11 @@ final class SubprocessJob: @unchecked Sendable {
         stdoutReader?.finish()
         stderrReader?.finish()
         stdinWriter?.cancel()
+        // The readers' callbacks hold the job, and the job holds the readers: dropped here, or every finished
+        // child would keep its 64 KB buffers and its output for good.
+        stdoutReader = nil
+        stderrReader = nil
+        stdinWriter = nil
         timer?.cancel()
         timer = nil
         let (timedOut, cancelled): (Bool, Bool) = lock.withLock { (reason == .timedOut, reason == .cancelled) }

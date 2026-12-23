@@ -65,7 +65,7 @@ struct IDEAgentSchedulesSheet: View {
             if let note = schedule.lastNote {
                 Text(note)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(IDEAppearance.ColorToken.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if schedule.prompt != schedule.name {

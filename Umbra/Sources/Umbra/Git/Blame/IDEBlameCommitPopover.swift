@@ -118,15 +118,15 @@ private struct IDEBlameCommitPopoverView: View {
                 .help("Show in the log")
                 Text(line.author).fontWeight(.semibold)
                 if !line.authorEmail.isEmpty {
-                    Text("<\(line.authorEmail)>").foregroundStyle(.secondary)
+                    Text("<\(line.authorEmail)>").foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
             }
-            Text(dates).font(.callout).foregroundStyle(.secondary)
+            Text(dates).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             VStack(alignment: .leading, spacing: 4) {
                 Text(line.summary).textSelection(.enabled)
                 if !model.messageBody.isEmpty {
                     Text(model.messageBody)
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                         .textSelection(.enabled)
                         .lineLimit(12)
                 }
@@ -140,7 +140,7 @@ private struct IDEBlameCommitPopoverView: View {
                 Button("Open on Web", action: actions.openOnWeb)
             }
             .buttonStyle(.link)
-            .font(.callout)
+            .font(IDEAppearance.Typography.caption)
         }
         .padding(12)
         .frame(width: 380, alignment: .leading)

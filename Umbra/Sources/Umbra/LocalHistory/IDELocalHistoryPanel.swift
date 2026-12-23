@@ -289,7 +289,7 @@ struct IDELocalHistoryPanel: View {
                 .font(.system(size: IDEAppearance.IconSize.toolbarGlyph))
                 .foregroundStyle(event.source.isAgent ? Color.teal : IDEAppearance.ColorToken.muted)
                 .frame(width: 16)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: IDEAppearance.Spacing.hairline) {
                 Text(IDELocalHistoryPresentation.title(for: event.source, label: event.label))
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(IDEAppearance.ColorToken.foreground)
@@ -331,7 +331,7 @@ struct IDELocalHistoryPanel: View {
                     .font(.system(size: IDEAppearance.IconSize.toolbarGlyph))
                     .foregroundStyle(group.source.isAgent ? Color.teal : IDEAppearance.ColorToken.muted)
                     .frame(width: 16)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: IDEAppearance.Spacing.hairline) {
                     Text(IDELocalHistoryPresentation.title(for: group.source, label: group.events[0].label))
                         .font(IDEAppearance.Typography.body)
                         .foregroundStyle(IDEAppearance.ColorToken.foreground)

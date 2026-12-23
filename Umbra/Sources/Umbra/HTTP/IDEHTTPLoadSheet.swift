@@ -137,28 +137,28 @@ private extension IDEHTTPLoadSheet {
         field("Timeout", $form.timeout, HTTPLoadLimits.timeoutSeconds, hint: "sec")
         Divider()
         DisclosureGroup("Warm-up and ramp-up", isExpanded: $expanded) {
-            VStack(spacing: 10) {
+            VStack(spacing: IDEAppearance.Spacing.cozy) {
                 field("Warm-up time", $form.warmup, 0...max(0, (form.seconds ?? 60) - 1), hint: "sec")
                 field("Warm-up requests", $form.requests, 0...maximumWarmup)
                 field("Add a connection every", $form.ramp, HTTPLoadLimits.rampSeconds, hint: "sec · 0 off")
                 Text("Warm-up samples are excluded from results. Ramping starts with one connection.")
                     .fixedSize(horizontal: false, vertical: true)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
-            .padding(.top, 8)
+            .padding(.top, IDEAppearance.Spacing.sm)
         }
         if let options = form.options {
             Text(options.requestLimit == 0
                  ? "Run for \(Int(options.duration)) seconds."
                  : "Stop after \(Int(options.duration)) seconds or \(options.requestLimit) requests, whichever comes first.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
         } else {
             Text(form.seconds == nil ? "Enter a duration from 1 to 60 seconds (up to 1 minute)."
                  : "Check the highlighted values, including warm-up and ramp-up.")
-                .foregroundStyle(.red)
-                .font(.callout)
+                .foregroundStyle(IDEAppearance.ColorToken.error)
+                .font(IDEAppearance.Typography.caption)
         }
     }
 
@@ -186,7 +186,7 @@ private extension IDEHTTPLoadSheet {
             Spacer()
             input(title, text, valid)
             Text(valid ? hint : "\(range.lowerBound)–\(range.upperBound)")
-                .font(.caption)
+                .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(valid ? Color.secondary : Color.red)
                 .frame(width: 72, alignment: .leading)
             Stepper(title, value: Binding(

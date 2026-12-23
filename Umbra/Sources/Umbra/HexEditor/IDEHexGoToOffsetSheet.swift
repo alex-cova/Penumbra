@@ -13,7 +13,7 @@ struct IDEHexGoToOffsetSheet: View {
             IDETextField(text: $text, placeholder: "0x1F40", font: .system(.body, design: .monospaced), onSubmit: go)
             if failed {
                 Text("That offset is not a number, a relative jump, or end.")
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.error)
             }
             HStack {

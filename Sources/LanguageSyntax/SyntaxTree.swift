@@ -200,6 +200,21 @@ public struct SyntaxNode {
         return SyntaxNode(raw: sibling, tree: tree)
     }
 
+    /// The named sibling right before this node. Asked of the tree, not found in the parent's children: the
+    /// inspections ask it of every member, and listing thousands of members for each is quadratic.
+    package var previousNamedSibling: SyntaxNode? {
+        let sibling = ts_node_prev_named_sibling(raw)
+        guard !ts_node_is_null(sibling) else { return nil }
+        return SyntaxNode(raw: sibling, tree: tree)
+    }
+
+    /// The named sibling right after this node.
+    package var nextNamedSibling: SyntaxNode? {
+        let sibling = ts_node_next_named_sibling(raw)
+        guard !ts_node_is_null(sibling) else { return nil }
+        return SyntaxNode(raw: sibling, tree: tree)
+    }
+
     /// The first terminal below this node, following first children down.
     public var firstLeaf: SyntaxNode {
         var node = self

@@ -107,7 +107,7 @@ struct IDESwiftDebugPane: View {
         case .terminated:
             Text("Debug session ended")
         case .failed(let message):
-            Text(message).foregroundStyle(.red).lineLimit(2)
+            Text(message).foregroundStyle(IDEAppearance.ColorToken.error).lineLimit(2)
         }
     }
 

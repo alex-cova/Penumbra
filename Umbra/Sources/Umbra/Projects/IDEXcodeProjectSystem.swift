@@ -51,6 +51,8 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     @ObservationIgnored var onProcessLine: (@MainActor (String) -> Void)?
     /// The child's whole environment. Nil inherits. Tests set a PATH that holds only a fake `xcodebuild`.
     @ObservationIgnored var launchEnvironment: [String: String]?
+    /// Where the Scheme menu's pick is read from.
+    @ObservationIgnored var defaults = UserDefaults.standard
     /// The project was read, re-read or closed: its model and folder (both nil when closed).
     @ObservationIgnored var onModelChanged: (@MainActor (IDEXcodeProjectModel?, URL?) -> Void)?
     /// Reload re-read the project file. The build settings behind the language server's compilation
@@ -159,7 +161,7 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
 
     func dismissConfigurationChanges() {
         if let model {
-            definitionBaseline = try? Data(contentsOf: model.definitionFile)
+            definitionBaseline = model.definitionData
         }
         hasConfigurationChanges = false
     }
@@ -202,7 +204,7 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     /// (a large `project.pbxproj`) is what opening used to read on the main thread.
     private func beginModelLoad(root: URL) {
         modelTask?.cancel()
-        guard let project = IDEXcodeProjectModel.findProject(in: root) else {
+        guard IDEXcodeProjectModel.findProject(in: root) != nil else {
             setModel(nil)
             definitionBaseline = nil
             syncState = .notDetected
@@ -214,25 +216,19 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
         let generation = projectGeneration
         modelTask = Task { [weak self] in
             let read = await Task.detached(priority: .userInitiated) {
-                Self.readModel(projectURL: project)
+                Self.readModel(root: root)
             }.value
             guard let self, self.projectGeneration == generation, !Task.isCancelled else { return }
             self.apply(read, root: root)
         }
     }
 
-    nonisolated private static func readModel(projectURL: URL) -> ModelRead {
+    nonisolated private static func readModel(root: URL) -> ModelRead {
         do {
-            let loaded = try IDEXcodeProjectModel.load(projectURL: projectURL)
-            return ModelRead(
-                model: loaded,
-                baseline: try? Data(contentsOf: loaded.definitionFile),
-                failure: nil
-            )
+            let loaded = try IDEXcodeProjectModel.load(root: root)
+            return ModelRead(model: loaded, baseline: loaded.definitionData, failure: nil)
         } catch {
-            let baseline = (try? Data(contentsOf: projectURL.appendingPathComponent("project.xcproj")))
-                ?? (try? Data(contentsOf: projectURL.appendingPathComponent("project.pbxproj")))
-            return ModelRead(model: nil, baseline: baseline, failure: error.localizedDescription)
+            return ModelRead(model: nil, baseline: nil, failure: error.localizedDescription)
         }
     }
 
@@ -253,13 +249,13 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     private func loadModel(root: URL) {
         modelTask?.cancel()
         modelTask = nil
-        guard let project = IDEXcodeProjectModel.findProject(in: root) else {
+        guard IDEXcodeProjectModel.findProject(in: root) != nil else {
             setModel(nil)
             definitionBaseline = nil
             syncState = .notDetected
             return
         }
-        apply(Self.readModel(projectURL: project), root: root)
+        apply(Self.readModel(root: root), root: root)
     }
 
     private func setModel(_ new: IDEXcodeProjectModel?) {
@@ -289,43 +285,64 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     /// reported it. An event says the file was touched, not that it changed.
     func filesDidChange(_ paths: Set<String>) {
         guard let model else { return }
-        let file = model.definitionFile
-        guard paths.contains(file.path) || paths.contains(file.standardizedFileURL.path) else { return }
-        hasConfigurationChanges = (try? Data(contentsOf: file)) != definitionBaseline
+        let watched = Set(model.definitionFiles.flatMap { [$0.path, $0.standardizedFileURL.path] })
+        guard !watched.isDisjoint(with: paths) else { return }
+        hasConfigurationChanges = model.definitionData != definitionBaseline
     }
 
     // MARK: Tasks
 
-    func invocation(forTask path: String) -> IDEXcodeInvocation? {
-        guard let model else { return nil }
-        let project = model.projectURL.path
+    /// The commands of a task: one, except for a workspace's Build and Clean.
+    func invocations(forTask path: String) -> [IDEXcodeInvocation] {
+        guard let model else { return [] }
         let configuration = buildConfiguration
         switch path {
-        case "build":
-            return IDEXcodeInvocation(
-                title: "xcodebuild build",
-                arguments: ["-project", project, "-alltargets", "-configuration", configuration, "build"]
-            )
-        case "clean":
-            return IDEXcodeInvocation(
-                title: "xcodebuild clean",
-                arguments: ["-project", project, "-alltargets", "-configuration", configuration, "clean"],
-                collectsDiagnostics: false
-            )
+        case "build", "clean":
+            guard let workspace = model.workspaceURL else {
+                return [IDEXcodeInvocation(
+                    title: "xcodebuild \(path)",
+                    arguments: ["-project", model.projectURL.path, "-alltargets", "-configuration", configuration, path],
+                    collectsDiagnostics: path == "build"
+                )]
+            }
+            // `-alltargets` takes no workspace, so it is done scheme by scheme.
+            return workspaceSchemes(model).map { scheme in
+                // `build` leaves a scheme's test bundles out.
+                let action = path == "build" && !scheme.tests.isEmpty ? "build-for-testing" : path
+                return IDEXcodeInvocation(
+                    title: "xcodebuild \(action) -scheme \(scheme.name)",
+                    arguments: ["-workspace", workspace.path, "-scheme", scheme.name,
+                                "-configuration", configuration, action],
+                    collectsDiagnostics: path == "build"
+                )
+            }
         default:
-            guard path.hasPrefix("build:") else { return nil }
+            guard path.hasPrefix("build:") else { return [] }
             let name = String(path.dropFirst(6))
-            guard model.targets.contains(where: { $0.name == name }) else { return nil }
-            return IDEXcodeInvocation(
+            guard model.targets.contains(where: { $0.name == name }) else { return [] }
+            return [IDEXcodeInvocation(
                 title: "xcodebuild -target \(name)",
-                arguments: ["-project", project, "-target", name, "-configuration", configuration, "build"]
-            )
+                arguments: ["-project", model.project(of: name).path, "-target", name,
+                            "-configuration", configuration, "build"]
+            )]
         }
     }
 
+    /// The Scheme menu's pick, else every saved scheme. With none saved, the schemes Xcode makes
+    /// for the programs, which are named after them.
+    private func workspaceSchemes(_ model: IDEXcodeProjectModel) -> [IDEXcodeScheme] {
+        let picks = defaults.dictionary(forKey: IDEXcodeRunProvider.schemesKey) as? [String: String]
+        if let root = rootURL, let picked = picks?[root.standardizedFileURL.path] {
+            return [model.schemes.first { $0.name == picked } ?? IDEXcodeScheme(name: picked)]
+        }
+        if !model.schemes.isEmpty { return model.schemes }
+        let programs = model.targets.filter { $0.kind == .application || $0.kind == .commandLineTool }
+        return (programs.isEmpty ? [model.name] : programs.map(\.name)).map { IDEXcodeScheme(name: $0) }
+    }
+
     func runTasks(_ paths: [String]) {
-        let invocations = paths.compactMap { path in
-            tasks.contains { $0.path == path } ? invocation(forTask: path) : nil
+        let invocations = paths.flatMap { path in
+            tasks.contains { $0.path == path } ? invocations(forTask: path) : []
         }
         guard !invocations.isEmpty else { return }
         run(invocations, completion: nil)

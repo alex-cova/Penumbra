@@ -22,11 +22,11 @@ struct IDEDatabaseCellEditSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Edit \(draft.column.name)").font(.headline)
-            Text("Row \((draft.row + 1).formatted())").font(.caption).foregroundStyle(.secondary)
+            Text("Row \((draft.row + 1).formatted())").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             IDEDatabaseValueField(name: draft.column.name, allowsNull: !draft.column.required,
                                   allowsDefault: draft.column.defaultExpression != nil, allowsClock: allowsClock,
                                   draft: $value)
-            if let error { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red).font(.caption) }
+            if let error { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(IDEAppearance.ColorToken.error).font(IDEAppearance.Typography.caption) }
             HStack {
                 if let revert {
                     Menu("Revert") {

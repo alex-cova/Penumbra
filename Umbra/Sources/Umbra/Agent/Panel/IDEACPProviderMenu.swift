@@ -161,7 +161,7 @@ struct IDEACPProviderMenu: View {
             Text(name)
             Spacer(minLength: IDEAppearance.Spacing.sm)
             Text(detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
             if isSelected {
                 Image(systemName: "checkmark")
                     .accessibilityHidden(true)

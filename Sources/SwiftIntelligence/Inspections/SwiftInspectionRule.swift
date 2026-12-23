@@ -3,6 +3,9 @@ import Foundation
 /// Where a rule is listed in Settings, after IntelliJ's Inspectopedia.
 public enum SwiftInspectionGroup: String, CaseIterable, Sendable {
     case probableBugs
+    case concurrency
+    case memory
+    case swiftUI
     case redundantCode
     case idioms
     case naming
@@ -12,6 +15,9 @@ public enum SwiftInspectionGroup: String, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .probableBugs: "Probable bugs"
+        case .concurrency: "Concurrency"
+        case .memory: "Memory"
+        case .swiftUI: "SwiftUI"
         case .redundantCode: "Redundant code"
         case .idioms: "Swift idioms and performance"
         case .naming: "Naming conventions"
@@ -33,6 +39,12 @@ public enum SwiftInspectionRule: String, CaseIterable, Sendable, Hashable {
     case forceUnwrap = "force-unwrap"
     case forceTry = "force-try"
     case forceCast = "force-cast"
+    // Concurrency, memory and SwiftUI
+    case blockingCall = "blocking-call"
+    case retainCycle = "retain-cycle"
+    case observedObjectOwnsValue = "observed-object-owns-value"
+    case nonPrivateState = "non-private-state"
+    case unstableIdentity = "unstable-identity"
     // Redundant code
     case redundantReturn = "redundant-return"
     case redundantParentheses = "redundant-parentheses"
@@ -74,6 +86,9 @@ public enum SwiftInspectionRule: String, CaseIterable, Sendable, Hashable {
         switch self {
         case .emptyCatch, .identicalOperands, .duplicateConditions, .delegateNotWeak, .forceUnwrap, .forceTry, .forceCast:
             .probableBugs
+        case .blockingCall: .concurrency
+        case .retainCycle: .memory
+        case .observedObjectOwnsValue, .nonPrivateState, .unstableIdentity: .swiftUI
         case .redundantReturn, .redundantParentheses, .redundantOptionalInitialization,
              .redundantVoidReturn, .unneededBreak, .unusedClosureParameter, .emptyStatementBody, .explicitInit,
              .unusedImport:
@@ -98,6 +113,11 @@ public enum SwiftInspectionRule: String, CaseIterable, Sendable, Hashable {
         case .forceUnwrap: "Force unwrap"
         case .forceTry: "Force try"
         case .forceCast: "Force cast"
+        case .blockingCall: "Blocking call in concurrent code"
+        case .retainCycle: "Closure keeps its owner alive"
+        case .observedObjectOwnsValue: "'@ObservedObject' creating its own object"
+        case .nonPrivateState: "View state is not private"
+        case .unstableIdentity: "Identity that changes on every read"
         case .redundantReturn: "Redundant return"
         case .redundantParentheses: "Redundant parentheses around a condition"
         case .redundantOptionalInitialization: "Redundant '= nil' on an optional variable"
@@ -132,6 +152,11 @@ public enum SwiftInspectionRule: String, CaseIterable, Sendable, Hashable {
         case .forceUnwrap: "`x!` crashes when `x` is nil."
         case .forceTry: "`try!` crashes when the call throws."
         case .forceCast: "`as!` crashes when the cast fails."
+        case .blockingCall: "`Thread.sleep`, `sleep` or a semaphore wait in an async context, or `DispatchQueue.main.sync` on the main actor."
+        case .retainCycle: "A closure that uses `self` strongly and is kept by `self`: a stored callback, a subscription in a property, a repeating timer or a block observer."
+        case .observedObjectOwnsValue: "`@ObservedObject var model = Model()` makes a new object with every new view value; `@StateObject` keeps one."
+        case .nonPrivateState: "A `@State` or `@StateObject` property of a view with a default value that is not `private`."
+        case .unstableIdentity: "`var id: UUID { UUID() }` or `.id(UUID())` gives a different identity each time."
         case .redundantReturn: "A body that is one expression returns it without `return`."
         case .redundantParentheses: "`if (x)` does not need the parentheses."
         case .redundantOptionalInitialization: "An optional `var` starts as nil without `= nil`."
@@ -158,7 +183,8 @@ public enum SwiftInspectionRule: String, CaseIterable, Sendable, Hashable {
 
     public var defaultSeverity: SwiftInspection.Severity {
         switch self {
-        case .emptyCatch, .identicalOperands, .duplicateConditions: .warning
+        case .emptyCatch, .identicalOperands, .duplicateConditions, .blockingCall, .retainCycle,
+             .observedObjectOwnsValue, .unstableIdentity: .warning
         case .delegateNotWeak, .forceUnwrap, .forceTry, .forceCast: .weakWarning
         case .typeNameCase, .memberNameCase: .weakWarning
         case .longFunction, .highComplexity, .manyParameters: .weakWarning
@@ -181,7 +207,8 @@ public enum SwiftInspectionRule: String, CaseIterable, Sendable, Hashable {
         case .forceUnwrap: "force_unwrapping"
         case .forceTry: "force_try"
         case .forceCast: "force_cast"
-        case .emptyCatch: nil
+        case .emptyCatch, .blockingCall, .retainCycle, .observedObjectOwnsValue, .unstableIdentity: nil
+        case .nonPrivateState: "private_swiftui_state"
         case .countIsZero: "empty_count"
         case .filterFirst: "first_where"
         case .firstWhereNil: "contains_over_first_not_nil"

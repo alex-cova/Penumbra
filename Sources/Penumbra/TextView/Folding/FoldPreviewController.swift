@@ -11,7 +11,9 @@ struct FoldPreviewLine {
 /// bracket line, highlighted like the editor.
 struct FoldPreviewContent {
     var lines: [FoldPreviewLine]
-    var isTruncated: Bool
+    /// How many more lines the fold hides than are shown.
+    var hiddenLineCount: Int
+    var isTruncated: Bool { hiddenLineCount > 0 }
     var rowHeight: CGFloat
     var textBackgroundColor: NSColor
     var textColor: NSColor
@@ -128,6 +130,10 @@ private final class FoldPreviewContentView: NSView {
 
     override var isFlipped: Bool { true }
 
+    private var hiddenLinesText: String {
+        "… \(content.hiddenLineCount) more \(content.hiddenLineCount == 1 ? "line" : "lines")"
+    }
+
     init(content: FoldPreviewContent) {
         self.content = content
         let digits = String(content.lines.map(\.number).max() ?? 0).count
@@ -179,7 +185,7 @@ private final class FoldPreviewContentView: NSView {
             line.text.draw(at: CGPoint(x: textX, y: rowY + (content.rowHeight - textHeight) / 2))
         }
         if content.isTruncated {
-            let ellipsis = NSAttributedString(string: "…", attributes: [
+            let ellipsis = NSAttributedString(string: hiddenLinesText, attributes: [
                 .font: content.lineNumberFont,
                 .foregroundColor: content.lineNumberColor
             ])

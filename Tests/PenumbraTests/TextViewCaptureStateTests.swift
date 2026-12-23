@@ -45,6 +45,28 @@ final class TextViewCaptureStateTests: XCTestCase {
         )
     }
 
+    /// A refactoring reads a background tab through `storedFileBackedText`; the file on disk would miss
+    /// what was typed before the tab went to the background.
+    func testABackgroundTabsTextIsWhatWasTypedNotWhatIsOnDisk() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+        try "on disk\n".write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let document = try await WorkbenchDocument.load(contentsOf: url)
+        XCTAssertTrue(document.isFileBacked)
+        XCTAssertEqual(document.storedFileBackedText(), "on disk\n")
+
+        let textView = makeFocusedTextView(text: "")
+        textView.setState(try XCTUnwrap(document.pendingState))
+        document.pendingState = nil
+        textView.replace(NSRange(location: 0, length: 0), withText: "typed, ")
+        document.pendingState = textView.makeCapturedState()
+        textView.setState(TextViewState(text: "another tab", theme: DefaultTheme()))
+
+        XCTAssertEqual(document.text, "", "a file-backed document keeps no copy of its text")
+        XCTAssertEqual(document.storedFileBackedText(), "typed, on disk\n")
+    }
+
     func testSwitchingAwayFromAFileBackedDocumentKeepsARestorablePendingState() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
         let body = "keep this around\n"

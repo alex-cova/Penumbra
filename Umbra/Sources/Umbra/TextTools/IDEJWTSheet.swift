@@ -93,7 +93,7 @@ struct IDEJWTSheet: View {
                     Text("(\(Self.relative(claim.date)))")
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced)) // token-exempt: raw token text
             }
         }
     }
@@ -104,7 +104,7 @@ struct IDEJWTSheet: View {
                 .font(IDEAppearance.Typography.sectionHeader)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Text(text)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced)) // token-exempt: raw token text
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

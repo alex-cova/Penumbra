@@ -172,7 +172,7 @@ struct IDEDebugValueList: View {
             if let loadError = row.loadError {
                 Text(loadError)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
                     .padding(.leading, 26)
             } else if row.isLoading {
                 ProgressView().controlSize(.small).padding(.leading, 26)
@@ -184,6 +184,7 @@ struct IDEDebugValueList: View {
         .background(selectedID == row.id ? IDEAppearance.ColorToken.selection : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { activate(row) }
+        .accessibilityAction { activate(row) }
         .simultaneousGesture(TapGesture().onEnded { select(row, toggling: row.canDisclose) })
         .contextMenu { watchMenu(row) }
     }

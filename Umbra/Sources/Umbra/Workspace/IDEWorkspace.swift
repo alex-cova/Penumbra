@@ -1108,12 +1108,16 @@ public final class IDEWorkspace {
             })
         }
         if hint.providerID == "lsp" || hint.kind == .parameter {
-            let hideTitle = hint.providerID == "lsp" ? "Hide Language Server Hints" : "Hide Java Parameter Hints"
+            let isSwift = workbench.activePane.selectedDocument?.languageIdentifier == "swift"
+            let hideTitle = hint.providerID != "lsp" ? "Hide Java Parameter Hints"
+                : isSwift ? "Hide Swift Type Hints" : "Hide Language Server Hints"
             items.append(IDEClosureMenuItem(title: hideTitle) { [weak self] in
                 guard let self else {
                     return
                 }
-                if hint.providerID == "lsp" {
+                if hint.providerID == "lsp", isSwift {
+                    preferences.swiftInlayTypeHints = false
+                } else if hint.providerID == "lsp" {
                     preferences.lspInlayHintsEnabled = false
                 } else {
                     preferences.javaInlayHints = false

@@ -22,12 +22,12 @@ struct IDEAgentWorkerSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Delegate Tasks").font(.title2.bold())
             Text(agent.projectRoot?.path ?? "Open a project folder first.")
-                .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(IDEAppearance.ColorToken.muted).lineLimit(1).truncationMode(.middle)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(workers.failures.indices, id: \.self) { index in
                         Label(workers.failures[index], systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange).textSelection(.enabled)
+                            .foregroundStyle(IDEAppearance.ColorToken.warning).textSelection(.enabled)
                     }
                     ForEach(agent.conversations.filter { chat in
                         chat.delegation?.batchID == workers.batchID
@@ -54,7 +54,7 @@ struct IDEAgentWorkerSheet: View {
                                 .disabled(workers.pending.isEmpty)
                         }
                         ForEach(workers.pending) { task in
-                            Text(task.prompt).lineLimit(2).foregroundStyle(.secondary)
+                            Text(task.prompt).lineLimit(2).foregroundStyle(IDEAppearance.ColorToken.muted)
                         }
                     } else {
                         ForEach($tasks) { $task in
@@ -76,14 +76,14 @@ struct IDEAgentWorkerSheet: View {
                                     Text("Edit in worktree").tag(true)
                                 }
                                 .labelsHidden().fixedSize()
-                                Button("Remove task", systemImage: "minus.circle") {
+                                Button("Remove Task", systemImage: "minus.circle") {
                                     tasks.removeAll { $0.id == task.id }
                                 }
                                 .labelStyle(.iconOnly).disabled(tasks.count == 1)
                             }
                             if !agent.settings.hasAcceptedDisclosure(for: task.choice.provider) {
                                 Text("Allow sending to \(task.choice.provider.title) in Agent settings first.")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(IDEAppearance.ColorToken.muted)
                             }
                             Divider()
                         }
@@ -95,7 +95,7 @@ struct IDEAgentWorkerSheet: View {
             Text("Each task opens its own native chat with file tools only. "
                 + "Writers edit a separate branch from the project’s committed HEAD. "
                 + "Uncommitted changes stay in the original checkout.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 if !workers.busy {
                     Stepper("Run up to \(limit) at once", value: $limit, in: 1...4).fixedSize()

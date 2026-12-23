@@ -142,7 +142,7 @@ private struct IDESourceControlTabItem: View {
 
     var body: some View {
         IDEChromeTabItem(
-            title: "History",
+            title: "Git History",
             isSelected: isSelected,
             accessibilityLabel: "Git History",
             onSelect: onSelect

@@ -1,8 +1,8 @@
 import Foundation
 import SwiftIntelligence
 
-/// Run and Debug of a macOS application or command line tool: a Debug build into the cache, then
-/// the program inside the product. It is started directly, not through `open`, so its output
+/// Run and Debug of an application or command line tool: a Debug build into the cache, then
+/// the program inside the product (an iOS app: `IDEXcodeRunProvider+Simulator`). It is started directly, not through `open`, so its output
 /// reaches the console and Stop reaches its process group.
 extension IDEXcodeRunProvider {
     struct ProgramPayload {
@@ -13,7 +13,7 @@ extension IDEXcodeRunProvider {
 
     // MARK: Launch settings
 
-    private func launchKey(_ target: String) -> String? {
+    func launchKey(_ target: String) -> String? {
         xcode.model.map { $0.projectURL.standardizedFileURL.path + "#" + target }
     }
 
@@ -40,6 +40,21 @@ extension IDEXcodeRunProvider {
             workspace.reportRunProblem("This project has no program to configure.")
             return
         }
+        editProgramSettings(program)
+    }
+
+    // MARK: Programs of the run picker
+
+    var programNames: [String] {
+        xcode.model?.targets.filter { $0.kind == .application || $0.kind == .commandLineTool }.map(\.name) ?? []
+    }
+
+    func runProgram(named name: String, mode: IDERunMode) {
+        if mode == .debug { debugProgram(name) } else { runProgram(name) }
+    }
+
+    func editProgramSettings(_ program: String) {
+        guard let workspace else { return }
         let current = launchSettings(for: program)
         Task {
             guard let edited = await current.prompt(program: program, rootName: "project", in: workspace.window) else { return }
@@ -49,18 +64,17 @@ extension IDEXcodeRunProvider {
 
     // MARK: Building
 
-    /// The Swift menu's explicit scheme, else the one named like the target, else the first.
-    private func programScheme(for target: String) async -> String? {
-        if let selectedScheme { return selectedScheme }
-        let schemes = await schemes()
-        return schemes.first { $0 == target } ?? schemes.first
+    /// The Swift menu's explicit scheme, else the one that runs `target`.
+    func programScheme(for target: String) async -> String? {
+        IDEXcodeScheme.forProgram(
+            target, picked: selectedScheme, listed: await schemes(), files: xcode.model?.schemes ?? [])
     }
 
     /// Trust, a scheme, a Debug build and the product of `target`. Problems are reported here.
     private func buildDebug(
         _ target: String, action: String = "build",
         failed: @MainActor @escaping (String) -> Void,
-        built: @MainActor @escaping (XcodeTestCommand.Product) -> Void
+        built: @MainActor @escaping (XcodeTestCommand.Product, IDESimulatorTarget?) -> Void
     ) {
         guard let workspace else { return }
         if xcode.isRunningTasks {
@@ -75,14 +89,23 @@ extension IDEXcodeRunProvider {
                 self.workspace?.reportRunProblem("This project has no scheme to build.")
                 return failed("This project has no scheme to build.")
             }
+            var device: IDESimulatorTarget?
+            var destination = Self.destination
+            if case .iOSSimulator(let minimum) = await self.platform(of: target) {
+                do {
+                    device = try await self.simulatorDevice(minimum: minimum) { _ in }
+                } catch {
+                    self.workspace?.reportRunProblem(error.localizedDescription)
+                    return failed(error.localizedDescription)
+                }
+                destination = Self.destination(for: device!)
+            }
             self.buildProduct(
                 scheme: scheme, target: target, configuration: "Debug",
-                destination: Self.destination, action: action
-            ) { [weak self] product, output in
-                if let product { return built(product) }
-                let message = XcodeTestCommand.hasNoMacDestination(output: output)
-                    ? "Running iOS apps is not supported yet; Umbra runs macOS apps and tools."
-                    : "The build of \(target) with scheme \(scheme) did not produce it; see the Xcode console."
+                destination: destination, action: action
+            ) { [weak self, device] product, _ in
+                if let product { return built(product, device) }
+                let message = "The build of \(target) with scheme \(scheme) did not produce it; see the Xcode console."
                 self?.workspace?.reportRunProblem(message)
                 failed(message)
             }
@@ -97,8 +120,13 @@ extension IDEXcodeRunProvider {
     // MARK: Run
 
     func runProgram(_ target: String) {
-        buildDebug(target, failed: { _ in }, built: { [weak self] product in
-            self?.startProgram(target, product: product)
+        workspace?.run.pickProgram(target, of: id)
+        buildDebug(target, failed: { _ in }, built: { [weak self] product, device in
+            if let device {
+                self?.startSimulatorApp(target, product: product, device: device)
+            } else {
+                self?.startProgram(target, product: product)
+            }
         })
     }
 
@@ -113,6 +141,7 @@ extension IDEXcodeRunProvider {
         let settings = launchSettings(for: target)
         let environment = (xcode.launchEnvironment ?? ProcessInfo.processInfo.environment)
             .merging(dyldEnvironment(for: product)) { _, new in new }
+            .merging(settings.environmentVariables) { _, new in new }
         let arguments = settings.programArguments
         _ = workspace.runs.start(IDERunRequest(
             id: configurationID, title: target, providerID: id, payload: ProgramPayload(target: target),
@@ -147,11 +176,15 @@ extension IDEXcodeRunProvider {
             workspace?.reportRunProblem("Xcode is busy; wait for it or stop it first.")
             return
         }
+        workspace?.run.pickProgram(target, of: id)
         beginDebugging(target)
         buildDebug(target, failed: { [weak self] message in
             self?.workspace?.debugger.dap.noteFailure(message)
-        }, built: { [weak self] product in
+        }, built: { [weak self] product, device in
             guard let self, let workspace = self.workspace, let root = self.xcode.rootURL else { return }
+            if let device {
+                return self.debugSimulatorApp(target, product: product, device: device, userPath: self.lldbDAPPath)
+            }
             guard let executable = product.executable, FileManager.default.isExecutableFile(atPath: executable.path) else {
                 workspace.debugger.dap.noteFailure("\(target) built no program to debug.")
                 return
@@ -160,6 +193,7 @@ extension IDEXcodeRunProvider {
             let lines = workspace.debugger.enabledLineBreakpointsByPath()
             let userPath = self.lldbDAPPath
             let environment = self.dyldEnvironment(for: product)
+                .merging(settings.environmentVariables) { _, new in new }
             Task {
                 guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
                     workspace.debugger.dap.noteFailure("lldb-dap was not found.")
@@ -189,8 +223,12 @@ extension IDEXcodeRunProvider {
         beginDebugging(title)
         buildDebug(target, action: "build-for-testing", failed: { [weak self] message in
             self?.workspace?.debugger.dap.noteFailure(message)
-        }, built: { [weak self] product in
+        }, built: { [weak self] product, device in
             guard let self, let workspace = self.workspace, let root = self.xcode.rootURL else { return }
+            guard device == nil else {
+                workspace.debugger.dap.noteFailure("Debugging iOS tests is not supported yet; Run Tests runs them.")
+                return
+            }
             guard product.testHost == nil else {
                 workspace.debugger.dap.noteFailure("Debugging tests that run inside an app is not supported yet.")
                 return

@@ -137,7 +137,7 @@ private struct IDEStreamTraceView: View {
             case .failure(let message):
                 Text(message)
                     .font(IDEAppearance.Typography.body)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
                     .textSelection(.enabled)
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -208,7 +208,7 @@ private struct IDEStreamTraceView: View {
                                 .truncationMode(.tail)
                                 .padding(.horizontal, IDEAppearance.Spacing.snug)
                                 .frame(width: Self.columnWidth, height: Self.rowHeight - 2, alignment: .leading)
-                                .background(isRelated ? Color.accentColor.opacity(0.25) : IDEAppearance.ColorToken.card,
+                                .background(isRelated ? IDEAppearance.ColorToken.accent.opacity(0.25) : IDEAppearance.ColorToken.card,
                                             in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection))
                                 .padding(.vertical, IDEAppearance.Spacing.hairline)
                                 .accessibilityAddTraits(.isButton)

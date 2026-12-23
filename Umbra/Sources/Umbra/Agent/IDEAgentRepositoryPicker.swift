@@ -41,7 +41,7 @@ struct IDEAgentRepositoryPicker: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Thread folders").font(.headline)
             Text(conversation.effectiveRoot?.path ?? "Choose a project first")
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).textSelection(.enabled)
             if !folders.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -49,9 +49,9 @@ struct IDEAgentRepositoryPicker: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(folder.prefix).font(.system(.body, design: .monospaced))
-                                    Text(folder.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                    Text(folder.path).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).textSelection(.enabled)
                                     if (try? folder.validate()) == nil {
-                                        Text("Unavailable. Remove and add again.").foregroundStyle(.orange)
+                                        Text("Unavailable. Remove and add again.").foregroundStyle(IDEAppearance.ColorToken.warning)
                                     }
                                 }
                                 Spacer()
@@ -72,9 +72,9 @@ struct IDEAgentRepositoryPicker: View {
             }
             Divider()
             Text("Adding a folder limits this thread to native file tools, even after removal. Removing access keeps prior messages and disables undo for that folder.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let failure { Text(failure).foregroundStyle(.red) }
-            Button("Add read-only folder…") {
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).fixedSize(horizontal: false, vertical: true)
+            if let failure { Text(failure).foregroundStyle(IDEAppearance.ColorToken.error) }
+            Button("Add Read-Only Folder…") {
                 showing = false
                 importing = true
             }

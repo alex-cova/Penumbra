@@ -262,7 +262,7 @@ extension IDEWorkspace {
         if placement == .leading, let summary = languageServerHost.summary {
             items.append(IDEStatusItem(
                 id: "language-servers", placement: .leading, order: -10,
-                content: AnyView(Text(summary).font(.caption))
+                content: AnyView(Text(summary).font(IDEAppearance.Typography.caption))
             ))
         }
         return items.filter { $0.placement == placement }.sorted { $0.order < $1.order }

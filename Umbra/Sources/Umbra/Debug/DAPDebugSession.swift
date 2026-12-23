@@ -30,6 +30,10 @@ final class DAPDebugSession: IDEDebugSession {
 
     /// The stopped file, so the editor can show the line.
     var onStopped: ((_ file: URL, _ line: Int) -> Void)?
+    /// A remove-once-hit breakpoint stopped.
+    var onBreakpointRemoved: ((_ id: UUID) -> Void)?
+    /// Stop where a Swift error is thrown (lldb only). Read at launch and on every breakpoint change.
+    var breaksOnSwiftThrow = false
 
     @ObservationIgnored private var client: DAPClient?
     @ObservationIgnored private var parentClient: DAPClient?
@@ -37,6 +41,16 @@ final class DAPDebugSession: IDEDebugSession {
     @ObservationIgnored private var parentTask: Task<Void, Never>?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var breakpointPaths: Set<String> = []
+    @ObservationIgnored private var adapter = DAPLineBreakpoint.Adapter.lldb
+    /// Whether the program was running before the session, so it must outlive it.
+    @ObservationIgnored private var isAttached = false
+    @ObservationIgnored private var onDetach: (@MainActor () -> Void)?
+    /// What each adapter breakpoint id stands for, to know which one a stop hit.
+    @ObservationIgnored private var placed: [Int: (path: String, breakpoint: DAPLineBreakpoint)] = [:]
+    /// The last breakpoints asked for, by the path as written.
+    @ObservationIgnored private var requested: [String: [DAPLineBreakpoint]] = [:]
+    /// Hit-count breakpoints that have stopped once and are done for this session.
+    @ObservationIgnored private var expired: Set<UUID> = []
     /// lldb matches a source path as text, so each file is sent under all its spellings.
     @ObservationIgnored private var sendsPathSpellings = false
     @ObservationIgnored private var preferredSourcePath: String?
@@ -67,13 +81,13 @@ final class DAPDebugSession: IDEDebugSession {
     }
 
     /// Shown while SwiftPM builds, before `lldb-dap` starts.
-    func beginLaunch(of name: String) {
+    func beginLaunch(of name: String, verb: String = "Building") {
         cancelAdapter()
         clearStack()
         evaluations = []
         state = .launching
         console.reset()
-        console.appendNote("Building \(name)…")
+        console.appendNote(verb + " \(name)…")
     }
 
     func noteFailure(_ message: String) {
@@ -84,7 +98,7 @@ final class DAPDebugSession: IDEDebugSession {
     /// Starts `lldb-dap`, sets the line breakpoints, and continues past the entry stop.
     /// `arguments` are the program's argv, such as `xctest -XCTest Class/method bundle`.
     func launch(
-        adapterPath: String, program: URL, workingDirectory: URL, lineBreakpoints: [String: [Int]],
+        adapterPath: String, program: URL, workingDirectory: URL, lineBreakpoints: [String: [DAPLineBreakpoint]],
         arguments: [String] = [], environment: [String: String] = [:]
     ) async {
         cancelAdapter()
@@ -114,28 +128,7 @@ final class DAPDebugSession: IDEDebugSession {
             let launchSeq = client.send(command: "launch", arguments: launchArguments)
             _ = try await client.event("initialized", seconds: 15)
             guard adapterGeneration == generation else { return }
-            sendsPathSpellings = true
-            let spelled = spelledBreakpoints(lineBreakpoints)
-            breakpointPaths = Set(spelled.keys)
-            var bound: [String: Set<Int>] = [:]
-            for (path, lines) in spelled {
-                let response = try await client.request("setBreakpoints", [
-                    "source": ["path": path],
-                    "breakpoints": lines.map { ["line": $0] }
-                ], seconds: 10)
-                for (line, result) in zip(lines, response.body?.array("breakpoints") ?? []) where result.bool("verified") == true {
-                    bound[path, default: []].insert(line)
-                }
-            }
-            // Only one spelling is expected to bind, so a line is reported when none did.
-            for (path, lines) in lineBreakpoints {
-                let spellings = Self.sourceSpellings(path)
-                let missing = lines.filter { line in !spellings.contains { bound[$0]?.contains(line) == true } }
-                if !missing.isEmpty { console.appendNote("breakpoint \(path) lines \(missing) not bound") }
-            }
-            if lineBreakpoints.isEmpty {
-                console.appendNote("No line breakpoints")
-            }
+            try await sendInitialBreakpoints(client, lineBreakpoints)
             let doneSeq = client.send(command: "configurationDone", arguments: [:])
             let entry = try await client.event("stopped", seconds: 20)
             _ = try await client.finish(doneSeq, command: "configurationDone", seconds: 10)
@@ -155,18 +148,95 @@ final class DAPDebugSession: IDEDebugSession {
         }
     }
 
+    /// What lldb is sent between `initialized` and `configurationDone`.
+    private func sendInitialBreakpoints(
+        _ client: DAPClient, _ lineBreakpoints: [String: [DAPLineBreakpoint]]
+    ) async throws {
+        sendsPathSpellings = true
+        adapter = .lldb
+        requested = lineBreakpoints
+        expired = []
+        let spelled = spelledBreakpoints(lineBreakpoints)
+        breakpointPaths = Set(spelled.keys)
+        var bound: [String: Set<Int>] = [:]
+        for (path, entries) in spelled {
+            bound[path] = try await setBreakpoints(client, path: path, entries: entries)
+        }
+        // Only one spelling is expected to bind, so a line is reported when none did.
+        for (path, entries) in lineBreakpoints {
+            let lines = entries.filter { $0.request(path: path, adapter: .lldb) != nil }.map(\.line)
+            let spellings = Self.sourceSpellings(path)
+            let missing = lines.filter { line in !spellings.contains { bound[$0]?.contains(line) == true } }
+            if !missing.isEmpty { console.appendNote("breakpoint \(path) lines \(missing) not bound") }
+        }
+        if lineBreakpoints.isEmpty {
+            console.appendNote("No line breakpoints")
+        }
+        if breaksOnSwiftThrow { try await setSwiftThrowBreakpoint(client) }
+    }
+
+    /// Attaches to a running process of this user. Ending the session detaches and leaves it running.
+    /// `onDetach` runs when the session lets the process go, for a caller that started it.
+    func attach(
+        adapterPath: String, processID: Int32, name: String, lineBreakpoints: [String: [DAPLineBreakpoint]],
+        onDetach: (@MainActor () -> Void)? = nil
+    ) async {
+        cancelAdapter()
+        self.onDetach = onDetach
+        let generation = adapterGeneration
+        clearStack()
+        if case .launching = state {} else {
+            evaluations = []
+            state = .launching
+            console.reset()
+        }
+        console.appendNote("Attaching to \(name) (\(processID))")
+        do {
+            let client = try DAPClient.make(adapterPath: adapterPath, workingDirectory: URL(fileURLWithPath: "/"))
+            self.client = client
+            try await client.initialize()
+            let attachSeq = client.send(command: "attach", arguments: ["pid": Int(processID), "stopOnEntry": true])
+            // Set before the reply, so that stopping now still detaches.
+            isAttached = true
+            _ = try await client.event("initialized", seconds: 30)
+            guard adapterGeneration == generation else { return }
+            try await sendInitialBreakpoints(client, lineBreakpoints)
+            let doneSeq = client.send(command: "configurationDone", arguments: [:])
+            let entry = try await client.event("stopped", seconds: 30)
+            _ = try await client.finish(doneSeq, command: "configurationDone", seconds: 10)
+            _ = try await client.finish(attachSeq, command: "attach", seconds: 10)
+            guard adapterGeneration == generation else { return }
+            guard let threadID = entry.body?.int("threadId") else {
+                throw DAPClientError.failed("the attach stop had no thread id")
+            }
+            selectedThreadID = threadID
+            state = .running
+            startEventPump()
+            _ = try await client.request("continue", ["threadId": threadID], seconds: 15)
+            console.appendNote("Attached. Stop detaches and leaves the program running.")
+        } catch {
+            guard adapterGeneration == generation else { return }
+            noteFailure("Could not attach to \(name): \(error)")
+            cancelAdapter()
+        }
+    }
+
     /// Starts js-debug, then the child connection it asks for, and stops on the file's breakpoints.
     ///
     /// The server listens on a port. The first connection launches the program and receives
     /// `startDebugging`. The second connection, carrying `__pendingTargetId`, is the one that stops.
     func launchJavaScript(
-        node: String, serverScript: URL, program: URL, workingDirectory: URL, lineBreakpoints: [String: [Int]]
+        node: String, serverScript: URL, program: URL, workingDirectory: URL,
+        lineBreakpoints: [String: [DAPLineBreakpoint]]
     ) async {
         cancelAdapter()
         let generation = adapterGeneration
         clearStack()
         preferredSourcePath = program.path
         sendsPathSpellings = false
+        adapter = .javaScript
+        requested = lineBreakpoints
+        expired = []
         if case .launching = state {
             console.appendNote("Launching \(program.lastPathComponent)")
         } else {
@@ -236,13 +306,15 @@ final class DAPDebugSession: IDEDebugSession {
         return spellings
     }
 
-    private func spelledBreakpoints(_ linesByPath: [String: [Int]]) -> [String: [Int]] {
-        guard sendsPathSpellings else { return linesByPath }
-        var spelled: [String: [Int]] = [:]
-        for (path, lines) in linesByPath {
+    private func spelledBreakpoints(
+        _ entriesByPath: [String: [DAPLineBreakpoint]]
+    ) -> [String: [DAPLineBreakpoint]] {
+        guard sendsPathSpellings else { return entriesByPath }
+        var spelled: [String: [DAPLineBreakpoint]] = [:]
+        for (path, entries) in entriesByPath {
             for spelling in Self.sourceSpellings(path) {
                 var existing = spelled[spelling] ?? []
-                for line in lines where !existing.contains(line) { existing.append(line) }
+                for entry in entries where !existing.contains(where: { $0.line == entry.line }) { existing.append(entry) }
                 spelled[spelling] = existing
             }
         }
@@ -304,16 +376,58 @@ final class DAPDebugSession: IDEDebugSession {
 
     func clearEvaluations() { evaluations = [] }
 
-    func setLineBreakpoints(_ linesByPath: [String: [Int]]) async {
+    func setLineBreakpoints(_ entriesByPath: [String: [DAPLineBreakpoint]]) async {
+        requested = entriesByPath
         guard let client else { return }
-        let spelled = spelledBreakpoints(linesByPath)
+        let spelled = spelledBreakpoints(entriesByPath)
         let paths = breakpointPaths.union(spelled.keys)
         breakpointPaths = Set(spelled.keys)
         for path in paths {
-            _ = try? await client.request("setBreakpoints", [
-                "source": ["path": path],
-                "breakpoints": (spelled[path] ?? []).map { ["line": $0] }
-            ], seconds: 10)
+            _ = try? await setBreakpoints(client, path: path, entries: spelled[path] ?? [])
+        }
+        if adapter == .lldb { try? await setSwiftThrowBreakpoint(client) }
+    }
+
+    /// Replaces a file's breakpoints and returns the lines the adapter placed.
+    @discardableResult
+    private func setBreakpoints(
+        _ client: DAPClient, path: String, entries: [DAPLineBreakpoint]
+    ) async throws -> Set<Int> {
+        let sent = entries.filter { !expired.contains($0.id) }
+            .compactMap { entry in entry.request(path: path, adapter: adapter).map { (entry, $0) } }
+        let response = try await client.request("setBreakpoints", [
+            "source": ["path": path],
+            "breakpoints": sent.map(\.1)
+        ], seconds: 10)
+        placed = placed.filter { $0.value.path != path }
+        var bound: Set<Int> = []
+        for ((entry, _), result) in zip(sent, response.body?.array("breakpoints") ?? []) {
+            if let id = result.int("id") { placed[id] = (path, entry) }
+            if result.bool("verified") == true { bound.insert(entry.line) }
+        }
+        return bound
+    }
+
+    private func setSwiftThrowBreakpoint(_ client: DAPClient) async throws {
+        _ = try await client.request(
+            "setExceptionBreakpoints", ["filters": breaksOnSwiftThrow ? ["swift_throw"] : []], seconds: 10)
+    }
+
+    /// Logs, expires and removes the breakpoints a stop hit.
+    private func noteHits(_ ids: [Int]) async {
+        for (path, entry) in ids.compactMap({ placed[$0] }) {
+            if entry.logsHit { console.append(stream: .log, text: entry.hitNote(path: path), partial: false) }
+            if let expression = entry.logExpression {
+                let value = await evaluate(expression) ?? ""
+                console.append(stream: .log, text: "\(expression) = \(value)", partial: false)
+            }
+            if entry.removeOnceHit {
+                expired.insert(entry.id)
+                onBreakpointRemoved?(entry.id)
+            } else if entry.hitCount != nil {
+                expired.insert(entry.id)
+                await setLineBreakpoints(requested)
+            }
         }
     }
 
@@ -411,6 +525,7 @@ final class DAPDebugSession: IDEDebugSession {
             let line = frame?.line ?? frames.first?.line ?? 0
             state = .stopped(file: file, line: line, reason: reason)
             if let file { onStopped?(file, line) }
+            await noteHits((event.body?.array("hitBreakpointIds") ?? []).compactMap(\.intValue))
         } catch {
             guard self.client === client, stopRevision == revision else { return }
             noteFailure(String(describing: error))
@@ -524,6 +639,7 @@ final class DAPDebugSession: IDEDebugSession {
         selectedThreadID = nil
         selectedFrameID = nil
         breakpointPaths = []
+        placed = [:]
         preferredSourcePath = nil
     }
 
@@ -540,12 +656,11 @@ final class DAPDebugSession: IDEDebugSession {
         _ = try await client.event("initialized", seconds: 10)
     }
 
-    private func sendLineBreakpoints(_ client: DAPClient, linesByPath: [String: [Int]]) async throws {
-        for (path, lines) in linesByPath where !lines.isEmpty {
-            _ = try await client.request("setBreakpoints", [
-                "source": ["path": path],
-                "breakpoints": lines.map { ["line": $0] }
-            ], seconds: 10)
+    private func sendLineBreakpoints(
+        _ client: DAPClient, linesByPath: [String: [DAPLineBreakpoint]]
+    ) async throws {
+        for (path, entries) in linesByPath where !entries.isEmpty {
+            try await setBreakpoints(client, path: path, entries: entries)
         }
     }
 
@@ -588,13 +703,27 @@ final class DAPDebugSession: IDEDebugSession {
         }
     }
 
+    /// Killing the adapter's process group while attached can take the program with it, so it is
+    /// asked to let go first.
+    private static func detach(_ client: DAPClient) {
+        let seq = client.send(command: "disconnect", arguments: ["terminateDebuggee": false])
+        Task {
+            _ = try? await client.finish(seq, command: "disconnect", seconds: 5)
+            client.stop()
+        }
+    }
+
     private func cancelAdapter() {
         adapterGeneration += 1
         eventTask?.cancel()
         eventTask = nil
         parentTask?.cancel()
         parentTask = nil
-        client?.stop()
+        if isAttached, let client { Self.detach(client) } else { client?.stop() }
+        isAttached = false
+        let detached = onDetach
+        onDetach = nil
+        detached?()
         parentClient?.stop()
         server?.terminate()
         client = nil

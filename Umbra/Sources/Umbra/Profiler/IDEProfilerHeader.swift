@@ -77,7 +77,7 @@ struct IDEProfilerHeader: View {
     private var searchStepper: some View {
         let matches = session.searchMatches
         if !session.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-            HStack(spacing: 2) {
+            HStack(spacing: IDEAppearance.Spacing.xxs) {
                 IDEIconButton(systemImage: "chevron.up", help: "Previous occurrence", isDisabled: matches.isEmpty) {
                     session.previousMatch()
                 }
@@ -284,7 +284,9 @@ extension IDEProfilerHeader {
         do {
             try operation()
         } catch {
-            NSAlert(error: error).runModal()
+            var alert = IDEAlert.notice(
+                "The Recording Could Not Be Saved", detail: error.localizedDescription, style: .warning)
+            alert.runModal()
         }
     }
 }

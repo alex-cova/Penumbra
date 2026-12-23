@@ -9,11 +9,16 @@ final class IDEDatabaseCatalog {
     private(set) var connections: [DatabaseConnection] = []
     let storeURL: URL
     let history: IDEDatabaseQueryHistory
+    @ObservationIgnored private var file: IDEStoreFile<File>
 
-    init(storeURL: URL) {
+    init(storeURL: URL, report: @escaping IDEStoreFileReport.Handler = IDEStoreFileReport.postNotification) {
         self.storeURL = storeURL
+        file = IDEStoreFile(
+            url: storeURL, title: "Data Sources", formatting: [.prettyPrinted, .sortedKeys], report: report)
         history = IDEDatabaseQueryHistory(url: storeURL.deletingLastPathComponent().appendingPathComponent("database-query-history.json"))
-        connections = Self.read(from: storeURL)
+        if case .contents(let stored) = file.load() {
+            connections = stored.connections.sorted { $0.sortIndex < $1.sortIndex }
+        }
     }
 
     static var defaultStoreURL: URL {
@@ -55,19 +60,7 @@ final class IDEDatabaseCatalog {
     }
 
     private func persist() {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(File(connections: connections)) else { return }
-        try? FileManager.default.createDirectory(
-            at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try? data.write(to: storeURL, options: .atomic)
-    }
-
-    private static func read(from url: URL) -> [DatabaseConnection] {
-        guard let data = try? Data(contentsOf: url),
-              let file = try? JSONDecoder().decode(File.self, from: data) else { return [] }
-        return file.connections.sorted { $0.sortIndex < $1.sortIndex }
+        file.save(File(connections: connections))
     }
 
     private struct File: Codable {

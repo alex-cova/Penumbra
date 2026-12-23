@@ -10,9 +10,27 @@ extension IDEPreferencesDomain {
 extension IDESwiftModule {
     var preferencePanes: [IDEPreferencesPane] {
         [
-            IDEPreferencesPane(domain: .swift) { _, _ in IDESwiftServerSettings() },
+            IDEPreferencesPane(domain: .swift) { preferences, _ in
+                Group {
+                    IDESwiftServerSettings()
+                    IDESwiftCompletionSettings(preferences: preferences)
+                }
+            },
             IDEPreferencesPane(domain: .swiftUIPreview) { _, _ in IDESwiftUIPreviewSettingsPage() }
         ]
+    }
+}
+
+private struct IDESwiftCompletionSettings: View {
+    @Bindable var preferences: IDEPreferences
+
+    var body: some View {
+        IDESettingsSection(
+            "Postfix Completion",
+            footer: "Type .if, .guardlet, .for, .let and so on after an expression. The expansion key is the one set on the Java page; ⌘J in the IntelliJ keymap lists what applies."
+        ) {
+            IDESettingsToggle("Enable Postfix Completion", isOn: $preferences.swiftPostfix)
+        }
     }
 }
 

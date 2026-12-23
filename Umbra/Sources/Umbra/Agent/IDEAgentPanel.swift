@@ -222,7 +222,7 @@ struct IDEAgentPanel: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if running > 0 {
-                        Circle().fill(.orange).frame(width: 6, height: 6).allowsHitTesting(false)
+                        Circle().fill(IDEAppearance.ColorToken.warning).frame(width: 6, height: 6).allowsHitTesting(false)
                     }
                 }
             }

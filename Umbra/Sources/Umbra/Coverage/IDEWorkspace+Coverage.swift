@@ -123,8 +123,8 @@ extension IDEWorkspace {
         panel.allowedContentTypes = [.xml]
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         do {
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.copyItem(at: source, to: destination)
+            // Written whole or not at all: a failure leaves the file that was there.
+            try Data(contentsOf: source).write(to: destination, options: .atomic)
         } catch {
             reportRunProblem("Could not save the report: \(error.localizedDescription)")
         }

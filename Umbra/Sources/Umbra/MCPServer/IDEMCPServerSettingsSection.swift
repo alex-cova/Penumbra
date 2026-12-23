@@ -121,7 +121,7 @@ struct IDEMCPServerSettingsSection: View {
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             case .running(_, let endpoint):
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                     Text("Listening on \(endpoint)")
                         .font(IDEAppearance.Typography.monoSmall)
                         .foregroundStyle(IDEAppearance.ColorToken.foreground)
@@ -133,7 +133,7 @@ struct IDEMCPServerSettingsSection: View {
             case .failed(let message):
                 Text("Failed: \(message)")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
             }
             Spacer(minLength: 0)
         }

@@ -5,7 +5,7 @@ Regenerated from `Tests/PenumbraTests/Fixtures/SwiftParityCorpus/baseline.json` 
 ratcheted (`SWIFT_PARITY=1 UPDATE_SWIFT_PARITY_BASELINE=1 swift test --filter SwiftParityCorpusTests`);
 do not hand-edit the numbers.
 
-Compiler under test: Apple Swift 6.4.2. The oracle is `swiftc -emit-sil -Onone`
+Compiler under test: Apple Swift 6.4.4. The oracle is `swiftc -emit-sil -Onone`
 with `-Xfrontend -debug-diagnostic-names`, so SIL diagnostics such as `missing_return_decl` are
 labelled too. Error recall and precision only in this phase.
 
@@ -40,7 +40,7 @@ for every shipped check).
 
 ## Completion corpus
 
-Pass count: **37/54; known gaps by tag: sdk 7, generics 5, self-member 2, access-control 1, argument-labels 1, switch-pattern 1** (`Tests/PenumbraTests/Fixtures/SwiftCorpus`, ratcheted by
+Pass count: **40/54; known gaps by tag: sdk 7, generics 4, access-control 1, argument-labels 1, switch-pattern 1** (`Tests/PenumbraTests/Fixtures/SwiftCorpus`, ratcheted by
 `NativeCompletionCorpusTests`; gap tags live in the case files).
 
 Semantic ceiling, the same cases: **53/54** through sourcekit-lsp (Swift 6.4); none inconclusive. The gap between the two numbers is what the

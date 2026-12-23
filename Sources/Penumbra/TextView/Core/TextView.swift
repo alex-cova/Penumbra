@@ -2386,9 +2386,15 @@ public struct DocumentTextExport: Sendable {
         super.mouseMoved(with: event)
     }
 
-    override open func mouseExited(with event: NSEvent) {
+    /// Closes the fold and code previews that a resting pointer opened. For a host that covers the
+    /// editor without the pointer leaving it.
+    public func dismissHoverPreviews() {
         textInputView.dismissFoldPreview()
         dismissEditorFragmentPreview()
+    }
+
+    override open func mouseExited(with event: NSEvent) {
+        dismissHoverPreviews()
         super.mouseExited(with: event)
     }
 
@@ -2880,6 +2886,12 @@ public struct DocumentTextExport: Sendable {
     /// that rewrites or saves the buffer on its own waits until this is false.
     public var isComposingText: Bool {
         textInputView.hasMarkedText()
+    }
+
+    /// Ends a composition, keeping its text as typed. For an edit the user asked for at the caret, such as
+    /// accepting a completion.
+    func endComposition() {
+        textInputView.endComposition()
     }
 
     /// True while Tab / Shift-Tab cycle snippet placeholders.

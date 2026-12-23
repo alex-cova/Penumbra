@@ -88,6 +88,9 @@ enum IDEAuditProbe {
         var count: Int?
         /// Moves the resolved caret by this many UTF-16 units (negative: left).
         var delta: Int?
+        /// `windowSize`: the window frame, in points.
+        var width: Double?
+        var height: Double?
     }
 
     nonisolated static var scriptPath: String? { ProcessInfo.processInfo.environment["UMBRA_AUDIT_PROBE_SCRIPT"] }
@@ -356,6 +359,7 @@ enum IDEAuditProbe {
     }
 
     private static func perform(_ step: Step, in workspace: IDEWorkspace, stalls: MainThreadStallMonitor) async throws -> [String: Any] {
+        if let result = try await performGallery(step, in: workspace) { return result }
         switch step.op {
         case "wait":
             try? await Task.sleep(for: .seconds(step.seconds ?? 1))

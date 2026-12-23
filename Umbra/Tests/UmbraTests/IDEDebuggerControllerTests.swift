@@ -133,7 +133,7 @@ final class IDEDebuggerControllerTests: XCTestCase {
     func testMutingHidesLineBreakpointsFromTheDebugAdapter() {
         controller.addBreakpoint(JavaBreakpoint(filePath: main.path, line: 2))
         controller.addBreakpoint(JavaBreakpoint(filePath: main.path, line: 9, isEnabled: false))
-        XCTAssertEqual(controller.enabledLineBreakpointsByPath(), [main.path: [2]])
+        XCTAssertEqual(controller.enabledLineBreakpointsByPath().mapValues { $0.map(\.line) }, [main.path: [2]])
         controller.toggleBreakpointsMuted()
         XCTAssertTrue(controller.breakpointsMuted)
         XCTAssertTrue(controller.enabledLineBreakpointsByPath().isEmpty)

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import OSLog
 
 /// A UTF-16 range of a recovered buffer's selection.
 struct IDERecoveryRange: Codable, Equatable, Sendable {
@@ -241,7 +242,8 @@ struct IDERecoveryStore: Sendable, Hashable {
                 try fileManager.moveItem(at: directory.appendingPathComponent(name), to: target.appendingPathComponent(name))
                 moved += 1
             } catch {
-                NSLog("Umbra: could not move unreadable recovery file %@: %@", name, error.localizedDescription)
+                Logger(subsystem: "com.umbra.editor", category: "recovery")
+                    .error("Could not move unreadable recovery file \(name): \(error.localizedDescription)")
             }
         }
         if moved == 0 {

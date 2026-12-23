@@ -68,6 +68,13 @@ public actor JavaOverlayService {
         fileStubsByDocument[documentID]
     }
 
+    /// Called when a file's last open document closes. The host cancels the work it had queued for the file.
+    private var onFileClosed: (@Sendable (URL) async -> Void)?
+
+    public func setOnFileClosed(_ handler: (@Sendable (URL) async -> Void)?) {
+        onFileClosed = handler
+    }
+
     public func setOnDocumentIndexed(_ handler: (@Sendable (Document, URL, String) async -> Void)?) {
         onDocumentIndexed = handler
     }
@@ -122,7 +129,8 @@ public actor JavaOverlayService {
         } else {
             tree = JavaSyntaxParser().parse(document.text)
         }
-        guard let tree else { return }
+        // Closed or changed again while it was parsed: a newer rebuild, or none, takes over.
+        guard let tree, !Task.isCancelled else { return }
         let fileStubs = JavaSourceStubBuilder.build(
             tree: tree, url: url, inferringReturns: true, packageDefaults: JavaPackageNullness.defaults(forFileAt: url))
         let previousNames = Set(fileStubsByDocument[document.id]?.classes.map(\.qualifiedName) ?? [])
@@ -138,6 +146,7 @@ public actor JavaOverlayService {
         debounceTasks[documentID]?.cancel()
         debounceTasks[documentID] = nil
         if let url = documentURLs.removeValue(forKey: documentID) {
+            if !documentURLs.values.contains(url) { await onFileClosed?(url) }
             await parseCache?.invalidate(url)
         }
         guard let removed = fileStubsByDocument.removeValue(forKey: documentID) else { return }

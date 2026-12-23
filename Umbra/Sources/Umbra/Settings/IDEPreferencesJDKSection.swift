@@ -128,7 +128,7 @@ private struct IDEJDKSettingsRow: View {
                         .foregroundStyle(IDEAppearance.ColorToken.foreground)
                     ForEach(badges, id: \.self) { badge in
                         Text(badge)
-                            .font(.caption)
+                            .font(IDEAppearance.Typography.caption)
                             .padding(.horizontal, IDEAppearance.Spacing.compact)
                             .padding(.vertical, IDEAppearance.Spacing.hairline)
                             .background(IDEAppearance.ColorToken.card, in: Capsule())

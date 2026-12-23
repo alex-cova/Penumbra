@@ -189,6 +189,8 @@ enum IDEAppearance {
         static var muted: Color { Color(hex: scheme.muted) }
         static var selection: Color { Color(hex: scheme.selectionAccent).opacity(scheme.selectionOpacity) }
         static var error: Color { Color(hex: scheme.error) }
+        static var success: Color { Color(hex: scheme.success) }
+        static var warning: Color { Color(hex: scheme.warning) }
         static var gitModified: Color { Color(hex: scheme.gitModified) }
         static var gitAdded: Color { Color(hex: scheme.gitAdded) }
         static var gitUntracked: Color { Color(hex: scheme.gitUntracked) }
@@ -213,6 +215,8 @@ enum IDEAppearance {
         static var muted: NSColor { ns(scheme.muted) }
         static var selection: NSColor { ns(scheme.selectionAccent).withAlphaComponent(scheme.selectionOpacity) }
         static var error: NSColor { ns(scheme.error) }
+        static var success: NSColor { ns(scheme.success) }
+        static var warning: NSColor { ns(scheme.warning) }
 
         private static func ns(_ hex: UInt32) -> NSColor {
             NSColor(

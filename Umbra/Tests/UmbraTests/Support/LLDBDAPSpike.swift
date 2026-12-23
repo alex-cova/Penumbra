@@ -1,5 +1,6 @@
 import Foundation
 import SubprocessKit
+@testable import Umbra
 
 /// An end-to-end probe of `lldb-dap` over ``DAPClient``, run only by tests.
 ///

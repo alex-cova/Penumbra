@@ -32,7 +32,7 @@ final class GoToLinePaletteProviderTests: XCTestCase {
         let items = await provider.items(matching: "3", limit: 10)
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items.first?.title, "Go to Line 3")
-        XCTAssertNil(items.first?.subtitle)
+        XCTAssertEqual(items.first?.subtitle, "of 10", "the row says how long the file is")
 
         items.first?.action()
         XCTAssertEqual(requested, 3)

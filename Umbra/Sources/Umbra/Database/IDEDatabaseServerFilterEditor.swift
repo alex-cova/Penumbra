@@ -15,7 +15,7 @@ struct IDEDatabaseServerFilterEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Filter on Server").font(.headline)
-            Text("Preview a WHERE clause and run it in a new console.").font(.caption).foregroundStyle(.secondary)
+            Text("Preview a WHERE clause and run it in a new console.").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             HStack {
                 Picker("Column", selection: $column) {
                     ForEach(source.columns.indices, id: \.self) { Text(source.columns[$0]).tag($0) }
@@ -37,10 +37,10 @@ struct IDEDatabaseServerFilterEditor: View {
                 }
                 .frame(height: 150)
                 if input.kind != .null {
-                    LabeledContent("Filter value", value: input.value?.displayText() ?? "Unavailable").font(.caption)
+                    LabeledContent("Filter value", value: input.value?.displayText() ?? "Unavailable").font(IDEAppearance.Typography.caption)
                 }
             }
-            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            if let error { Text(error).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.error) }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)

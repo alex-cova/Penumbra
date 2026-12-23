@@ -56,9 +56,15 @@ struct IDEPreferencesEditorPane: View {
 
     var body: some View {
         IDESettingsSection("Theme") {
-            IDESettingsPicker("Color Theme", selection: $preferences.themeID) {
-                ForEach(themes) { palette in
-                    Text(palette.name).tag(palette.id)
+            if preferences.matchesSystemAppearance {
+                Text("The editor theme follows macOS. Choose its light and dark themes in Settings ▸ Appearance.")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            } else {
+                IDESettingsPicker("Color Theme", selection: $preferences.themeID) {
+                    ForEach(themes) { palette in
+                        Text(palette.name).tag(palette.id)
+                    }
                 }
             }
 

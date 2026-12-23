@@ -854,6 +854,14 @@ private struct IDETerminalPaneHeader: View {
             return NSItemProvider(object: (IDETerminalPanes.dragPrefix + tab.id.uuidString) as NSString)
         }
         .contextMenu { IDETerminalTabMenu(tabID: tab.id) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Terminal pane, \(tab.title)")
+        .accessibilityAddTraits(isFocused ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { workspace.terminal.selectTerminalTab(tab.id) }
+        .accessibilityAction(named: "Zoom Pane") {
+            workspace.terminal.selectTerminalTab(tab.id)
+            workspace.terminal.toggleTerminalPaneZoom()
+        }
     }
 }
 

@@ -9,6 +9,8 @@ enum JavaBreakpointKind: Codable, Equatable, Hashable, Sendable {
     case exception(className: String, caught: Bool, uncaught: Bool)
     case method(className: String, methodName: String)
     case field(className: String, fieldName: String, access: Bool, modification: Bool)
+    /// Any thrown Swift error. The only kind the Java debugger does not take.
+    case swiftError
 }
 
 /// What a hit suspends (IntelliJ's Suspend checkbox and its All / Thread choice).
@@ -113,6 +115,8 @@ struct JavaBreakpoint: Codable, Equatable, Identifiable, Sendable {
             return className.isEmpty ? "Any exception" : Self.simpleName(className)
         case .method(let className, let methodName):
             return "\(Self.simpleName(className)).\(methodName)()"
+        case .swiftError:
+            return "Any Swift error"
         case .field(let className, let fieldName, _, _):
             return "\(Self.simpleName(className)).\(fieldName)"
         }
@@ -129,40 +133,55 @@ final class JavaBreakpointStore: @unchecked Sendable {
         var breakpoints: [JavaBreakpoint] = []
         var isMuted = false
 
+        /// Swift error breakpoints are written under their own key: builds from before them fail
+        /// to read the whole file on an unknown kind in `breakpoints`, and then save over it.
+        private enum CodingKeys: String, CodingKey {
+            case breakpoints, isMuted, swiftErrorBreakpoints
+        }
+
+        /// An entry this build cannot read (a newer kind) is skipped instead of failing the file.
+        private struct Entry: Decodable {
+            let breakpoint: JavaBreakpoint?
+
+            init(from decoder: Decoder) throws {
+                breakpoint = try? JavaBreakpoint(from: decoder)
+            }
+        }
+
         init() {}
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            breakpoints = try container.decodeIfPresent([JavaBreakpoint].self, forKey: .breakpoints) ?? []
+            let entries = try container.decodeIfPresent([Entry].self, forKey: .breakpoints) ?? []
+            let swiftErrors = try container.decodeIfPresent([Entry].self, forKey: .swiftErrorBreakpoints) ?? []
+            breakpoints = (entries + swiftErrors).compactMap(\.breakpoint)
             isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(breakpoints.filter { $0.kind != .swiftError }, forKey: .breakpoints)
+            let swiftErrors = breakpoints.filter { $0.kind == .swiftError }
+            if !swiftErrors.isEmpty { try container.encode(swiftErrors, forKey: .swiftErrorBreakpoints) }
+            try container.encode(isMuted, forKey: .isMuted)
         }
     }
 
-    private let storeURL: URL
     private let lock = NSLock()
     private var projects: [String: File]
-    private var stamp: FileChangeStamp
+    private var file: IDEStoreFile<[String: File]>
 
-    init(storeURL: URL) {
-        self.storeURL = storeURL
-        projects = Self.load(storeURL) ?? [:]
-        stamp = FileChangeStamp(url: storeURL)
-    }
-
-    private static func load(_ url: URL) -> [String: File]? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode([String: File].self, from: data)
+    init(storeURL: URL, report: @escaping IDEStoreFileReport.Handler = IDEStoreFileReport.postNotification) {
+        file = IDEStoreFile(url: storeURL, title: "Breakpoints", report: report)
+        projects = [:]
+        if case .contents(let stored) = file.load() { projects = stored }
     }
 
     /// Picks up what another window's store or another process wrote since this one read the file,
     /// so a write here does not drop it. A file that cannot be read keeps what is in memory.
     /// Caller must hold `lock`.
     private func reloadIfChangedOnDisk() {
-        guard stamp.hasChanged(at: storeURL) else { return }
-        stamp.update(at: storeURL)
-        if let loaded = Self.load(storeURL) {
-            projects = loaded
-        }
+        if case .contents(let stored)? = file.loadIfChanged() { projects = stored }
     }
 
     func breakpoints(forProject root: URL?) -> [JavaBreakpoint] {
@@ -279,10 +298,7 @@ final class JavaBreakpointStore: @unchecked Sendable {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(projects) else { return }
-        try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: storeURL, options: .atomic)
-        stamp.update(at: storeURL)
+        file.save(projects)
     }
 }
 
@@ -310,6 +326,9 @@ extension JavaBreakpoint {
             request["kind"] = "method"
             request["className"] = className
             request["methodName"] = methodName
+        case .swiftError:
+            // Never sent: `JavaDebugSession.sync` leaves it out.
+            request["kind"] = "swiftError"
         case .field(let className, let fieldName, let access, let modification):
             request["kind"] = "field"
             request["className"] = className

@@ -62,6 +62,21 @@ public struct SwiftRefactoringProvider: RefactoringProviding {
         if SwiftAddExplicitType.isAvailable(in: text, caret: caret) {
             descriptors.append(RefactoringDescriptor(id: .addExplicitType, title: "Add Explicit Type", requiresSelection: false))
         }
+        if case .success = SwiftInlineFunction.inline(in: text, caret: caret) {
+            descriptors.append(RefactoringDescriptor(id: .inlineMethod, title: "Inline Function", requiresSelection: false))
+        }
+        if let type = SwiftExtractProtocol.typeName(in: text, caret: caret) {
+            descriptors.append(RefactoringDescriptor(
+                id: .extractInterface, title: "Extract Protocol…", requiresSelection: false,
+                parameterKeys: ["name"], suggestedParameters: ["name": type + "Protocol"]
+            ))
+        }
+        if case .success = SwiftMoveTypeToFile.move(from: text, caret: caret) {
+            descriptors.append(RefactoringDescriptor(id: .moveClass, title: "Move Type to File", requiresSelection: false))
+        }
+        if SwiftEncapsulateProperty.isAvailable(in: text, caret: caret) {
+            descriptors.append(RefactoringDescriptor(id: .encapsulateField, title: "Encapsulate Property", requiresSelection: false))
+        }
         if SwiftSafeDelete.target(in: text, caret: caret) != nil {
             descriptors.append(RefactoringDescriptor(id: .safeDelete, title: "Safe Delete", requiresSelection: false))
         }
@@ -108,6 +123,18 @@ public struct SwiftRefactoringProvider: RefactoringProviding {
         case .optionalBindingShorthand:
             let allowed = SwiftToolsVersion.allowsOptionalBindingShorthand(forFileAt: url)
             return Self.plan(SwiftOptionalBindingShorthand.edits(in: text, caret: caret, allowsShorthand: allowed), text: text, url: url, title: "Optional Binding")
+        case .inlineMethod:
+            return await inlineFunctionPlan(context: context, text: text, url: url, caret: caret)
+        case .extractInterface:
+            return extractProtocolPlan(text: text, url: url, caret: caret, name: parameters["name"] ?? "")
+        case .moveClass:
+            return moveTypePlan(text: text, url: url, caret: caret)
+        case .encapsulateField:
+            var result = Self.plan(SwiftEncapsulateProperty.edits(in: text, caret: caret), text: text, url: url, title: "Encapsulate Property")
+            if result.blockingError == nil, SwiftEncapsulateProperty.mayBeCodable(in: text, caret: caret) {
+                result.warnings.append("If the type is Codable through another protocol or file, the saved key changes.")
+            }
+            return result
         case .safeDelete:
             return await safeDeletePlan(context: context, text: text, url: url, caret: caret)
         case .changeSignature:
@@ -243,6 +270,76 @@ public struct SwiftRefactoringProvider: RefactoringProviding {
             )
         }
         return Self.plan(.success(edits), text: text, url: url, title: title)
+    }
+
+    // MARK: - Across files
+
+    private func inlineFunctionPlan(context: RefactoringContext, text: String, url: URL, caret: Int) async -> WorkspaceEditPlan {
+        let title = "Inline Function"
+        let outcome: SwiftInlineFunction.Outcome
+        switch SwiftInlineFunction.inline(in: text, caret: caret) {
+        case .success(let found): outcome = found
+        case .failure(let failure): return WorkspaceEditPlan(blockingError: failure.message, title: title)
+        }
+        // The declaration goes away, so a call anywhere else would be left behind.
+        let start = SourceTextMap(text).position(atByte: outcome.nameBytes.lowerBound)
+        let probe = NavigationContext(
+            document: context.document, cursor: Cursor(position: start),
+            selection: Selection(range: EditorIntelligence.TextRange(start: start, end: start)))
+        let references: RenamePlan
+        do { references = try await renamer.rename(probe, to: outcome.name) } catch {
+            return WorkspaceEditPlan(blockingError: error.localizedDescription, title: title)
+        }
+        if let blocked = references.blockingError { return WorkspaceEditPlan(blockingError: blocked, title: title) }
+        let elsewhere = Set(references.entries.filter { $0.url.standardizedFileURL != url.standardizedFileURL }
+            .map { $0.url.lastPathComponent })
+        if !elsewhere.isEmpty {
+            return WorkspaceEditPlan(
+                blockingError: "`\(outcome.name)` is also used in \(elsewhere.sorted().joined(separator: ", ")).",
+                title: title)
+        }
+        return Self.plan(.success(outcome.edits), text: text, url: url, title: title)
+    }
+
+    private func extractProtocolPlan(text: String, url: URL, caret: Int, name: String) -> WorkspaceEditPlan {
+        let title = "Extract Protocol"
+        guard !name.isEmpty else { return WorkspaceEditPlan(blockingError: "Enter a name.", title: title) }
+        switch SwiftExtractProtocol.extract(from: text, caret: caret, name: name) {
+        case .failure(let failure):
+            return WorkspaceEditPlan(blockingError: failure.message, title: title)
+        case .success(let outcome):
+            return Self.plan(
+                outcome.edits, creating: name, contents: outcome.file, text: text, url: url, title: title,
+                warnings: outcome.skipped.isEmpty ? [] : [
+                    "Left out, since no type is written: \(outcome.skipped.joined(separator: ", "))."
+                ])
+        }
+    }
+
+    private func moveTypePlan(text: String, url: URL, caret: Int) -> WorkspaceEditPlan {
+        let title = "Move Type to File"
+        switch SwiftMoveTypeToFile.move(from: text, caret: caret) {
+        case .failure(let failure):
+            return WorkspaceEditPlan(blockingError: failure.message, title: title)
+        case .success(let outcome):
+            return Self.plan(
+                outcome.edits, creating: outcome.name, contents: outcome.file, text: text, url: url, title: title)
+        }
+    }
+
+    /// Edits to this file and a new `<name>.swift` beside it.
+    private static func plan(
+        _ edits: [SwiftTextEdit], creating name: String, contents: String, text: String, url: URL, title: String,
+        warnings: [String] = []
+    ) -> WorkspaceEditPlan {
+        let file = url.deletingLastPathComponent().appendingPathComponent(name + ".swift")
+        if FileManager.default.fileExists(atPath: file.path) {
+            return WorkspaceEditPlan(blockingError: "\(file.lastPathComponent) already exists.", title: title)
+        }
+        var result = plan(.success(edits), text: text, url: url, title: title)
+        result.fileCreations = [(file, contents)]
+        result.warnings = warnings
+        return result
     }
 
     // MARK: - Plans

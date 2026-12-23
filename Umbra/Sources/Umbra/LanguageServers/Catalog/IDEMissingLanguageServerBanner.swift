@@ -37,7 +37,7 @@ struct IDEMissingLanguageServerBanner: View {
                 Button("Dismiss") { dismissed.insert(notice.serverID) }
                     .help("Hide this notice while the pane stays open")
             }
-            .font(.caption)
+            .font(IDEAppearance.Typography.caption)
             .padding(IDEAppearance.Spacing.snug)
             .background(IDEAppearance.ColorToken.gitModified.opacity(0.25))
         }

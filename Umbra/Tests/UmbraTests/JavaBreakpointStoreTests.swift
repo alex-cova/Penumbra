@@ -55,6 +55,33 @@ final class JavaBreakpointStoreTests: XCTestCase {
         XCTAssertTrue(fresh.isMuted(project: root))
     }
 
+    /// A build without the kind decodes `breakpoints` only, so the entry must not be in there.
+    func testASwiftErrorBreakpointIsStoredWhereOlderBuildsDoNotLook() throws {
+        let store = JavaBreakpointStore(storeURL: storeURL)
+        store.add(JavaBreakpoint(filePath: "/p/A.java", line: 3), project: directory)
+        store.add(JavaBreakpoint(filePath: "", line: 0, kind: .swiftError), project: directory)
+
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: storeURL)) as? [String: Any])
+        let entry = try XCTUnwrap(json.values.first as? [String: Any])
+        XCTAssertEqual((entry["breakpoints"] as? [Any])?.count, 1)
+        XCTAssertEqual((entry["swiftErrorBreakpoints"] as? [Any])?.count, 1)
+
+        let kinds = JavaBreakpointStore(storeURL: storeURL).breakpoints(forProject: directory).map(\.kind)
+        XCTAssertEqual(kinds, [.line, .swiftError])
+    }
+
+    func testAnEntryOfAnUnknownKindDoesNotLoseTheOthers() throws {
+        let file = """
+        {"\(directory.standardizedFileURL.path)": {"breakpoints": [
+          {"id": "\(UUID().uuidString)", "kind": {"somethingNewer": {}}},
+          {"id": "\(UUID().uuidString)", "filePath": "/p/A.java", "line": 3}
+        ]}}
+        """
+        try Data(file.utf8).write(to: storeURL)
+        let store = JavaBreakpointStore(storeURL: storeURL)
+        XCTAssertEqual(store.breakpoints(forProject: directory).map(\.line), [3])
+    }
+
     func testMovingLinesAfterAnEditAndDroppingADeletedLine() throws {
         let store = JavaBreakpointStore(storeURL: storeURL)
         let a = try XCTUnwrap(store.toggle(atLine: 3, file: source, project: root))

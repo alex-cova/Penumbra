@@ -4,4 +4,3 @@ final class Loader {
     func run(_ f: () -> Void) {}
 }
 //! contains: items, load
-//! gap: self-member

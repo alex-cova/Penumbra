@@ -1112,8 +1112,11 @@ public final class EditorIntelligenceController {
         var result = WorkspaceEditApplyResult()
         for changed in edit.affectedURLs {
             if changed.standardizedFileURL == url.standardizedFileURL {
-                TextEditApplicator.apply(edit.changes[changed] ?? [], in: textView)
-                result.appliedFiles.append(changed)
+                if TextEditApplicator.apply(edit.changes[changed] ?? [], in: textView) {
+                    result.appliedFiles.append(changed)
+                } else {
+                    result.failures[changed] = TextEditApplicator.composingMessage
+                }
             } else {
                 result.failures[changed] = "Not open in this editor"
             }
@@ -1689,7 +1692,7 @@ public final class EditorIntelligenceController {
                     self.showTransientHint("Document changed — formatting skipped")
                     return
                 }
-                TextEditApplicator.apply(edits, in: textView)
+                self.applyOrExplain(edits, in: textView)
             }
         }
     }
@@ -1719,7 +1722,7 @@ public final class EditorIntelligenceController {
                     self.showTransientHint("Document changed — formatting skipped")
                     return
                 }
-                TextEditApplicator.apply(allEdits, in: textView)
+                self.applyOrExplain(allEdits, in: textView)
             }
         }
     }
@@ -1785,8 +1788,7 @@ public final class EditorIntelligenceController {
         else {
             return false
         }
-        TextEditApplicator.apply(action.edits, in: textView)
-        return true
+        return TextEditApplicator.apply(action.edits, in: textView)
     }
 
     /// Formats the whole document with the configured formatter and waits for it. Returns whether
@@ -1803,8 +1805,7 @@ public final class EditorIntelligenceController {
         else {
             return false
         }
-        TextEditApplicator.apply(edits, in: textView)
-        return true
+        return TextEditApplicator.apply(edits, in: textView)
     }
 
     /// Formats only `ranges` (UTF-16 ranges of the live text, such as the lines a change touched),
@@ -1831,8 +1832,7 @@ public final class EditorIntelligenceController {
         }), !edits.isEmpty, textView.contentGeneration == generation else {
             return false
         }
-        TextEditApplicator.apply(edits, in: textView)
-        return true
+        return TextEditApplicator.apply(edits, in: textView)
     }
 
     private static func position(at offset: Int, in text: NSString) -> TextPosition {
@@ -1963,10 +1963,11 @@ public final class EditorIntelligenceController {
         guard let textView else {
             return
         }
-        if !action.edits.isEmpty {
-            TextEditApplicator.apply(action.edits, in: textView)
-        }
         hideCodeActions()
+        // A plan or command that goes with the edits must not run without them.
+        guard applyOrExplain(action.edits, in: textView) else {
+            return
+        }
         if let plan = action.workspacePlan {
             // Always previewed: the edit lands in files the user is not looking at.
             presentWorkspaceEditPlan(plan, appliesDirectly: false)
@@ -2791,6 +2792,16 @@ public final class EditorIntelligenceController {
         showTransientHint(text)
     }
 
+    /// Applies edits the user asked for, and says why when an open composition refused them.
+    @discardableResult
+    private func applyOrExplain(_ edits: [EditorIntelligence.TextEdit], in textView: TextView) -> Bool {
+        let applied = TextEditApplicator.apply(edits, in: textView)
+        if !applied {
+            showTransientHint(TextEditApplicator.composingMessage)
+        }
+        return applied
+    }
+
     /// Shows `text` next to the caret for a moment, in the completion panel's empty state.
     private func showTransientHint(_ text: String) {
         guard let textView, !isCompletionVisible else {
@@ -2910,6 +2921,8 @@ public final class EditorIntelligenceController {
         guard let textView else {
             return
         }
+        // The completion replaces what is being composed, and its imports would be refused otherwise.
+        textView.endComposition()
         if let command = item.command {
             applyCommandCompletion(command, item: item)
             return

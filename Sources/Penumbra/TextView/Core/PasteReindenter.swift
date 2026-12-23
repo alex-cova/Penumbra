@@ -5,9 +5,13 @@ import Foundation
 /// The block's own indentation is removed (the smallest indentation among its lines) and every line after the
 /// first receives the target indentation. When the first line has no indentation of its own the text was most
 /// likely copied from the middle of a line, so nothing is removed and the lines keep their relative indentation.
+///
+/// At column 0 there is no indentation to move to, so a block that brings its own keeps it.
 enum PasteReindenter {
-    /// Returns `text` unchanged when there is nothing to do.
-    static func reindent(_ text: String, targetIndent: String, tabWidth: Int, lineBreak: String) -> String {
+    /// Returns `text` unchanged when there is nothing to do. `isFollowedByText`: the rest of the caret's line is
+    /// pushed down by a trailing line break in `text`, and gets the target indentation on its new line.
+    static func reindent(_ text: String, targetIndent: String, tabWidth: Int, lineBreak: String,
+                         isFollowedByText: Bool = false) -> String {
         guard text.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) else { return text }
         // Split on every line-break kind, remembering the original separators.
         var lines: [Substring] = []
@@ -34,6 +38,7 @@ enum PasteReindenter {
         func isBlank(_ line: Substring) -> Bool { line.allSatisfy { $0 == " " || $0 == "\t" } }
 
         let firstHasIndent = !lines[0].isEmpty && indentWidth(lines[0]) > 0
+        if targetIndent.isEmpty, firstHasIndent || isBlank(lines[0]) { return text }
         let measured = firstHasIndent ? lines : Array(lines.dropFirst())
         let strip = measured.filter { !isBlank($0) }.map(indentWidth).min() ?? 0
 
@@ -54,7 +59,12 @@ enum PasteReindenter {
             } else {
                 result += String(separators[offset - 1])
                 let body = stripped(line)
-                result += isBlank(line) ? "" : targetIndent + body
+                let holdsFollowingText = isFollowedByText && offset == lines.count - 1
+                if !isBlank(line) {
+                    result += targetIndent + body
+                } else if holdsFollowingText {
+                    result += targetIndent
+                }
             }
         }
         return result

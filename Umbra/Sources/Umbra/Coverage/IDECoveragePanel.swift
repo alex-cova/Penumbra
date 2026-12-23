@@ -283,7 +283,7 @@ private struct IDECoverageTreeRow<Menu: View>: View {
                 Spacer().frame(width: 12)
             }
             Image(systemName: row.depth == 0 ? "shippingbox" : "c.square")
-                .font(.system(size: 11))
+                .font(.system(size: IDEAppearance.IconSize.rowGlyph))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Text(row.title)
                 .font(row.depth == 0 ? IDEAppearance.Typography.body.weight(.medium) : IDEAppearance.Typography.body)
@@ -325,7 +325,7 @@ struct IDECoverageBar: View {
     let percent: Int?
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: IDEAppearance.Spacing.snug) {
             Text(percent.map { "\($0)%" } ?? "–")
                 .font(IDEAppearance.Typography.monoSmall)
                 .frame(width: 40, alignment: .trailing)
@@ -353,7 +353,7 @@ struct IDECoverageTabItem: View {
     var body: some View {
         IDEChromeTabItem(title: title, isSelected: isSelected, onSelect: onSelect) {
             Image(systemName: "chart.bar.doc.horizontal")
-                .font(.system(size: 10))
+                .font(.system(size: IDEAppearance.IconSize.smallGlyph))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
         } trailing: {
             EmptyView()

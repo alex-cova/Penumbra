@@ -49,6 +49,29 @@ final class PasteReindentScenarioTests: XCTestCase {
         assertScenario("    |", "    a {\n    b\n}|", configure: { $0.indentStrategy = .space(length: 4) }) { self.paste("a {\n    b\n}", $0) }
     }
 
+    func testABlockPastedAtColumnZeroKeepsItsIndentation() {
+        assertScenario("f {\n|\n}", "f {\n    a {\n        b\n    }|\n}", configure: on) {
+            self.paste("    a {\n        b\n    }", $0)
+        }
+        assertScenario("f {\n|    foo\n}", "f {\n    a {\n    }\n|    foo\n}", configure: on) {
+            self.paste("    a {\n    }\n", $0)
+        }
+    }
+
+    func testABlockCopiedFromMidLineStillMovesToColumnZero() {
+        assertScenario("|", "a {\n    b\n}|", configure: on) { self.paste("a {\n        b\n    }", $0) }
+    }
+
+    func testTextPushedDownByATrailingLineBreakKeepsItsIndentation() {
+        assertScenario("f {\n    |foo\n}", "f {\n    a {\n    }\n    |foo\n}", configure: on) {
+            self.paste("    a {\n    }\n", $0)
+        }
+    }
+
+    func testATrailingLineBreakAddsNoSpacesToAnEmptyLine() {
+        assertScenario("    |\nx", "    a\n    b\n|\nx", configure: on) { self.paste("a\nb\n", $0) }
+    }
+
     func testPastingAfterTextIsNotReindented() {
         assertScenario("x |", "x a {\n    b\n}|", configure: on) { self.paste("a {\n    b\n}", $0) }
     }

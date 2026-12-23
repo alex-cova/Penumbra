@@ -94,7 +94,7 @@ private struct IDEAgentTabItem: View {
 
     @ViewBuilder private var status: some View {
         if conversation.isAwaitingUser {
-            Circle().fill(Color.orange).frame(width: 7, height: 7)
+            Circle().fill(IDEAppearance.ColorToken.warning).frame(width: 7, height: 7)
         } else if conversation.isRunning {
             ProgressView().controlSize(.small).scaleEffect(0.6)
         } else if conversation.isUnread {

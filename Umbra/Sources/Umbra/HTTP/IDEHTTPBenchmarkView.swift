@@ -43,7 +43,7 @@ struct IDEHTTPBenchmarkView: View {
             if support.benchmarkErrors > 0 {
                 Text("\(support.benchmarkErrors) errors")
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
             }
             if let previous = support.previousBenchmarkSummary {
                 Text(String(format: "prev %.1f req/s", previous.requestsPerSecond))
@@ -122,10 +122,11 @@ struct IDEHTTPBenchmarkView: View {
             HStack(spacing: IDEAppearance.Spacing.sm) {
                 Button("Copy Markdown") { copyMarkdown() }
                     .disabled(!support.canExportBenchmark)
-                Button("Save JSON") { saveExport("json") }
+                Button("Save JSON") { support.saveBenchmark(extension: "json") }
                     .disabled(!support.canExportBenchmark)
-                Button("Save CSV") { saveExport("csv") }
+                Button("Save CSV") { support.saveBenchmark(extension: "csv") }
                     .disabled(!support.canExportBenchmark)
+                saveResult
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
@@ -141,19 +142,31 @@ struct IDEHTTPBenchmarkView: View {
         }
     }
 
+    @ViewBuilder private var saveResult: some View {
+        switch support.benchmarkSaveResult {
+        case .saved(let url):
+            Text("Saved \(url.lastPathComponent)")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(url.path)
+        case .failed(let message):
+            Text(message)
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.error)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(message)
+        case nil:
+            EmptyView()
+        }
+    }
+
     private func copyMarkdown() {
         guard let markdown = support.benchmarkMarkdown() else { return }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(markdown, forType: .string)
-    }
-
-    private func saveExport(_ ext: String) {
-        guard let export = support.benchmarkExport(extension: ext) else { return }
-        try? FileManager.default.createDirectory(
-            at: export.url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try? export.data.write(to: export.url, options: .atomic)
     }
 }

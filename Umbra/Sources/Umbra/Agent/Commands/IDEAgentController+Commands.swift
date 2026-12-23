@@ -586,7 +586,13 @@ extension IDEAgentController {
             guard response == .OK, let url = panel.url else {
                 return
             }
-            try? text.write(to: url, atomically: true, encoding: .utf8)
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                var alert = IDEAlert.notice(
+                    "The Chat Could Not Be Saved", detail: error.localizedDescription, style: .warning)
+                alert.runModal()
+            }
         }
     }
 }

@@ -9,6 +9,19 @@ import XCTest
 /// The state behind the Search Structurally dialog.
 @MainActor
 final class IDEStructuralSearchModelTests: XCTestCase, @unchecked Sendable {
+    func testSwiftPatternsAreReadAsSwift() {
+        let model = IDEStructuralSearchModel()
+        model.language = .swift
+        for template in model.templatesForLanguage {
+            model.apply(template)
+            XCTAssertNil(model.problem, template.title)
+            XCTAssertTrue(model.canSearch, template.title)
+        }
+        model.pattern = "$x$.count == 0"
+        XCTAssertEqual(model.rows.map(\.name), ["x"])
+        XCTAssertEqual(model.swiftQuery.variables.map(\.name), ["x"])
+    }
+
     func testThePatternIsReadAndItsVariablesBecomeRows() {
         let model = IDEStructuralSearchModel()
         model.pattern = "$x$.equals($y$)"
@@ -137,6 +150,17 @@ final class IDEStructuralSearchWorkspaceTests: XCTestCase, @unchecked Sendable {
 
     private func java(_ statements: String) -> String {
         "class T {\n    void f() {\n        \(statements)\n    }\n}\n"
+    }
+
+    func testSwiftSearchTakesOnlySwiftFiles() async throws {
+        try write("src/A.swift", "let a = list.count == 0\n")
+        try write("src/B.java", java("list.count == 0;"))
+        let model = workspace.structuralSearch
+        model.language = .swift
+        model.pattern = "$x$.count == 0"
+        workspace.runStructuralSearch()
+        await eventually("never finished") { !model.isRunning && !workspace.usages.files.isEmpty }
+        XCTAssertEqual(workspace.usages.files.map { $0.url.lastPathComponent }, ["A.swift"])
     }
 
     func testSearchListsMatchesInTheUsagesTabAndSkipsBuildOutput() async throws {

@@ -134,15 +134,10 @@ struct IDEJDKStatusItem: View {
         Menu {
             IDEJDKMenuContent()
         } label: {
-            HStack(spacing: 3) {
-                if warning != nil {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(IDEAppearance.ColorToken.gitModified)
-                }
-                Text(jdk.statusTitle ?? "No JDK")
-            }
-            .font(IDEAppearance.Typography.monoSmall)
-            .foregroundStyle(IDEAppearance.ColorToken.muted)
+            // One `Text`: a borderless menu drops the font of a label made of several views.
+            statusLabel(hasWarning: warning != nil)
+                .font(IDEAppearance.Typography.monoSmall)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -151,5 +146,12 @@ struct IDEJDKStatusItem: View {
         .accessibilityLabel("Project JDK")
         .accessibilityValue(jdk.statusTitle ?? "None")
         .task { await jdk.refreshDetected() }
+    }
+
+    private func statusLabel(hasWarning: Bool) -> Text {
+        let title = Text(jdk.statusTitle ?? "No JDK")
+        guard hasWarning else { return title }
+        let glyph = Text(Image(systemName: "exclamationmark.triangle.fill")).foregroundStyle(IDEAppearance.ColorToken.warning)
+        return Text("\(glyph) \(title)")
     }
 }

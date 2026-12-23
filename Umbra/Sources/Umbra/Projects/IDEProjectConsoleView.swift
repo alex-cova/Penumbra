@@ -108,6 +108,7 @@ struct IDEProjectConsoleView: NSViewRepresentable {
         var lastRunID: UUID?
         var lastFontName: String?
         var lastFontSize: Double?
+        private var lastSchemeID: String?
         /// How many lines of the run the text has been given, dropped ones included, so the next
         /// line to draw is number `renderedTotal`. A count of lines *in the log* would stall once the
         /// log is full: it stays at `maxLines` while old lines fall off the front.
@@ -183,6 +184,7 @@ struct IDEProjectConsoleView: NSViewRepresentable {
                 noticeCount = log.droppedCount
             }
 
+            recolorIfSchemeChanged(textStorage, log: log)
             if fullReplace, let scrollToEndOnReplacement {
                 if scrollToEndOnReplacement {
                     textView.scrollToEndOfDocument(nil)
@@ -193,6 +195,19 @@ struct IDEProjectConsoleView: NSViewRepresentable {
                 textView.scrollToEndOfDocument(nil)
             }
             syncByteSelection(log, replaced: fullReplace)
+        }
+
+        /// The colours are attributes of the text, so a new scheme sets them again. Runs after the
+        /// text caught up with the log, when `lengths` has one entry per piece the log holds.
+        private func recolorIfSchemeChanged(_ storage: NSTextStorage, log: IDEProjectConsoleLog) {
+            let schemeID = IDEAppearance.scheme.id
+            guard lastSchemeID != schemeID else { return }
+            defer { lastSchemeID = schemeID }
+            guard lastSchemeID != nil, let textView else { return }
+            IDEConsoleAppearance.applyChrome(to: textView)
+            IDEConsoleAppearance.recolor(storage, pieces: [(noticeLength, IDEAppearance.NSToken.muted)])
+            IDEConsoleAppearance.recolor(
+                storage, from: noticeLength, pieces: zip(lengths, log.lines).map { ($0, Self.color(for: $1)) })
         }
 
         /// The map from the rendered page to bytes, rebuilt only after the text changed.
@@ -289,15 +304,17 @@ struct IDEProjectConsoleView: NSViewRepresentable {
             return documentHeight - visibleMaxY < 24
         }
 
-        private static func attributedString(for text: String, line: IDEProjectConsoleLog.Line, font: NSFont) -> NSAttributedString {
-            let color: NSColor
+        private static func color(for line: IDEProjectConsoleLog.Line) -> NSColor {
             switch line {
             case .process(let processLine):
-                color = processLine.stream == .stderr ? IDEAppearance.NSToken.error : IDEAppearance.NSToken.foreground
+                processLine.stream == .stderr ? IDEAppearance.NSToken.error : IDEAppearance.NSToken.foreground
             case .note:
-                color = IDEAppearance.NSToken.muted
+                IDEAppearance.NSToken.muted
             }
-            let result = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        }
+
+        private static func attributedString(for text: String, line: IDEProjectConsoleLog.Line, font: NSFont) -> NSAttributedString {
+            let result = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color(for: line)])
             // Compiler and test output names the file and line; process output only, never the notes the app writes.
             if case .process = line {
                 for location in IDEConsoleLocations.locations(in: text) {

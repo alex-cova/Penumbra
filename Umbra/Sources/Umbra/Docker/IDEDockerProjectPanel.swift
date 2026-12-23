@@ -26,7 +26,7 @@ struct IDEDockerProjectPanel: View {
                 Divider()
                 if remote {
                     Text("Bind mounts use paths on the Docker host.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
                         .padding(8)
                 }
                 if !status.isEmpty {
@@ -65,7 +65,7 @@ struct IDEDockerProjectPanel: View {
                 }
                 if !checking, !buildx || dockerfile == nil {
                     Text(buildx ? "No Dockerfile in the project root." : "Docker Buildx is unavailable.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
             }
             .disabled(operation != nil)
@@ -92,7 +92,7 @@ struct IDEDockerProjectPanel: View {
                 }
                 if !checking, !compose || composeFile == nil {
                     Text(compose ? "No Compose file in the project root." : "Docker Compose is unavailable.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
             }
             .disabled(operation != nil)

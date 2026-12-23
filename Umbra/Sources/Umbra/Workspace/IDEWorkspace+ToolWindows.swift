@@ -35,7 +35,7 @@ extension IDEWorkspace {
             add("problems", "Problems") { [weak self] in self?.bottomTabs.show(.problems) }
         }
         if bottomTabs.isAvailable(.sourceControl) {
-            add("sourceControl", "History") { [weak self] in self?.bottomTabs.show(.sourceControl) }
+            add("sourceControl", "Git History") { [weak self] in self?.bottomTabs.show(.sourceControl) }
         }
         if bottomTabs.isAvailable(.debug) {
             add("debug", "Debug") { [weak self] in self?.bottomTabs.show(.debug) }

@@ -65,7 +65,7 @@ struct IDEBottomToolWindowDescriptor {
 
     static let builtIn: [IDEBottomToolWindowDescriptor] = [
         IDEBottomToolWindowDescriptor(
-            tab: .sourceControl, systemImage: "clock.arrow.circlepath", title: "History",
+            tab: .sourceControl, systemImage: "clock.arrow.circlepath", title: "Git History",
             shortcut: nil, tint: .green, order: IDEToolWindow.Order.history,
             isAvailable: { $0.bottomTabs.isAvailable(.sourceControl) }
         ),

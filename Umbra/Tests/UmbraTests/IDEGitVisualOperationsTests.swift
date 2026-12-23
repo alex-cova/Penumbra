@@ -228,7 +228,10 @@ final class IDEGitVisualOperationsModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(request.summary.facts.contains("This checks out other first."), "\(request.summary.facts)")
         model.sheets.finish(model.sheets.current!.id)
         model.perform(request.preview)
-        try await waitUntil("other checked out with the commit") { model.currentBranch == "other" && model.commits.first?.subject == "f1" }
+        // Counted, not looked for at the top: Git dates commits to the second, and m1 is listed first when it shares one.
+        try await waitUntil("other checked out with the commit") {
+            model.currentBranch == "other" && model.commits.filter { $0.subject == "f1" }.count == 2
+        }
         let subjects = try await git("log", "--format=%s", "-3")
         XCTAssertEqual(subjects.split(separator: "\n").map(String.init), ["f1", "o1", "base"])
     }

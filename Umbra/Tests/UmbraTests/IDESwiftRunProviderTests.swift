@@ -287,7 +287,8 @@ final class IDESwiftRunProviderTests: XCTestCase, @unchecked Sendable {
         func provider() -> IDESwiftRunProvider {
             IDESwiftRunProvider(swiftPM: fixture.system, workspace: fixture.workspace, defaults: defaults)
         }
-        let settings = IDESwiftLaunchSettings(arguments: "--name \"two words\"", workingDirectory: "data")
+        let settings = IDESwiftLaunchSettings(
+            arguments: "--name \"two words\"", workingDirectory: "data", environment: "DEBUG=1 NAME='a b'")
         provider().setLaunchSettings(settings, for: "App")
         XCTAssertEqual(provider().launchSettings(for: "App"), settings, "a new window reads them")
         XCTAssertEqual(provider().launchSettings(for: "Other"), IDESwiftLaunchSettings())
@@ -329,7 +330,8 @@ final class IDESwiftRunProviderTests: XCTestCase, @unchecked Sendable {
         try """
         import Foundation
         let seen = CommandLine.arguments.dropFirst().joined(separator: "|") + "\\n"
-            + URL(fileURLWithPath: FileManager.default.currentDirectoryPath).lastPathComponent
+            + URL(fileURLWithPath: FileManager.default.currentDirectoryPath).lastPathComponent + "\\n"
+            + (ProcessInfo.processInfo.environment["UMBRA_SEEN"] ?? "no")
         try seen.write(toFile: "\(out.path)", atomically: true, encoding: .utf8)
         """.write(to: main, atomically: true, encoding: .utf8)
         let trust = ProjectTrustStore(storeURL: directory.appendingPathComponent("trust.json"))
@@ -348,12 +350,13 @@ final class IDESwiftRunProviderTests: XCTestCase, @unchecked Sendable {
         system.projectDidChange(root: root)
         let loaded = await waitUntil(seconds: 90) { system.manifest != nil }
         XCTAssertTrue(loaded)
-        provider.setLaunchSettings(IDESwiftLaunchSettings(arguments: "one two", workingDirectory: "data"), for: "App")
+        provider.setLaunchSettings(IDESwiftLaunchSettings(
+            arguments: "one two", workingDirectory: "data", environment: "UMBRA_SEEN=yes"), for: "App")
 
         provider.run(try document(main), mode: .debug)
         let ran = await waitUntil(seconds: 180) { FileManager.default.fileExists(atPath: out.path) }
         XCTAssertTrue(ran, "\(workspace.debugger.dap.state)")
-        XCTAssertEqual(try String(contentsOf: out, encoding: .utf8), "one|two\ndata")
+        XCTAssertEqual(try String(contentsOf: out, encoding: .utf8), "one|two\ndata\nyes")
     }
 
     func testAFailedBuildDoesNotStartTheProgram() async throws {

@@ -24,6 +24,21 @@ final class SearchEverywhereEngineTests: XCTestCase {
         }
     }
 
+    /// "order" is spread over the letters of "Open Recent Folder": that action comes after the class that is
+    /// called Order, though actions are listed before classes.
+    func testASectionThatHoldsTheQueryComesBeforeOneWithScatteredLetters() async {
+        func provider(_ title: String, _ order: Int, _ item: String) -> StubSectionProvider {
+            StubSectionProvider(sectionTitle: title, sectionOrder: order, title: item)
+        }
+        let engine = SearchEverywhereEngine(providers: [
+            provider("Actions", 10, "Open Recent Folder"), provider("Classes", 15, "OrderService"), provider("Files", 20, "Order.java")
+        ])
+        let sections = await engine.sectionsNow(for: "order")
+        XCTAssertEqual(sections.map(\.title), ["Classes", "Files", "Actions"])
+        let unmatched = await engine.sectionsNow(for: "odr")
+        XCTAssertEqual(unmatched.map(\.title), ["Actions", "Classes", "Files"], "with no direct match the order is the usual one")
+    }
+
     func testSectionsAreOrderedBySectionOrder() async {
         let engine = SearchEverywhereEngine(providers: [
             StubProvider(sectionTitle: "Symbols", sectionOrder: 30, titles: ["alpha"]),
@@ -89,5 +104,22 @@ final class SearchEverywhereEngineTests: XCTestCase {
         wait(for: [expectation], timeout: 2)
 
         XCTAssertEqual(delivered.first?.items.count, 30)
+    }
+}
+
+/// Returns its one row whatever is typed, as a fuzzy matcher would.
+private final class StubSectionProvider: SearchEverywhereProvider {
+    let sectionTitle: String
+    let sectionOrder: Int
+    let title: String
+
+    init(sectionTitle: String, sectionOrder: Int, title: String) {
+        self.sectionTitle = sectionTitle
+        self.sectionOrder = sectionOrder
+        self.title = title
+    }
+
+    func items(matching query: String, limit: Int) async -> [PaletteItem] {
+        [PaletteItem(id: title, title: title, subtitle: nil, sectionTitle: sectionTitle, score: 1, action: {})]
     }
 }

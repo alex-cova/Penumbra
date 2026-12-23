@@ -109,7 +109,7 @@ struct IDENewProjectSheet: View {
             ForEach(model.issues.filter { $0 != .noLocation || model.parentDirectory != nil }, id: \.message) { issue in
                 Text(issue.message)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
             }
 
             Text("Files")
@@ -129,9 +129,9 @@ struct IDENewProjectSheet: View {
 
     private var preview: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                 ForEach(model.previewRows) { row in
-                    HStack(spacing: 4) {
+                    HStack(spacing: IDEAppearance.Spacing.xs) {
                         Image(systemName: row.isDirectory ? "folder" : "doc")
                             .foregroundStyle(row.isDirectory
                                 ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.muted)
@@ -156,7 +156,7 @@ struct IDENewProjectSheet: View {
             if let message = model.errorMessage {
                 Text(message)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
             }
             HStack {
                 Spacer()

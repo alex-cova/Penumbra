@@ -78,15 +78,14 @@ final class IDEBookmarkStore: @unchecked Sendable {
         }
     }
 
-    private let storeURL: URL
     private let lock = NSLock()
     private var projects: [String: Snapshot]
-    private var stamp: FileChangeStamp
+    private var file: IDEStoreFile<[String: Snapshot]>
 
-    init(storeURL: URL) {
-        self.storeURL = storeURL
-        projects = Self.load(storeURL) ?? [:]
-        stamp = FileChangeStamp(url: storeURL)
+    init(storeURL: URL, report: @escaping IDEStoreFileReport.Handler = IDEStoreFileReport.postNotification) {
+        file = IDEStoreFile(url: storeURL, title: "Bookmarks", report: report)
+        projects = [:]
+        if case .contents(let stored) = file.load() { projects = stored }
     }
 
     static var defaultStoreURL: URL {
@@ -259,11 +258,6 @@ final class IDEBookmarkStore: @unchecked Sendable {
 
     // MARK: - Storage
 
-    private static func load(_ url: URL) -> [String: Snapshot]? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode([String: Snapshot].self, from: data)
-    }
-
     /// A UUID made from the project key, so the implicit first list is the same value every time.
     static func defaultListID(forKey key: String) -> UUID {
         let digest = Array(SHA256.hash(data: Data(("umbra.bookmarks.default-list:" + key).utf8)))
@@ -287,9 +281,7 @@ final class IDEBookmarkStore: @unchecked Sendable {
 
     /// Caller must hold `lock`.
     private func reloadIfChangedOnDisk() {
-        guard stamp.hasChanged(at: storeURL) else { return }
-        stamp.update(at: storeURL)
-        if let loaded = Self.load(storeURL) { projects = loaded }
+        if case .contents(let stored)? = file.loadIfChanged() { projects = stored }
     }
 
     private func read<Result>(_ root: URL?, _ body: (Snapshot) -> Result) -> Result {
@@ -314,9 +306,6 @@ final class IDEBookmarkStore: @unchecked Sendable {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(projects) else { return }
-        try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: storeURL, options: .atomic)
-        stamp.update(at: storeURL)
+        file.save(projects)
     }
 }

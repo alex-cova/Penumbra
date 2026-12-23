@@ -21,7 +21,7 @@ struct IDEGitConflictBanner: View {
                 Button("Merge…") { workspace.openMergeTool(forPath: path) }
                 Spacer()
             }
-            .font(.caption)
+            .font(IDEAppearance.Typography.caption)
             .padding(6)
             .background(IDEAppearance.ColorToken.gitConflict.opacity(0.12))
             .accessibilityElement(children: .contain)

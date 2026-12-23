@@ -14,19 +14,21 @@ struct IDEStatusBarPanel: View {
             IDEVimStatusLabel()
             moduleItems(.leading)
             problemsStatus
-            IDEStatusPositionLabel()
-            Text("·")
-                .font(IDEAppearance.Typography.monoSmall)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
-            moduleItems(.trailing)
-            if !workspace.showsWelcome {
-                syntaxPicker
+            if workspace.hasOpenDocuments {
+                IDEStatusPositionLabel()
                 Text("·")
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
-            encodingPicker
-            lineEndingPicker
+            moduleItems(.trailing)
+            if workspace.hasOpenDocuments {
+                syntaxPicker
+                Text("·")
+                    .font(IDEAppearance.Typography.monoSmall)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                encodingPicker
+                lineEndingPicker
+            }
         }
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .frame(height: IDEAppearance.Spacing.statusBarHeight)
@@ -125,7 +127,7 @@ struct IDEStatusBarPanel: View {
                     }
                     HStack(spacing: IDEAppearance.Spacing.tight) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(warnings > 0 ? IDEAppearance.ColorToken.gitModified : IDEAppearance.ColorToken.muted)
+                            .foregroundStyle(warnings > 0 ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.muted)
                         Text("\(warnings)")
                     }
                 }

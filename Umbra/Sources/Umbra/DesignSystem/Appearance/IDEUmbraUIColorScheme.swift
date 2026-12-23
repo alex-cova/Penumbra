@@ -48,6 +48,8 @@ enum IDEUmbraUIColorScheme {
             selectionAccent: Palette.blue100,
             selectionOpacity: 0.40,
             error: Palette.red110,
+            success: Palette.green120,
+            warning: Palette.yellow120,
             gitModified: Palette.blue120,
             gitAdded: Palette.green120,
             gitUntracked: Palette.green120,

@@ -26,6 +26,8 @@ public struct SwiftChain: Sendable, Equatable {
         /// An application; the labels of its arguments (`"_"` for an unlabelled one).
         case call(labels: [String])
         case subscripted
+        /// The value an enum pattern binds: `item` in `case .added(let item)`, by its place in the case.
+        case payload(of: String, at: Int)
         case unwrap
     }
 

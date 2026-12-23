@@ -10,12 +10,12 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Add Carets to Line Ends | `addCaretsToLineEnds` | ⌥⌘L | ⌥⌘L |  |  |
 | Add Carets to Line Starts | `addCaretsToLineStarts` |  |  |  |  |
 | Apply Inlay Hint at Caret | `applyInlayHint` |  |  |  |  |
-| Back | `navigateBack` | ⌘#33 | ⌘#33 | ⌃- | ⌘#33 |
+| Back | `navigateBack` | ⌘[ | ⌘[ | ⌃- | ⌘[ |
 | Call Hierarchy | `callHierarchy` |  |  | ⌥⇧H | ⌃⌥H |
-| Change Method Signature… | `changeSignature` |  |  |  | ⌃#97 |
-| Collapse | `collapseRegion` | ⌥⌘#33 | ⌥⌘#33 | ⌥⌘#33 | ⌘- |
+| Change Method Signature… | `changeSignature` |  |  |  | ⌃F6 |
+| Collapse | `collapseRegion` | ⌥⌘[ | ⌥⌘[ | ⌥⌘[ | ⌘- |
 | Collapse All | `collapseAllRegions` | ⌘K ⌘1 | ⌘K ⌘1 | ⌘K ⌘0 | ⇧⌘- |
-| Collapse Recursively | `collapseRegionRecursively` |  |  | ⌘K ⌘#33 | ⌥⌘- |
+| Collapse Recursively | `collapseRegionRecursively` |  |  | ⌘K ⌘[ | ⌥⌘- |
 | Column Selection Mode | `toggleColumnSelectionMode` |  |  |  | ⇧⌘8 |
 | Complete | `triggerCompletion` | ⌃Space | ⌃Space | ⌃Space | ⌃Space |
 | Complete Current Statement | `completeStatement` |  |  |  | ⇧⌘↩ |
@@ -24,38 +24,38 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Dismiss Inline Proposal | `dismissInlineProposal` |  |  |  |  |
 | Duplicate Line(s) | `duplicateLines` | ⌘D | ⇧⌘D | ⌥⇧↓ | ⌘D |
 | Encapsulate Field | `encapsulateField` |  |  |  | ⌥⌘E |
-| Expand | `expandRegion` | ⌥⌘#30 | ⌥⌘#30 | ⌥⌘#30 | ⌘= |
+| Expand | `expandRegion` | ⌥⌘] | ⌥⌘] | ⌥⌘] | ⌘= |
 | Expand All | `expandAllRegions` | ⌘K ⌘J | ⌘K ⌘J | ⌘K ⌘J | ⇧⌘= |
-| Expand Recursively | `expandRegionRecursively` |  |  | ⌘K ⌘#30 | ⌥⌘= |
+| Expand Recursively | `expandRegionRecursively` |  |  | ⌘K ⌘] | ⌥⌘= |
 | Extend Selection | `expandSelection` |  |  | ⌃⇧⌘→ | ⌥↑ |
 | Extract Constant… | `extractConstant` |  |  |  | ⌥⌘C |
 | Extract Field… | `extractField` |  |  |  | ⌥⇧⌘F |
 | Extract Interface… | `extractInterface` |  |  |  |  |
 | Extract Method… | `extractMethod` |  |  |  | ⌥⌘M |
 | Extract Variable… | `extractVariable` |  |  |  | ⌥⌘V |
-| File Structure… | `goToFileSymbol` | ⌘#111 | ⌘#111 | ⇧⌘O | ⌘#111 |
+| File Structure… | `goToFileSymbol` | ⌘F12 | ⌘F12 | ⇧⌘O | ⌘F12 |
 | Find Action… | `findAction` | ⇧⌘P | ⇧⌘P | ⇧⌘P | ⇧⌘A |
 | Find in Files… | `findInFiles` |  | ⇧⌘F | ⇧⌘F | ⇧⌘F |
 | Find Next | `findNext` | ⌘G | ⌥⌘G | ⌘G | ⌘G |
 | Find Previous | `findPrevious` | ⇧⌘G | ⌥⇧⌘G | ⇧⌘G | ⇧⌘G |
-| Find Usages | `findUsages` |  |  | ⇧#111 | ⌥⇧⌘B |
+| Find Usages | `findUsages` |  |  | ⇧F12 | ⌥⇧⌘B |
 | Find… | `toggleFindPanel` | ⌘F | ⌘F | ⌘F | ⌘F |
 | Follow Inlay Hint Link | `followInlayHintLink` |  |  |  |  |
-| Forward | `navigateForward` | ⌘#30 | ⌘#30 | ⌃⇧- | ⌘#30 |
+| Forward | `navigateForward` | ⌘] | ⌘] | ⌃⇧- | ⌘] |
 | Generate Getter and Setter | `generateAccessors` |  |  |  |  |
 | Generate… | `generate` |  |  |  |  |
-| Go to Definition | `goToDefinition` | #111 | #111 | #111 | #111 |
+| Go to Definition | `goToDefinition` | F12 | F12 | F12 | F12 |
 | Go to File… | `quickOpenFile` | ⌘P | ⌘P | ⌘P | ⇧⌘O |
-| Go to Implementation(s) | `goToImplementation` |  |  | ⌘#111 | ⌥⌘B |
+| Go to Implementation(s) | `goToImplementation` |  |  | ⌘F12 | ⌥⌘B |
 | Go to Line… | `goToLine` | ⌘L | ⌘G / ⌘L | ⌃G | ⌘L |
-| Go to Next Problem | `goToNextProblem` | #118 | #118 | #100 | #120 |
-| Go to Previous Problem | `goToPreviousProblem` | ⇧#118 | ⇧#118 | ⇧#100 | ⇧#120 |
+| Go to Next Problem | `goToNextProblem` | F4 | F4 | F8 | F2 |
+| Go to Previous Problem | `goToPreviousProblem` | ⇧F4 | ⇧F4 | ⇧F8 | ⇧F2 |
 | Go to Super Method | `goToSuperMethod` |  |  |  | ⌘U |
 | Go to Symbol… | `goToSymbol` |  | ⌘R | ⌘T | ⌥⌘O |
 | Go to Tool Window… | `goToTool` |  |  |  |  |
 | Go to Type Declaration | `goToTypeDefinition` |  |  |  | ⌃⇧B |
 | Highlight Occurrences of Selection | `toggleOccurrenceHighlighting` |  |  |  |  |
-| Indent Line(s) | `indentLines` |  |  | ⌘#30 |  |
+| Indent Line(s) | `indentLines` |  |  | ⌘] |  |
 | Inline Assist (Rewrite with AI) | `inlineAssist` | ⌃↩ | ⌃↩ | ⌃↩ | ⌃\ |
 | Inline Method | `inlineMethod` |  |  |  |  |
 | Inline Variable | `inlineVariable` |  |  |  | ⌥⌘N |
@@ -70,27 +70,27 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Markdown Preview | `toggleMarkdownPreview` | ⌘B | ⌘B | ⇧⌘V | ⌘B |
 | Method Hierarchy | `methodHierarchy` |  |  |  | ⇧⌘H |
 | Method Separators | `toggleMethodSeparators` |  |  |  |  |
-| Move Caret to Code Block End | `moveToCodeBlockEnd` |  |  |  | ⌥⌘#30 |
-| Move Caret to Code Block End with Selection | `selectToCodeBlockEnd` |  |  |  | ⌥⇧⌘#30 |
-| Move Caret to Code Block Start | `moveToCodeBlockStart` |  |  |  | ⌥⌘#33 |
-| Move Caret to Code Block Start with Selection | `selectToCodeBlockStart` |  |  |  | ⌥⇧⌘#33 |
+| Move Caret to Code Block End | `moveToCodeBlockEnd` |  |  |  | ⌥⌘] |
+| Move Caret to Code Block End with Selection | `selectToCodeBlockEnd` |  |  |  | ⌥⇧⌘] |
+| Move Caret to Code Block Start | `moveToCodeBlockStart` |  |  |  | ⌥⌘[ |
+| Move Caret to Code Block Start with Selection | `selectToCodeBlockStart` |  |  |  | ⌥⇧⌘[ |
 | Move Caret to Matching Brace | `goToMatchingBracket` |  |  | ⇧⌘\ | ⌃M |
 | Move Class… | `moveClass` |  |  |  |  |
 | Move Line Down | `moveLineDown` | ⌥⇧↓ | ⌥⇧↓ | ⌥↓ | ⌥⇧↓ |
 | Move Line Up | `moveLineUp` | ⌥⇧↑ | ⌥⇧↑ | ⌥↑ | ⌥⇧↑ |
 | Move Statement Down | `moveStatementDown` |  |  |  | ⇧⌘↓ |
 | Move Statement Up | `moveStatementUp` |  |  |  | ⇧⌘↑ |
-| Next Change | `nextChange` | #98 | #98 | #98 | ⌃⌥⇧↓ |
+| Next Change | `nextChange` | F7 | F7 | F7 | ⌃⌥⇧↓ |
 | Next Method | `nextMethod` |  |  |  | ⌃↓ |
 | Optimize Imports | `optimizeImports` |  |  | ⌥⇧O | ⌃⌥O |
 | Parameter Info | `showParameterInfo` |  |  | ⇧⌘Space | ⌘P |
-| Previous Change | `previousChange` | ⇧#98 | ⇧#98 | ⇧#98 | ⌃⌥⇧↑ |
+| Previous Change | `previousChange` | ⇧F7 | ⇧F7 | ⇧F7 | ⌃⌥⇧↑ |
 | Previous Method | `previousMethod` |  |  |  | ⌃↑ |
-| Quick Documentation | `quickDocumentation` | #122 | #122 | ⌘K ⌘I | #122 / ⌃J |
+| Quick Documentation | `quickDocumentation` | F1 | F1 | ⌘K ⌘I | F1 / ⌃J |
 | Recent Files | `recentFiles` |  | ⌘E | ⌘E | ⌘E |
 | Recent Locations | `recentLocations` |  |  |  | ⇧⌘E |
 | Reformat Code | `reformatCode` |  |  | ⌥⇧F | ⌥⌘L |
-| Rename… | `rename` | ⇧#97 | ⇧#97 | #120 | ⇧#97 |
+| Rename… | `rename` | ⇧F6 | ⇧F6 | F2 | ⇧F6 |
 | Replace… | `toggleReplacePanel` | ⌥⌘F | ⌥⌘F | ⌥⌘F | ⌥⌘F |
 | Reverse Lines | `reverseLines` |  |  |  |  |
 | Safe Delete | `safeDelete` |  |  |  |  |
@@ -104,7 +104,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Select Previous Occurrence | `selectPreviousOccurrence` |  | ⌃⌘D | ⌃⌘D |  |
 | Select Previous Syntax Node | `selectPreviousSyntaxNode` |  |  |  |  |
 | Show Context Actions | `showContextActions` | ⌥↩ | ⌥↩ | ⌘. | ⌥↩ |
-| Show Error Description | `showErrorDescription` | ⌘#122 | ⌘#122 |  | ⌘#122 |
+| Show Error Description | `showErrorDescription` | ⌘F1 | ⌘F1 |  | ⌘F1 |
 | Show Siblings | `showSiblings` |  |  |  |  |
 | Shrink Selection | `shrinkSelection` |  |  | ⌃⇧⌘← | ⌥↓ |
 | Skip Current Occurrence | `skipCurrentOccurrence` | ⌘K ⌘D | ⌘K ⌘D | ⌘K ⌘D |  |
@@ -120,7 +120,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Toggle Line Comment | `toggleComment` | ⌘/ | ⌘/ | ⌘/ | ⌘/ |
 | Type Hierarchy | `typeHierarchy` |  |  |  | ⌃H |
 | Undo Last Caret Change | `undoLastCaretChange` | ⌘U | ⌘U | ⌘U |  |
-| Unindent Line(s) | `outdentLines` |  |  | ⌘#33 |  |
+| Unindent Line(s) | `outdentLines` |  |  | ⌘[ |  |
 | Unselect Last Occurrence | `unselectLastOccurrence` |  |  |  | ⌃⇧G |
 | Unwrap Brackets or Quotes | `unwrapSelection` |  |  |  |  |
 

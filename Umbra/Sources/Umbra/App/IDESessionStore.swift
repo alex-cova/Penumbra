@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Penumbra
 
 /// The pre-split `session.json`: app-wide and window state in one file. Only read, to migrate it
@@ -698,7 +699,7 @@ final class IDESessionWriteReporter {
 
     func failed(_ error: IDESessionWriteError) {
         failureCount += 1
-        NSLog("Umbra: session write failed: %@", error.localizedDescription)
+        Logger(subsystem: "com.umbra.editor", category: "session").error("Session write failed: \(error.localizedDescription)")
         guard currentFailure == nil else {
             currentFailure = error
             return

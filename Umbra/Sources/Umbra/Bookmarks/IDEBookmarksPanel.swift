@@ -117,7 +117,7 @@ struct IDEBookmarksPanel: View {
     private var emptyState: some View {
         VStack(spacing: IDEAppearance.Spacing.xs) {
             Image(systemName: "bookmark")
-                .font(.system(size: 14))
+                .font(.system(size: IDEAppearance.IconSize.titlebarGlyph))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Text("No bookmarks")
                 .font(IDEAppearance.Typography.body)
@@ -167,7 +167,7 @@ private struct IDEBookmarkListSection: View {
     private var header: some View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             Image(systemName: "list.bullet")
-                .font(.system(size: 11))
+                .font(.system(size: IDEAppearance.IconSize.rowGlyph))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .frame(width: 14)
             Text(list.name)
@@ -227,7 +227,7 @@ private struct IDEBookmarkRow: View {
     var body: some View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             badge
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: IDEAppearance.Spacing.hairline) {
                 Text(headline)
                     .font(bookmark.note.isEmpty && preview != nil ? IDEAppearance.Typography.monoSmall : IDEAppearance.Typography.body)
                     .foregroundStyle(IDEAppearance.ColorToken.foreground)
@@ -245,7 +245,7 @@ private struct IDEBookmarkRow: View {
                     workspace.removeBookmark(bookmark)
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: IDEAppearance.IconSize.badgeText, weight: .bold))
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                         .frame(width: 14, height: 14)
                         .contentShape(Rectangle())
@@ -257,7 +257,7 @@ private struct IDEBookmarkRow: View {
         }
         .padding(.leading, IDEAppearance.Spacing.sm + IDEAppearance.Spacing.md)
         .padding(.trailing, IDEAppearance.Spacing.sm)
-        .padding(.vertical, 3)
+        .padding(.vertical, IDEAppearance.Spacing.tight)
         .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { workspace.openBookmark(bookmark) }
@@ -287,14 +287,14 @@ private struct IDEBookmarkRow: View {
     private var badge: some View {
         if let mnemonic = bookmark.mnemonic {
             Text(mnemonic)
-                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .font(.system(size: IDEAppearance.IconSize.smallGlyph, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.white)
                 .frame(width: 14, height: 14)
                 .background(RoundedRectangle(cornerRadius: 3).fill(Color.indigo))
                 .accessibilityLabel("Mnemonic \(mnemonic)")
         } else {
             Image(systemName: "bookmark.fill")
-                .font(.system(size: 10))
+                .font(.system(size: IDEAppearance.IconSize.smallGlyph))
                 .foregroundStyle(Color.indigo)
                 .frame(width: 14, height: 14)
         }

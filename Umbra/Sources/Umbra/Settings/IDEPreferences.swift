@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 import EditorIntelligence
 import JavaIntelligence
+import SwiftIntelligence
 import Observation
 import Penumbra
 import SwiftUI
@@ -21,6 +22,8 @@ public final class IDEPreferences {
         static let welcomeAnimationDisabled = "com.umbra.editor.welcomeAnimationDisabled"
         static let uiColorSchemeID = "com.umbra.editor.uiColorSchemeID"
         static let themeID = "com.umbra.editor.themeID"
+        static let matchesSystemAppearance = "com.umbra.editor.matchesSystemAppearance"
+        static let appearancePair = "com.umbra.editor.appearancePair"
         static let caretShape = "com.umbra.editor.caretShape"
         static let caretColorHex = "com.umbra.editor.caretColorHex"
         static let caretBlinks = "com.umbra.editor.caretBlinks"
@@ -40,6 +43,7 @@ public final class IDEPreferences {
         static let flattenJavaPackages = "com.umbra.editor.flattenJavaPackages"
         static let vimMode = "com.umbra.editor.vimMode"
         static let javaPostfix = "com.umbra.editor.javaPostfix"
+        static let swiftPostfix = "com.umbra.editor.swiftPostfix"
         static let commandCompletion = "com.umbra.editor.commandCompletion"
         static let inlineCompletionEnabled = "com.umbra.editor.inlineCompletionEnabled"
         static let inlineCompletionModel = "com.umbra.editor.inlineCompletionModel"
@@ -103,6 +107,7 @@ public final class IDEPreferences {
         static let inlayHintsWorkspaceOverrides = "com.umbra.editor.inlayHintsWorkspaceOverrides"
         static let inlayHintsEnabled = "com.umbra.editor.inlayHintsEnabled"
         static let lspInlayHintsEnabled = "com.umbra.editor.lspInlayHintsEnabled"
+        static let swiftInlayTypeHints = "com.umbra.editor.swiftInlayTypeHints"
         static let lspCodeLensEnabled = "com.umbra.editor.lspCodeLensEnabled"
         static let jdkConfigurationHintsEnabled = "com.umbra.editor.jdkConfigurationHintsEnabled"
         static let javaInlayChainTypes = "com.umbra.editor.javaInlayChainTypes"
@@ -112,6 +117,9 @@ public final class IDEPreferences {
         static let javaInlayVariableTypes = "com.umbra.editor.javaInlayVariableTypes"
         static let javaInlayLambdaTypes = "com.umbra.editor.javaInlayLambdaTypes"
         static let javaCodeVisionUsages = "com.umbra.editor.javaCodeVisionUsages"
+        // The spelling ``IDELanguageEditorPreferences`` reads for a language other than Java.
+        static let swiftCodeVisionUsages = "com.umbra.editor.swift.codeVisionUsages"
+        static let swiftCodeVisionImplementations = "com.umbra.editor.swift.codeVisionImplementations"
         static let javaCoverageShowsInEditor = "com.umbra.editor.javaCoverageShowsInEditor"
         static let javaCoverageIncludesTests = "com.umbra.editor.javaCoverageIncludesTests"
         static let javaCoveragePackageFilter = "com.umbra.editor.javaCoveragePackageFilter"
@@ -232,8 +240,50 @@ public final class IDEPreferences {
         }
     }
 
+    /// The scheme to draw with: the chosen one, with stronger text and borders under Increase Contrast.
     var uiColorScheme: IDEUIColorScheme {
-        IDEUIColorSchemeCatalog.scheme(id: uiColorSchemeID)
+        let scheme = IDEUIColorSchemeCatalog.scheme(id: uiColorSchemeID)
+        return NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? scheme.withIncreasedContrast() : scheme
+    }
+
+    /// Follow the system's light or dark appearance. `uiColorSchemeID` and `themeID` stay the themes in
+    /// use; while this is on they are taken from `appearancePair`.
+    var matchesSystemAppearance: Bool {
+        didSet {
+            guard matchesSystemAppearance != oldValue else { return }
+            UserDefaults.standard.set(matchesSystemAppearance, forKey: Keys.matchesSystemAppearance)
+            if matchesSystemAppearance, UserDefaults.standard.data(forKey: Keys.appearancePair) == nil {
+                appearancePair = .seeded(ui: uiColorSchemeID, editor: themeID)
+            }
+            IDESystemAppearance.shared.update()
+        }
+    }
+
+    var appearancePair: IDEAppearancePair {
+        didSet {
+            guard appearancePair != oldValue else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(appearancePair), forKey: Keys.appearancePair)
+            applyMatchedThemes()
+        }
+    }
+
+    /// The system's appearance as last reported.
+    @ObservationIgnored private var systemIsDark = true
+
+    func systemAppearanceDidChange(isDark: Bool) {
+        systemIsDark = isDark
+        applyMatchedThemes()
+    }
+
+    private func applyMatchedThemes() {
+        guard matchesSystemAppearance else { return }
+        let themes = appearancePair.themes(dark: systemIsDark)
+        if uiColorSchemeID != themes.ui { uiColorSchemeID = themes.ui }
+        guard themeID != themes.editor else { return }
+        themeID = themes.editor
+        for workspace in IDEWindowRegistry.shared.workspaces {
+            workspace.applyPreferencesToOwnHosts()
+        }
     }
 
     var themeID: String {
@@ -377,6 +427,26 @@ public final class IDEPreferences {
     }
     var inlineCompletionAcceptKey: InlineAcceptKey {
         didSet { UserDefaults.standard.set(inlineCompletionAcceptKey.rawValue, forKey: Keys.inlineCompletionAcceptKey) }
+    }
+
+    /// Swift's postfix templates, expanded with the same key as Java's.
+    var swiftPostfix: Bool {
+        didSet { UserDefaults.standard.set(swiftPostfix, forKey: Keys.swiftPostfix) }
+    }
+
+    nonisolated static func currentSwiftPostfixEnabled() -> Bool {
+        UserDefaults.standard.object(forKey: Keys.swiftPostfix) as? Bool ?? true
+    }
+
+    /// The words the expansion key recognizes, across languages: the provider for the file's
+    /// language answers, and a word it has no template for is typed as usual.
+    var postfixExpansionSettings: PostfixExpansionSettings {
+        var settings = javaPostfix.expansionSettings
+        guard swiftPostfix else { return settings }
+        if !settings.isEnabled { settings.templateKeys = [] }
+        settings.isEnabled = true
+        settings.templateKeys.formUnion(SwiftPostfixTemplates.keys)
+        return settings
     }
 
     /// Postfix templates, the key that expands one, and user-written templates.
@@ -904,8 +974,23 @@ public final class IDEPreferences {
     }
 
     /// Whether any code vision label is on, which is when the editor makes room above declarations.
+    var swiftCodeVisionUsages: Bool {
+        didSet { UserDefaults.standard.set(swiftCodeVisionUsages, forKey: Keys.swiftCodeVisionUsages) }
+    }
+
+    var swiftCodeVisionImplementations: Bool {
+        didSet { UserDefaults.standard.set(swiftCodeVisionImplementations, forKey: Keys.swiftCodeVisionImplementations) }
+    }
+
+    nonisolated static func currentSwiftCodeVisionOptions() -> SwiftCodeVisionOptions {
+        let defaults = UserDefaults.standard
+        return SwiftCodeVisionOptions(
+            usages: defaults.bool(forKey: Keys.swiftCodeVisionUsages),
+            implementations: defaults.bool(forKey: Keys.swiftCodeVisionImplementations))
+    }
+
     var areCodeVisionLensesEnabled: Bool {
-        javaCodeVisionUsages || javaCodeVisionImplementations
+        javaCodeVisionUsages || javaCodeVisionImplementations || swiftCodeVisionUsages || swiftCodeVisionImplementations
     }
 
     /// The labels the Java provider produces, read from the defaults at call time (it is an actor).
@@ -938,6 +1023,16 @@ public final class IDEPreferences {
         didSet { UserDefaults.standard.set(lspInlayHintsEnabled, forKey: Keys.lspInlayHintsEnabled) }
     }
 
+    /// SourceKit-LSP's inferred types in Swift files. Language Server Hints has to be on too.
+    var swiftInlayTypeHints: Bool {
+        didSet { UserDefaults.standard.set(swiftInlayTypeHints, forKey: Keys.swiftInlayTypeHints) }
+    }
+
+    /// Whether a language other than Java shows the hints its server sends.
+    func showsServerInlayHints(language: String?) -> Bool {
+        lspInlayHintsEnabled && (language != "swift" || swiftInlayTypeHints)
+    }
+
     /// The code lenses a language server supplies (reference counts, run and debug links), above declarations.
     /// Off by default: each lens reserves a row above its line.
     var lspCodeLensEnabled: Bool {
@@ -963,6 +1058,7 @@ public final class IDEPreferences {
     func restoreInlayHintDefaults() {
         inlayHintsEnabled = true
         lspInlayHintsEnabled = true
+        swiftInlayTypeHints = true
         lspCodeLensEnabled = false
         jdkConfigurationHintsEnabled = true
         javaInlayHints = true
@@ -973,6 +1069,9 @@ public final class IDEPreferences {
         javaInlayExclusions = ""
         javaCodeVisionUsages = false
         javaCodeVisionImplementations = false
+        swiftCodeVisionUsages = false
+        swiftPostfix = true
+        swiftCodeVisionImplementations = false
         inlayHintsUseEditorFont = false
         inlayHintsSizeAdjustment = 0
         inlayHintsBackgroundOpacity = 1
@@ -1396,6 +1495,9 @@ public final class IDEPreferences {
         default: IDEUIColorSchemeCatalog.defaultID
         }
         themeID = defaults.string(forKey: Keys.themeID) ?? ThemeCatalog.defaultDarkID
+        matchesSystemAppearance = defaults.bool(forKey: Keys.matchesSystemAppearance)
+        appearancePair = defaults.data(forKey: Keys.appearancePair)
+            .flatMap { try? JSONDecoder().decode(IDEAppearancePair.self, from: $0) } ?? .standard
         caretShape = defaults.string(forKey: Keys.caretShape).flatMap(CaretShape.init(rawValue:)) ?? .bar
         if let storedCaretColor = defaults.object(forKey: Keys.caretColorHex) as? NSNumber {
             caretColorHex = UInt32(truncatingIfNeeded: storedCaretColor.intValue)
@@ -1523,6 +1625,7 @@ public final class IDEPreferences {
         inlayHintsWorkspaceOverrides = defaults.dictionary(forKey: Keys.inlayHintsWorkspaceOverrides) as? [String: Bool] ?? [:]
         inlayHintsEnabled = defaults.object(forKey: Keys.inlayHintsEnabled) as? Bool ?? true
         lspInlayHintsEnabled = defaults.object(forKey: Keys.lspInlayHintsEnabled) as? Bool ?? true
+        swiftInlayTypeHints = defaults.object(forKey: Keys.swiftInlayTypeHints) as? Bool ?? true
         lspCodeLensEnabled = defaults.bool(forKey: Keys.lspCodeLensEnabled)
         jdkConfigurationHintsEnabled = defaults.object(forKey: Keys.jdkConfigurationHintsEnabled) as? Bool ?? true
         javaInlayChainTypes = defaults.bool(forKey: Keys.javaInlayChainTypes)
@@ -1551,6 +1654,9 @@ public final class IDEPreferences {
         javaProfileAllocationRate = defaults.object(forKey: Keys.javaProfileAllocationRate) as? Int ?? 0
         javaProfileWaitThreshold = defaults.object(forKey: Keys.javaProfileWaitThreshold) as? Int ?? 0
         javaCodeVisionImplementations = defaults.bool(forKey: Keys.javaCodeVisionImplementations)
+        swiftCodeVisionUsages = defaults.bool(forKey: Keys.swiftCodeVisionUsages)
+        swiftPostfix = defaults.object(forKey: Keys.swiftPostfix) as? Bool ?? true
+        swiftCodeVisionImplementations = defaults.bool(forKey: Keys.swiftCodeVisionImplementations)
         inlayHintsUseEditorFont = defaults.bool(forKey: Keys.inlayHintsUseEditorFont)
         inlayHintsSizeAdjustment = min(max(defaults.integer(forKey: Keys.inlayHintsSizeAdjustment), -2), 3)
         inlayHintsBackgroundOpacity = defaults.object(forKey: Keys.inlayHintsBackgroundOpacity) as? Double ?? 1
@@ -1609,6 +1715,7 @@ public final class IDEPreferences {
     /// (`IDEEditorTheme.rebuild`) and every open editor is repainted with it.
     func accessibilityDisplayOptionsDidChange() {
         accessibilityRethemeCount += 1
+        IDEAppearance.applyUIColorScheme(uiColorScheme)
         applyTheme()
         for workspace in IDEWindowRegistry.shared.workspaces {
             workspace.applyPreferencesToOwnHosts()
@@ -1795,10 +1902,10 @@ public final class IDEPreferences {
     func apply(to controller: EditorIntelligenceController) {
         controller.showsDocumentationOnMouseHover = showsDocumentationOnHover
         controller.tooltipDelay = TimeInterval(tooltipDelayMilliseconds) / 1000
-        controller.codeVisionConfiguration = "\(javaCodeVisionUsages)|\(javaCodeVisionImplementations)|\(lspCodeLensEnabled)"
+        controller.codeVisionConfiguration = "\(javaCodeVisionUsages)|\(javaCodeVisionImplementations)|\(swiftCodeVisionUsages)|\(swiftCodeVisionImplementations)|\(lspCodeLensEnabled)"
         controller.appliesRefactoringsInPlace = inPlaceRefactoring
         controller.confirmsInlineVariable = confirmsInlineVariable
-        controller.postfixExpansionSettings = javaPostfix.expansionSettings
+        controller.postfixExpansionSettings = postfixExpansionSettings
         controller.commandCompletionSettings = commandCompletion
         var inline = InlineCompletionSettings()
         inline.isEnabled = inlineCompletionEnabled
@@ -1912,7 +2019,8 @@ public final class IDEPreferences {
         uiFontSize = snapshot.uiFontSize
         IDEUIFonts.setCurrentFamilyName(uiFontName)
         IDEUIFonts.setCurrentFontSize(uiFontSize)
-        themeID = snapshot.themeID
+        // A session saved under the other appearance must not bring its theme back.
+        themeID = matchesSystemAppearance ? appearancePair.themes(dark: systemIsDark).editor : snapshot.themeID
         caretShape = snapshot.caretShape
         caretColorHex = snapshot.caretColorHex
         caretBlinks = snapshot.caretBlinks

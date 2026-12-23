@@ -160,8 +160,7 @@ final class InlayHintController {
         guard zip(replacements, replacements.dropFirst()).allSatisfy({ first, next in
             first.range.location < next.range.location && first.range.upperBound <= next.range.location
         }) else { return false }
-        TextEditApplicator.apply(replacements: replacements, in: textView)
-        return true
+        return TextEditApplicator.apply(replacements: replacements, in: textView)
     }
 
     /// A ⌘-click on a label part that carries a token: the provider that made the hint says what it means.

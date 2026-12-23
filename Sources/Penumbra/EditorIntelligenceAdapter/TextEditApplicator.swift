@@ -4,6 +4,9 @@ import EditorIntelligence
 /// Applies EIP text edits to a live `TextView`, preserving offsets by applying from end to start.
 @MainActor
 public enum TextEditApplicator {
+    /// Why ``apply(_:in:actionName:)`` refused, for the user.
+    public static let composingMessage = "Finish the text you are composing, then try again."
+
     /// Applies `edits` from end to start in one undo group, then restores the caret set that was
     /// active beforehand — shifted through each edit's own length delta, and clamped to an edit's
     /// start when it fell inside that edit's range — instead of leaving whatever single caret the

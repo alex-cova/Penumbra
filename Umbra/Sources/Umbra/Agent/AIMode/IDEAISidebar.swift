@@ -511,9 +511,9 @@ struct IDEAISidebarRow: View {
                 Spacer(minLength: 0)
                 switch status {
                 case .none: EmptyView()
-                case .failed: Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                case .failed: Image(systemName: "exclamationmark.triangle").foregroundStyle(IDEAppearance.ColorToken.warning)
                 case .running: ProgressView().controlSize(.small).scaleEffect(0.6)
-                case .waiting: Circle().fill(Color.orange).frame(width: 7, height: 7)
+                case .waiting: Circle().fill(IDEAppearance.ColorToken.warning).frame(width: 7, height: 7)
                 case .unread: Circle().fill(IDEAppearance.ColorToken.accent).frame(width: 7, height: 7)
                 }
             }

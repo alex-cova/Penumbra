@@ -316,6 +316,17 @@ public actor JavaInspectionService: DiagnosticProvider {
         }
     }
 
+    /// The file is no longer open: stops the pass waiting or running for it and drops its result.
+    /// Opening it again analyses it again. What the project-wide rules found stays: they run only on a save, and
+    /// their findings count only for the same text.
+    public func fileClosed(_ url: URL) {
+        pending.removeValue(forKey: url)?.cancel()
+        pendingKey[url] = nil
+        awaitingIdle.remove(url)
+        latestKey[url] = nil
+        cache[url] = nil
+    }
+
     public func diagnosticsWithFreshness(for document: Document) async -> (diagnostics: [Diagnostic], staleSources: Set<String>) {
         let diagnostics = await diagnostics(for: document)
         return (diagnostics, await isFresh(document) ? [] : ["java-inspection"])
@@ -459,7 +470,8 @@ public actor JavaInspectionService: DiagnosticProvider {
         // started before the user typed or before new sources landed). Only the pass for the
         // newest key asked for publishes; one for an older text, older sources or another
         // classpath that finishes last is dropped, and the newer pass's result stands.
-        if let latest = latestKey[url], latest != requested {
+        // No key at all: the file has closed since.
+        if latestKey[url] != requested {
             release()
             return
         }

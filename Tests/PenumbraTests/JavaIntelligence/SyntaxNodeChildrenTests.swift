@@ -35,6 +35,41 @@ final class SyntaxNodeChildrenTests: XCTestCase {
         XCTAssertGreaterThan(visited, 50)
     }
 
+    /// The neighbours are asked of the tree. They must be the ones in the parent's list, in whole files and in
+    /// broken ones, where the tree holds errors and missing tokens.
+    func testNamedSiblingsMatchTheParentsList() throws {
+        let sources = [
+            """
+            package a.b; import java.util.*;
+            /** doc */
+            public class A<T> extends B {
+                // comment
+                int x = 1, y; /* tail */
+                /** m */ void m(String s, int... rest) { try { foo(s, 1 + 2); } catch (X e) { } finally { } }
+                enum E { ONE, TWO; int v; }
+            }
+            """,
+            "class A { int x = ; void m( { if (a { b(; } /** open */ int y } class",
+            "class A { void m() { foo(, 1); return } @Ann( int z; }",
+        ]
+        for source in sources {
+            let tree = try XCTUnwrap(JavaSyntaxParser().parse(source))
+            var pending = [tree.rootNode]
+            while let node = pending.popLast() {
+                let named = node.namedChildren
+                for (index, child) in named.enumerated() {
+                    let before = index > 0 ? named[index - 1] : nil
+                    let after = index + 1 < named.count ? named[index + 1] : nil
+                    XCTAssertEqual(child.previousNamedSibling?.byteRange, before?.byteRange, "before \(child.type) in \(node.type)")
+                    XCTAssertEqual(child.previousNamedSibling?.type, before?.type)
+                    XCTAssertEqual(child.nextNamedSibling?.byteRange, after?.byteRange, "after \(child.type) in \(node.type)")
+                    XCTAssertEqual(child.nextNamedSibling?.type, after?.type)
+                }
+                pending.append(contentsOf: node.children)
+            }
+        }
+    }
+
     func testFirstNamedChildOfType() throws {
         let tree = try XCTUnwrap(JavaSyntaxParser().parse("package p; import a.B; import c.D; class K {}"))
         XCTAssertEqual(tree.rootNode.firstNamedChild(ofType: "import_declaration")?.text, "import a.B;")

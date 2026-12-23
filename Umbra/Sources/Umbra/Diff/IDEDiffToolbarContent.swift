@@ -75,7 +75,7 @@ struct IDEDiffToolbarContent: View {
         Rectangle()
             .fill(IDEAppearance.ColorToken.border)
             .frame(width: 1, height: 16)
-            .padding(.horizontal, 2)
+            .padding(.horizontal, IDEAppearance.Spacing.xxs)
     }
 
     private func goToPreviousChange() {

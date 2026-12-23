@@ -18,42 +18,42 @@ struct IDEWelcomeBackdrop: View {
         switch kind {
         case .starfield:
             IDEWelcomeStarfield(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .deepSpace:
             IDEWelcomeDeepSpace(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .gradientWaves:
             IDEWelcomeGradientWaves(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .moltenMetal:
             IDEWelcomeMoltenMetal(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .galaxy:
             IDEWelcomeGalaxy(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .liquidChrome:
             IDEWelcomeLiquidChrome(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .evilEye:
             IDEWelcomeEvilEye(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .pixelSnow:
             IDEWelcomePixelSnow(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .particles:
             IDEWelcomeParticles(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .dotField:
             IDEWelcomeDotField(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .aeroShards:
             IDEWelcomeAeroShards(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .balatro:
             IDEWelcomeBalatro(parallax: parallax)
-                .background(IDEAppearance.ColorToken.editor)
+                .background(IDEWelcomePalette.surface)
         case .none:
-            IDEAppearance.ColorToken.editor
+            IDEWelcomePalette.surface
         }
     }
 }

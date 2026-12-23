@@ -20,27 +20,27 @@ struct IDEDatabaseMutationPreview: View {
             Text("Review Changes").font(.headline)
             Text("\(sourceName) · \(pending.target.schema ?? pending.target.mongoDatabase ?? "main").\(pending.target.table)")
             Text(summary(preview))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             if inTransaction {
                 Label("A transaction is open. These changes are applied inside it and stay uncommitted until you commit.",
                       systemImage: "arrow.triangle.branch")
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
             } else if pending.target.engine == .mongo {
                 Label("Not all-or-nothing: MongoDB has no rollback across documents here. Every document is checked first and nothing is written if any differs, but if the server rejects a write partway, the documents before it stay changed. Keep batches small.",
                       systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.warning)
             } else {
                 Text("All changes commit together. If any original value no longer matches, nothing is written.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             if production {
-                Label("Production database", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                Label("Production database", systemImage: "exclamationmark.triangle.fill").foregroundStyle(IDEAppearance.ColorToken.error)
             }
             if let conflict = pending.conflict { conflictView(conflict) }
             if let rejection = pending.rejection { rejectionView(rejection) }
             List(preview) { row in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(heading(row)).font(.caption.weight(.semibold))
+                    Text(heading(row)).font(IDEAppearance.Typography.caption.weight(.semibold))
                         .foregroundStyle(row.kind == .delete ? Color.red : Color.primary)
                     detail(row)
                     if let statement = pending.target.statement(for: row.mutation) {
@@ -49,7 +49,7 @@ struct IDEDatabaseMutationPreview: View {
                             DisclosureGroup("Bound Parameters") {
                                 ForEach(Array(statement.parameters.enumerated()), id: \.offset) { item in
                                     LabeledContent("Parameter \(item.offset + 1)", value: display(item.element))
-                                        .font(.caption).textSelection(.enabled)
+                                        .font(IDEAppearance.Typography.caption).textSelection(.enabled)
                                 }
                             }
                         }
@@ -57,7 +57,7 @@ struct IDEDatabaseMutationPreview: View {
                 }
                 .padding(.vertical, 4)
             }
-            if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+            if let error { Text(error).foregroundStyle(IDEAppearance.ColorToken.error).textSelection(.enabled) }
             HStack {
                 Button("Copy Parameterized SQL") { copy(preview) }.disabled(preview.isEmpty)
                 Spacer()
@@ -102,30 +102,30 @@ struct IDEDatabaseMutationPreview: View {
             ForEach(update.changes, id: \.column) { change in
                 LabeledContent(change.column) {
                     Text("\(display(change.original)) → \(display(change.replacement))")
-                        .font(.caption).lineLimit(3).textSelection(.enabled)
+                        .font(IDEAppearance.Typography.caption).lineLimit(3).textSelection(.enabled)
                 }
             }
         case .insert(let insert):
             if insert.fields.isEmpty {
-                Text("Every column takes its default.").font(.caption).foregroundStyle(.secondary)
+                Text("Every column takes its default.").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             ForEach(insert.fields, id: \.column) { field in
-                LabeledContent(field.column) { Text(display(field.value)).font(.caption).lineLimit(3).textSelection(.enabled) }
+                LabeledContent(field.column) { Text(display(field.value)).font(IDEAppearance.Typography.caption).lineLimit(3).textSelection(.enabled) }
             }
         case .delete(let delete):
             ForEach(delete.keys, id: \.column) { key in
-                LabeledContent(key.column) { Text(display(key.value)).font(.caption) }
+                LabeledContent(key.column) { Text(display(key.value)).font(IDEAppearance.Typography.caption) }
             }
             Text("Deleted only while \(delete.originals.count.formatted()) loaded values still match"
                  + (row.uncompared > 0 ? "; \(row.uncompared.formatted()) binary or truncated values are not compared." : "."))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
         }
     }
 
     private func conflictView(_ conflict: IDEDatabasePendingEdits.Conflict) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label("\(conflict.row.title) found the row changed before submission", systemImage: "exclamationmark.triangle")
-                .font(.headline).foregroundStyle(.red)
+                .font(.headline).foregroundStyle(IDEAppearance.ColorToken.error)
             if let current = conflict.current {
                 switch conflict.row.mutation {
                 case .update(let update):
@@ -133,7 +133,7 @@ struct IDEDatabaseMutationPreview: View {
                         let change = update.changes[index]
                         if current.indices.contains(index) {
                             Text("\(change.column) · Original \(display(change.original)) · Mine \(display(change.replacement)) · Current \(display(current[index]))")
-                                .font(.caption).textSelection(.enabled)
+                                .font(IDEAppearance.Typography.caption).textSelection(.enabled)
                         }
                     }
                 case .delete(let delete):
@@ -141,7 +141,7 @@ struct IDEDatabaseMutationPreview: View {
                         let original = delete.originals[index]
                         if current.indices.contains(index), current[index] != original.value {
                             Text("\(original.column) · Original \(display(original.value)) · Current \(display(current[index]))")
-                                .font(.caption).textSelection(.enabled)
+                                .font(IDEAppearance.Typography.caption).textSelection(.enabled)
                         }
                     }
                 case .insert: EmptyView()
@@ -152,7 +152,7 @@ struct IDEDatabaseMutationPreview: View {
                     Button("Drop This Row's Changes") { pending.discardConflictedRow() }
                 }
             } else {
-                Text("The key no longer identifies a row. Drop its changes or reopen the table.").font(.caption)
+                Text("The key no longer identifies a row. Drop its changes or reopen the table.").font(IDEAppearance.Typography.caption)
                 Button("Drop This Row's Changes") { pending.discardConflictedRow() }
             }
         }
@@ -161,10 +161,10 @@ struct IDEDatabaseMutationPreview: View {
     private func rejectionView(_ rejection: IDEDatabasePendingEdits.Rejection) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label("The database rejected \(rejection.row.title.lowercased())", systemImage: "xmark.octagon")
-                .font(.headline).foregroundStyle(.red)
-            Text(rejection.message).font(.caption).textSelection(.enabled)
+                .font(.headline).foregroundStyle(IDEAppearance.ColorToken.error)
+            Text(rejection.message).font(IDEAppearance.Typography.caption).textSelection(.enabled)
             Text("Nothing was written. Your staged changes are kept; fix or revert that row and submit again.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
         }
     }
 

@@ -177,6 +177,8 @@ public actor SwiftIndex {
     }
 
     public var fileCount: Int { storage.fileCount }
+    /// Moves on with every change to the indexed files, for results worth caching.
+    public private(set) var generation = 0
 
     /// A walk of the project is running, so the index is empty or still holds the previous project.
     public var isBuilding: Bool { storage.isBuilding }
@@ -434,6 +436,7 @@ public actor SwiftIndex {
 
     private func add(_ url: URL, _ full: SwiftFileModel) {
         let model = full.indexed()
+        generation += 1
         storage.insert(url, model)
         surfaceCache = [:]
         let module = moduleResolver?(url)
@@ -453,6 +456,7 @@ public actor SwiftIndex {
 
     private func remove(_ url: URL) {
         guard case .removed(_, let old)? = storage.remove(url) else { return }
+        generation += 1
         surfaceCache = [:]
         moduleByFile[url] = nil
         symbolsByFile[url] = nil

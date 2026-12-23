@@ -40,6 +40,7 @@ final class FoldPreviewContentTests: XCTestCase {
         let content = try makeContent(headerRow: 0, maximumLines: 3)
         XCTAssertEqual(content.lines.count, 3)
         XCTAssertTrue(content.isTruncated)
+        XCTAssertEqual(content.hiddenLineCount, 3, "six lines from the header to the closing bracket, three shown")
     }
 
     private func makeContent(headerRow: Int, maximumLines: Int = 20) throws -> FoldPreviewContent {

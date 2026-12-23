@@ -84,6 +84,7 @@ public struct SwiftResolver: Sendable {
     }
 
     private func nameValue(_ name: String, at byte: Int, depth: Int) async -> Value? {
+        if name == "Self" { return enclosingTypeName(at: byte).map { .metatype($0) } }
         if let binding = model.binding(named: name, at: byte) {
             switch binding.symbolKind {
             case .type:
@@ -91,7 +92,9 @@ public struct SwiftResolver: Sendable {
             case .function:
                 return .callable(returns: binding.typeName, receiver: nil)
             case .parameter, .local:
-                if let typeName = binding.typeName { return .instance(typeName) }
+                if let typeName = binding.typeName {
+                    return .instance(Self.replacingSelf(typeName, with: enclosingTypeName(at: binding.scopeStart)))
+                }
                 guard let source = binding.source else { return nil }
                 guard let value = await self.value(of: source, at: binding.scopeStart, depth: depth + 1) else { return nil }
                 if binding.sourceIsElement {
@@ -157,6 +160,16 @@ public struct SwiftResolver: Sendable {
         case (.subscripted, .instance(let type)):
             return SwiftTypeNames.elementType(of: type).map { .instance($0) }
         case (.subscripted, _):
+            return nil
+        case (.payload(let name, let position), .instance(let type)):
+            let owner = SwiftTypeNames.unwrappedOptional(type)
+            let cases = await index.members(ofType: owner, visibleFrom: url).filter {
+                $0.declaration.kind == .enumCase && $0.declaration.name == name
+            }
+            guard let parameters = cases.first?.declaration.parameters, position < parameters.count,
+                  let typeName = parameters[position].typeName else { return nil }
+            return .instance(Self.replacingSelf(typeName, with: owner))
+        case (.payload, _):
             return nil
         }
     }

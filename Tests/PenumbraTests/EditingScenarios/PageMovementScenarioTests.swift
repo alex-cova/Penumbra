@@ -53,6 +53,28 @@ final class PageMovementScenarioTests: XCTestCase {
         XCTAssertGreaterThan(textView.selectedRange.length, 9 * 5)
     }
 
+    /// A paragraph taller than the view is one line: paging through it must not return to its start.
+    func testPagingThroughAWrappedParagraphKeepsGoing() {
+        let textView = makeFocusedTextView(text: String(repeating: "lorem ipsum dolor ", count: 600) + "\nlast")
+        textView.isLineWrappingEnabled = true
+        textView.layoutIfNeeded()
+        textView.selectedRange = NSRange(location: 4, length: 0)
+        var caret = 4
+        var caretY = textView.caretRect(at: caret).midY
+        var x: CGFloat?
+        for _ in 0 ..< 3 {
+            send(keyEvent(keyCode: pageDown, characters: "\u{F72D}"), to: textView)
+            let rect = textView.caretRect(at: textView.selectedRange.location)
+            XCTAssertGreaterThan(textView.selectedRange.location, caret)
+            XCTAssertGreaterThan(rect.midY, caretY + 100, "a page, not a row")
+            if let x { XCTAssertEqual(rect.minX, x, accuracy: 12, "the column is kept") }
+            (caret, caretY, x) = (textView.selectedRange.location, rect.midY, rect.minX)
+        }
+        send(keyEvent(keyCode: pageUp, characters: "\u{F72C}"), to: textView)
+        XCTAssertLessThan(textView.selectedRange.location, caret)
+        XCTAssertGreaterThan(textView.selectedRange.location, 100, "Page Up inside the paragraph does not jump to its start")
+    }
+
     func testEveryCaretMovesAPage() {
         let textView = makeDocument()
         textView.selectedRanges = [NSRange(location: 2, length: 0), NSRange(location: 9 * 100 + 2, length: 0)]

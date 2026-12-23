@@ -1,6 +1,7 @@
 import Foundation
 import JavaIntelligence
 import Observation
+import SwiftIntelligence
 
 /// What the Search Structurally dialog asks and shows: the pattern, an optional replacement, what each variable of
 /// the pattern may match, and where to look. Session-only, one per window; running a search needs the window's
@@ -14,6 +15,14 @@ final class IDEStructuralSearchModel {
         case openFiles = "Open Files"
 
         var id: String { rawValue }
+    }
+
+    enum Language: String, CaseIterable, Identifiable {
+        case java = "Java"
+        case swift = "Swift"
+
+        var id: String { rawValue }
+        var fileExtension: String { rawValue.lowercased() }
     }
 
     /// One variable of the pattern as the table shows it. Counts are text so a half-typed number is not lost.
@@ -47,6 +56,15 @@ final class IDEStructuralSearchModel {
             return nil
         }
 
+        var swiftVariable: SwiftStructuralVariable? {
+            variable.map {
+                SwiftStructuralVariable(
+                    name: $0.name, minCount: $0.minCount, maxCount: $0.maxCount, textPattern: $0.textPattern,
+                    negatesTextPattern: $0.negatesTextPattern
+                )
+            }
+        }
+
         var variable: JavaStructuralVariable? {
             guard let minimum = minCount, let maximum = maxCount else { return nil }
             return JavaStructuralVariable(
@@ -76,6 +94,21 @@ final class IDEStructuralSearchModel {
         Template(title: "Uses of List<T>", pattern: "List<$T$>")
     ]
 
+    static let swiftTemplates: [Template] = [
+        Template(title: "Calls with any arguments", pattern: "$obj$.$method$($args$)", counts: [("args", 0, nil)]),
+        Template(title: "count == 0 → isEmpty", pattern: "$x$.count == 0", replacement: "$x$.isEmpty"),
+        Template(title: "Force unwraps", pattern: "$x$!"),
+        Template(title: "Lock and unlock", pattern: "$lock$.lock()\n$body$\n$lock$.unlock()", counts: [("body", 0, nil)]),
+        Template(title: "Published properties", pattern: "@Published var $name$: $Type$"),
+        Template(title: "Classes with a base class or protocol", pattern: "class $C$: $Base$ {}"),
+        Template(title: "Uses of an optional array", pattern: "[$T$]?")
+    ]
+
+    var templatesForLanguage: [Template] { language == .swift ? Self.swiftTemplates : Self.templates }
+
+    var language = Language.java {
+        didSet { if language != oldValue { refreshAnalysis() } }
+    }
     var isPresented = false
     var isReplacing = false
     var scope = Scope.project
@@ -99,11 +132,18 @@ final class IDEStructuralSearchModel {
             return
         }
         do {
-            let info = try JavaStructuralSearch.analyze(pattern)
-            kind = info.kind
+            let variables: [String]
+            switch language {
+            case .java:
+                let info = try JavaStructuralSearch.analyze(pattern)
+                (variables, kind) = (info.variables, info.kind)
+            case .swift:
+                let info = try SwiftStructuralSearch.analyze(pattern)
+                (variables, kind) = (info.variables, info.kind)
+            }
             patternProblem = nil
             let old = Dictionary(uniqueKeysWithValues: rows.map { ($0.name, $0) })
-            rows = info.variables.map { old[$0] ?? Row(name: $0) }
+            rows = variables.map { old[$0] ?? Row(name: $0) }
         } catch {
             kind = nil
             patternProblem = error.localizedDescription
@@ -116,6 +156,12 @@ final class IDEStructuralSearchModel {
         )
     }
 
+    var swiftQuery: SwiftStructuralQuery {
+        SwiftStructuralQuery(
+            pattern: pattern, replacement: isReplacing ? replacement : nil, variables: rows.compactMap(\.swiftVariable)
+        )
+    }
+
     /// The first thing wrong with the constraints, nil when they are usable.
     var constraintProblem: String? { rows.lazy.compactMap(\.problem).first }
 
@@ -124,7 +170,10 @@ final class IDEStructuralSearchModel {
         guard isReplacing, patternProblem == nil, kind != nil else { return nil }
         if replacement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Enter a replacement." }
         do {
-            try JavaStructuralSearch.validateReplacement(of: query)
+            switch language {
+            case .java: try JavaStructuralSearch.validateReplacement(of: query)
+            case .swift: try SwiftStructuralSearch.validateReplacement(of: swiftQuery)
+            }
             return nil
         } catch {
             return error.localizedDescription

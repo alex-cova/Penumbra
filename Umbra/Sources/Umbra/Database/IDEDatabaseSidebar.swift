@@ -51,7 +51,7 @@ struct IDEDatabaseSidebar: View {
             if let banner = support.banner {
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                     Text(banner)
-                        .font(.caption)
+                        .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.error)
                         .textSelection(.enabled)
                     if let failedConnection, support.catalog.connection(id: failedConnection) != nil {
@@ -140,9 +140,10 @@ struct IDEDatabaseSidebar: View {
                 "a SQLite file here.")
                 .font(IDEAppearance.Typography.monoSmall)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            HStack {
-                Button("New Data Source") { workspace.showNewDatabaseConnection() }
-                Button("Open SQLite File…") { workspace.openSQLiteFile() }
+            // Side by side only when both titles fit.
+            ViewThatFits(in: .horizontal) {
+                HStack { emptyStateButtons }
+                VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) { emptyStateButtons }
             }
             .buttonStyle(.bordered)
         }
@@ -155,6 +156,11 @@ struct IDEDatabaseSidebar: View {
             workspace.focusActiveEditor()
             return .handled
         }
+    }
+
+    @ViewBuilder private var emptyStateButtons: some View {
+        Button("New Data Source") { workspace.showNewDatabaseConnection() }
+        Button("Open SQLite File…") { workspace.openSQLiteFile() }
     }
 
     private func tree(_ rows: [IDEDatabaseTree.Row]) -> some View {
@@ -502,7 +508,7 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if isFavorite { Image(systemName: "star.fill").foregroundStyle(.secondary).accessibilityHidden(true) }
+            if isFavorite { Image(systemName: "star.fill").foregroundStyle(IDEAppearance.ColorToken.muted).accessibilityHidden(true) }
             if row.isProduction {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(IDEAppearance.ColorToken.error)

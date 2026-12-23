@@ -85,8 +85,8 @@ struct IDESwiftUIPreviewSettingsPage: View {
             HStack {
                 Button("Open Xcode") { Task { await IDEXcodeLauncher.openSelectedXcode() } }
                 Text("Runtimes are installed in Xcode ▸ Settings ▸ Components.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
         }
 
@@ -95,13 +95,13 @@ struct IDESwiftUIPreviewSettingsPage: View {
             footer: model.devices.isEmpty ? nil : "Total \(Self.format(model.totalBytes)). A removed device is made again, empty, by the next iOS preview."
         ) {
             if model.devices.isEmpty {
-                Text(model.isLoading ? "Looking…" : "None.").foregroundStyle(.secondary)
+                Text(model.isLoading ? "Looking…" : "None.").foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             ForEach(model.devices) { device in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.name.replacing(IDESimulatorCatalog.deviceNamePrefix, with: ""))
-                        Text(Self.detail(of: device)).font(.caption).foregroundStyle(.secondary)
+                        Text(Self.detail(of: device)).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                     }
                     Spacer()
                     Button("Remove") { Task { await model.remove([device.udid]) } }
@@ -110,7 +110,7 @@ struct IDESwiftUIPreviewSettingsPage: View {
                 }
             }
             if let message = model.message {
-                Text(message).font(.caption).foregroundStyle(.orange)
+                Text(message).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.warning)
             }
             HStack {
                 Button("Refresh") { Task { await model.reload() } }

@@ -154,7 +154,7 @@ struct IDEProfilerView: View {
                     .buttonStyle(.plain)
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
-            .padding(.vertical, 6)
+            .padding(.vertical, IDEAppearance.Spacing.snug)
             .background(.regularMaterial)
         }
     }
@@ -611,7 +611,7 @@ private struct IDEProfilerCallTree: View {
         .font(IDEAppearance.Typography.caption)
         .foregroundStyle(IDEAppearance.ColorToken.muted)
         .padding(.horizontal, IDEAppearance.Spacing.sm)
-        .padding(.vertical, 3)
+        .padding(.vertical, IDEAppearance.Spacing.tight)
     }
 }
 
@@ -988,6 +988,6 @@ private struct IDEProfilerGCTable: View {
         .font(IDEAppearance.Typography.caption)
         .foregroundStyle(IDEAppearance.ColorToken.muted)
         .padding(.horizontal, IDEAppearance.Spacing.sm)
-        .padding(.vertical, 6)
+        .padding(.vertical, IDEAppearance.Spacing.snug)
     }
 }

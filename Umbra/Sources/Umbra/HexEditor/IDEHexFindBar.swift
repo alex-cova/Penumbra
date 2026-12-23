@@ -31,7 +31,7 @@ struct IDEHexFindBar: View {
                 Button("Replace") { session.replaceCurrent(with: replacement) }
                     .disabled(session.readOnly || session.matchIndex == nil)
                 Text(session.matchStatus)
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(session.findPatternInvalid ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
                 Spacer(minLength: 0)
             }

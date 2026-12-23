@@ -380,7 +380,7 @@ struct IDEACPAdaptersSection: View {
     private func banner(_ text: String, identifier: String) -> some View {
         Text(text)
             .font(IDEAppearance.Typography.caption)
-            .foregroundStyle(Color.orange)
+            .foregroundStyle(IDEAppearance.ColorToken.warning)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel("Notice: \(text)")
             .accessibilityIdentifier(identifier)

@@ -155,7 +155,7 @@ private struct IDELiveChart: View {
 
     var body: some View {
         let points = points
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
             HStack(spacing: IDEAppearance.Spacing.xs) {
                 Text(title).font(IDEAppearance.Typography.caption).fontWeight(.semibold)
                 if let last = points.last(where: { $0.series == names.first }) {

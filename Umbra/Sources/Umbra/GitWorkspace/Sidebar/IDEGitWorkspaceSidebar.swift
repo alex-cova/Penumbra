@@ -165,6 +165,8 @@ struct IDEGitWorkspaceSidebar: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel(node))
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { click(node) }
+        .accessibilityAction(named: "Open") { activate(node) }
     }
 
     @ViewBuilder

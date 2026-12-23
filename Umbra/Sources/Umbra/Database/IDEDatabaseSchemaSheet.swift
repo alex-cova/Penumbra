@@ -11,7 +11,7 @@ struct IDEDatabaseSchemaSheet: View {
         let statement = try? draft.statement()
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
             Text(draft.operation.rawValue).font(.headline)
-            Text(draft.connection.name).foregroundStyle(.secondary)
+            Text(draft.connection.name).foregroundStyle(IDEAppearance.ColorToken.muted)
             if draft.needsSQLiteRebuild {
                 if let schemaError {
                     Label(schemaError, systemImage: "exclamationmark.triangle")
@@ -19,8 +19,8 @@ struct IDEDatabaseSchemaSheet: View {
                 } else if let rebuild = draft.sqliteRebuild {
                     Text("The preview rebuilds the table and restores \(rebuild.definitions.count) index and trigger "
                         + "definitions. Run the entire script in one batch.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
                 } else {
                     ProgressView("Reading SQLite Schema").controlSize(.small)
                 }

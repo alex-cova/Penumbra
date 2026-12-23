@@ -103,7 +103,7 @@ struct IDEHeapDumpView: View {
         case .compressed:
             VStack(spacing: IDEAppearance.Spacing.sm) {
                 Image(systemName: "doc.zipper")
-                    .font(.system(size: 28))
+                    .font(.system(size: 28)) // token-exempt: placeholder glyph
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Text("This heap dump is gzip-compressed.")
                     .font(IDEAppearance.Typography.body)

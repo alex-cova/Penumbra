@@ -23,8 +23,8 @@ struct IDEDatabaseQueryHistoryView: View {
                                 Text(entry.date, format: .dateTime.month().day().hour().minute().second())
                                 Text(Duration.seconds(entry.seconds), format: .units(allowed: [.seconds, .milliseconds], width: .abbreviated))
                             }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(IDEAppearance.Typography.caption)
+                            .foregroundStyle(IDEAppearance.ColorToken.muted)
                         }
                         .padding(.vertical, 4)
                     }

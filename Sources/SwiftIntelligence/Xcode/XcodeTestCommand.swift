@@ -3,8 +3,7 @@ import Foundation
 /// The `xcodebuild test` commands behind Run Tests for an Xcode project, and the `xcresulttool`
 /// reading of their result bundles. Pure: nothing here starts a process.
 ///
-/// Tests run on the Mac with no `-destination`: the template targets are logic-test bundles with no
-/// host app. Selection is `-only-testing:<target>[/<class>[/<method>]]`, and every run writes a
+/// Mac tests need no particular `-destination`; iOS tests run on a simulator. Selection is `-only-testing:<target>[/<class>[/<method>]]`, and every run writes a
 /// result bundle (`-resultBundlePath`) that `xcresulttool get test-results tests` turns into the
 /// shared `JavaTestRunResult` shape the Test Results tab reads.
 public enum XcodeTestCommand {
@@ -13,12 +12,12 @@ public enum XcodeTestCommand {
     /// [-only-testing <target>[/<class>[/<method>]]]…`, as the plan fixed it. Nothing is written
     /// into the project: the build and the bundle both live in the cache.
     public static func testArguments(
-        project: URL? = nil, scheme: String, destination: String? = nil,
+        project: URL? = nil, workspace: URL? = nil, scheme: String, destination: String? = nil,
         derivedDataPath: URL? = nil, resultBundlePath: URL? = nil,
         tests: [String] = [], coverage: Bool = false
     ) -> [String] {
         var arguments = ["test"]
-        if let project { arguments += ["-project", project.path] }
+        arguments += containerArguments(project: project, workspace: workspace)
         arguments += ["-scheme", scheme]
         if let destination { arguments += ["-destination", destination] }
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
@@ -28,10 +27,17 @@ public enum XcodeTestCommand {
         return arguments
     }
 
+    /// `-workspace` when there is one (it brings in its other projects), else `-project`.
+    public static func containerArguments(project: URL?, workspace: URL?) -> [String] {
+        if let workspace { return ["-workspace", workspace.path] }
+        if let project { return ["-project", project.path] }
+        return []
+    }
+
     /// The schemes `xcodebuild -list -json` knows, in its order.
     public static func schemes(from output: Data) -> [String] {
         guard let json = try? JSONSerialization.jsonObject(with: output) as? [String: Any],
-              let project = json["project"] as? [String: Any],
+              let project = (json["workspace"] ?? json["project"]) as? [String: Any],
               let schemes = project["schemes"] as? [String] else { return [] }
         return schemes
     }
@@ -40,11 +46,11 @@ public enum XcodeTestCommand {
     /// -derivedDataPath <cache> build`: a build into the cache, Release for Profile and Debug for
     /// Run and Debug. `action` is `build-for-testing` when the test bundle is wanted.
     public static func buildArguments(
-        project: URL? = nil, scheme: String, configuration: String = "Release",
+        project: URL? = nil, workspace: URL? = nil, scheme: String, configuration: String = "Release",
         derivedDataPath: URL? = nil, destination: String? = nil, action: String = "build"
     ) -> [String] {
         var arguments = [action]
-        if let project { arguments += ["-project", project.path] }
+        arguments += containerArguments(project: project, workspace: workspace)
         arguments += ["-scheme", scheme, "-configuration", configuration]
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
         if let destination { arguments += ["-destination", destination] }
@@ -57,17 +63,23 @@ public enum XcodeTestCommand {
     /// for Profile. The configuration and cache must match the build, or the settings answer
     /// with the default location.
     public static func showBuildSettingsArguments(
-        project: URL? = nil, scheme: String, configuration: String = "Release",
+        project: URL? = nil, workspace: URL? = nil, scheme: String, configuration: String = "Release",
         derivedDataPath: URL? = nil, destination: String? = nil, action: String? = nil
     ) -> [String] {
         var arguments: [String] = []
-        if let project { arguments += ["-project", project.path] }
+        arguments += containerArguments(project: project, workspace: workspace)
         arguments += ["-scheme", scheme, "-configuration", configuration]
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
         if let destination { arguments += ["-destination", destination] }
         arguments += ["-showBuildSettings", "-json"]
         if let action { arguments += [action] }
         return arguments
+    }
+
+    /// `xcodebuild -project <project> -target <target> … -showBuildSettings -json`: how the target is
+    /// configured, whatever destinations there are.
+    public static func targetSettingsArguments(project: URL, target: String, configuration: String = "Debug") -> [String] {
+        ["-project", project.path, "-target", target, "-configuration", configuration, "-showBuildSettings", "-json"]
     }
 
     /// What one target's build left behind, from `-showBuildSettings -json`.
@@ -81,6 +93,23 @@ public enum XcodeTestCommand {
         public var moduleName: String?
         /// The app an app-hosted test bundle is injected into.
         public var testHost: String?
+        public var bundleIdentifier: String? = nil
+    }
+
+    public enum Platform: Equatable, Sendable {
+        case mac
+        /// Built for iOS only, so it runs in the Simulator, on iOS `minimum` or later.
+        case iOSSimulator(minimum: String?)
+    }
+
+    /// The platform of `target` from `-showBuildSettings -json`. One that also builds for macOS
+    /// (multiplatform, Mac Catalyst) runs on the Mac.
+    public static func platform(from output: Data, target: String? = nil) -> Platform {
+        let entries = buildSettings(from: output)
+        let entry = entries.first { $0.target == target } ?? entries.first
+        guard let settings = entry?.buildSettings, let supported = settings["SUPPORTED_PLATFORMS"]?.split(separator: " "),
+              supported.contains("iphonesimulator"), !supported.contains("macosx") else { return .mac }
+        return .iOSSimulator(minimum: settings["IPHONEOS_DEPLOYMENT_TARGET"])
     }
 
     /// The product of `target`, or of the first entry that has one when `target` is nil.
@@ -96,7 +125,8 @@ public enum XcodeTestCommand {
             let host = settings["TEST_HOST"]
             return Product(
                 directory: root, executable: inside("EXECUTABLE_PATH"), product: inside("FULL_PRODUCT_NAME"),
-                moduleName: settings["PRODUCT_MODULE_NAME"], testHost: host?.isEmpty == false ? host : nil)
+                moduleName: settings["PRODUCT_MODULE_NAME"], testHost: host?.isEmpty == false ? host : nil,
+                bundleIdentifier: settings["PRODUCT_BUNDLE_IDENTIFIER"])
         }
         return nil
     }
@@ -120,11 +150,6 @@ public enum XcodeTestCommand {
             search = text.index(after: open)
         }
         return []
-    }
-
-    /// Whether `xcodebuild` refused the Mac as a destination: a project with only iOS targets.
-    public static func hasNoMacDestination(output: String) -> Bool {
-        output.contains("Unable to find a destination matching")
     }
 
     private struct BuildSettings: Decodable {

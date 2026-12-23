@@ -29,11 +29,12 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
         // Before the first window: its editor theme may be one of the user's.
         IDEUserFiles.loadAtLaunch()
         IDEPreferences.shared.applyTheme()
+        // Also before the first window, so it does not open in one appearance and switch to the other.
+        IDESystemAppearance.shared.start()
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         IDELaunchSignposts.event("didFinishLaunching")
-        NSApp.appearance = NSAppearance(named: .darkAqua)
         IDEAppUpdater.startIfNeeded()
         // PostHog error tracking and analytics: both off unless turned on in Settings ▸ Privacy.
         IDETelemetry.shared.start(launchProperties: Self.telemetryLaunchProperties())

@@ -169,6 +169,7 @@ struct IDEGitUndoHistoryView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(entry.message), \(entry.subject), \(IDEGitUndoPresentation.when(entry.date))")
+        .accessibilityAction(named: "Show in Graph") { show(entry) }
     }
 
     // MARK: Helpers

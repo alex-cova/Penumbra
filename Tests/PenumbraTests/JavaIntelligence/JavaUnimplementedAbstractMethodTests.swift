@@ -51,7 +51,7 @@ final class JavaUnimplementedAbstractMethodTests: XCTestCase {
     /// Source enums and records extend these; without them in the index the hierarchy is not closed and the rule
     /// (rightly) says nothing.
     private let enumLib = "package java.lang;\npublic abstract class Enum<E> { public final String name() { return null; } public final int ordinal() { return 0; } }"
-    private let recordLib = "package java.lang;\npublic abstract class Record {}"
+    private let recordLib = "package java.lang;\npublic abstract class Record {\n    public abstract boolean equals(Object obj);\n    public abstract int hashCode();\n    public abstract String toString();\n}"
 
     private let widget = "public class Widget {}"
 
@@ -120,6 +120,15 @@ final class JavaUnimplementedAbstractMethodTests: XCTestCase {
     }
 
     // MARK: Silent
+
+    /// `java.lang.Record` declares `equals`, `hashCode` and `toString` abstract, and the compiler writes them.
+    func testARecordOwesNothingItsCompilerWrites() async throws {
+        let plain = try await findings("public record Order(long id, long amount) {\n}\n", libraries: [])
+        XCTAssertEqual(plain.map(\.message), [])
+        let accessor = try await findings(
+            "interface HasID { long id(); }\nrecord Order(long id) implements HasID {}\n", libraries: [])
+        XCTAssertEqual(accessor.map(\.message), [])
+    }
 
     func testAFullyImplementedClassIsSilent() async throws {
         let source = "class Impl implements Processor {\n    public void apply(Widget w) {}\n    public int count() { return 1; }\n}\n"

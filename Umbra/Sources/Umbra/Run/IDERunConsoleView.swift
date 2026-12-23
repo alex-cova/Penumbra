@@ -77,6 +77,7 @@ struct IDERunConsoleView: NSViewRepresentable {
         var lastGeneration: UUID?
         var lastFontName: String?
         var lastFontSize: Double?
+        private var lastSchemeID: String?
         var lastScrollRequest = 0
         /// Chunks given to the text so far, dropped ones included.
         private var renderedTotal = 0
@@ -136,7 +137,21 @@ struct IDERunConsoleView: NSViewRepresentable {
                 noticeCount = log.droppedCount
             }
 
+            recolorIfSchemeChanged(storage, log: log)
             if wasAtBottom { textView.scrollToEndOfDocument(nil) }
+        }
+
+        /// The colours are attributes of the text, so a new scheme sets them again. Runs after the
+        /// text caught up with the log, when `lengths` has one entry per piece the log holds.
+        private func recolorIfSchemeChanged(_ storage: NSTextStorage, log: IDERunConsoleLog) {
+            let schemeID = IDEAppearance.scheme.id
+            guard lastSchemeID != schemeID else { return }
+            defer { lastSchemeID = schemeID }
+            guard lastSchemeID != nil, let textView else { return }
+            IDEConsoleAppearance.applyChrome(to: textView)
+            IDEConsoleAppearance.recolor(storage, pieces: [(noticeLength, IDEAppearance.NSToken.muted)])
+            IDEConsoleAppearance.recolor(
+                storage, from: noticeLength, pieces: zip(lengths, log.segments).map { ($0, Self.color(for: $1.stream)) })
         }
 
         /// Follow the output only while the reader has not scrolled up to look at something.
@@ -147,16 +162,18 @@ struct IDERunConsoleView: NSViewRepresentable {
             return documentHeight - visibleMaxY < 24
         }
 
-        private static func attributed(_ segment: IDERunConsoleLog.Segment, font: NSFont) -> NSAttributedString {
-            let color: NSColor
-            switch segment.stream {
-            case .stdout: color = IDEAppearance.NSToken.foreground
-            case .stderr: color = IDEAppearance.NSToken.error
-            case .input: color = IDEAppearance.NSToken.accent
-            case .note: color = IDEAppearance.NSToken.muted
+        private static func color(for stream: IDERunConsoleLog.Stream) -> NSColor {
+            switch stream {
+            case .stdout: IDEAppearance.NSToken.foreground
+            case .stderr: IDEAppearance.NSToken.error
+            case .input: IDEAppearance.NSToken.accent
+            case .note: IDEAppearance.NSToken.muted
             }
+        }
+
+        private static func attributed(_ segment: IDERunConsoleLog.Segment, font: NSFont) -> NSAttributedString {
             let result = NSMutableAttributedString(
-                string: segment.text, attributes: [.font: font, .foregroundColor: color]
+                string: segment.text, attributes: [.font: font, .foregroundColor: color(for: segment.stream)]
             )
             guard segment.stream == .stdout || segment.stream == .stderr else { return result }
             linkHeapDumps(in: segment.text, into: result)
