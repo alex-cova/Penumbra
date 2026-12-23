@@ -97,4 +97,35 @@ final class PipeTests: XCTestCase {
         XCTAssertTrue(result.stdout.isEmpty)
         XCTAssertEqual(chunks.text(.stdout), "seen\n")
     }
+
+    /// Every way a job can end has to let go of it: its readers' callbacks refer back to it, and each one
+    /// left alive keeps two 64 KB buffers and the captured output.
+    func testAFinishedJobIsReleased() async throws {
+        var unread = shell("exit 0")
+        unread.standardInput = .data(Data(repeating: 1, count: 1_000_000))
+        var interactive = shell("exit 0")
+        interactive.standardInput = .interactive
+        var read = shell("cat >/dev/null")
+        read.standardInput = .data(Data("text".utf8))
+        var timed = shell("sleep 30")
+        timed.timeout = .milliseconds(50)
+        timed.terminationGrace = .milliseconds(50)
+        let cases = [("plain", shell("echo out; echo err >&2")), ("unread input", unread), ("interactive", interactive),
+                     ("read input", read), ("timed out", timed)]
+        for (name, request) in cases {
+            weak var job: SubprocessJob?
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                do {
+                    job = try SubprocessJob.launch(request, onOutput: nil) { _ in done.resume() }
+                } catch {
+                    XCTFail("\(name): \(error)")
+                    done.resume()
+                }
+            }
+            // The completion runs inside the job's last block, and a grace period may still be pending.
+            let deadline = Date().addingTimeInterval(5)
+            while job != nil, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertNil(job, name)
+        }
+    }
 }
