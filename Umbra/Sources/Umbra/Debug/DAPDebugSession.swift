@@ -44,6 +44,7 @@ final class DAPDebugSession: IDEDebugSession {
     @ObservationIgnored private var adapter = DAPLineBreakpoint.Adapter.lldb
     /// Whether the program was running before the session, so it must outlive it.
     @ObservationIgnored private var isAttached = false
+    @ObservationIgnored private var onDetach: (@MainActor () -> Void)?
     /// What each adapter breakpoint id stands for, to know which one a stop hit.
     @ObservationIgnored private var placed: [Int: (path: String, breakpoint: DAPLineBreakpoint)] = [:]
     /// The last breakpoints asked for, by the path as written.
@@ -175,10 +176,13 @@ final class DAPDebugSession: IDEDebugSession {
     }
 
     /// Attaches to a running process of this user. Ending the session detaches and leaves it running.
+    /// `onDetach` runs when the session lets the process go, for a caller that started it.
     func attach(
-        adapterPath: String, processID: Int32, name: String, lineBreakpoints: [String: [DAPLineBreakpoint]]
+        adapterPath: String, processID: Int32, name: String, lineBreakpoints: [String: [DAPLineBreakpoint]],
+        onDetach: (@MainActor () -> Void)? = nil
     ) async {
         cancelAdapter()
+        self.onDetach = onDetach
         let generation = adapterGeneration
         clearStack()
         if case .launching = state {} else {
@@ -717,6 +721,9 @@ final class DAPDebugSession: IDEDebugSession {
         parentTask = nil
         if isAttached, let client { Self.detach(client) } else { client?.stop() }
         isAttached = false
+        let detached = onDetach
+        onDetach = nil
+        detached?()
         parentClient?.stop()
         server?.terminate()
         client = nil

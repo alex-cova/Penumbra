@@ -154,6 +154,10 @@ extension IDEXcodeRunProvider {
         Task { [weak self] in
             guard let self else { return }
             guard await self.xcode.ensureTrusted() else { return }
+            if case .iOSSimulator = await self.platform(of: target) {
+                self.workspace?.reportRunProblem("Profiling iOS apps is not supported yet.")
+                return
+            }
             let scheme = await self.programScheme(for: target) ?? target
             self.buildProduct(scheme: scheme, target: target) { [weak self] binary in
                 guard let binary else {

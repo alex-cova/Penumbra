@@ -6,8 +6,8 @@ import SwiftIntelligence
 
 /// Run, Debug, Run Tests and the gutter's play buttons for Swift files in an Xcode project.
 ///
-/// A macOS application or command line tool is built Debug into the cache and started from the Run
-/// tab, or under `lldb-dap` (`IDEXcodeRunProvider+Program`). iOS apps are not run.
+/// An application or command line tool is built Debug into the cache and started from the Run tab,
+/// or under `lldb-dap` (`IDEXcodeRunProvider+Program`, and `+Simulator` for an iOS app).
 ///
 /// A test run is `xcodebuild test -scheme <scheme> -only-testing …` with a result bundle, once the
 /// folder is trusted (build phases can run scripts), and the bundle is read with `xcrun xcresulttool
@@ -24,6 +24,9 @@ final class IDEXcodeRunProvider: IDERunProvider {
     weak var workspace: IDEWorkspace?
     /// Where launch settings are kept, as for a SwiftPM program.
     let defaults: UserDefaults
+    let simulator: any IDESimulatorControlling
+    /// Off in tests, which have no use for a Simulator window.
+    var showsSimulatorWindow = true
     /// One identity per program, so a rerun takes over the tab of the last run of it.
     var configurationIDs: [String: UUID] = [:]
 
@@ -65,7 +68,11 @@ final class IDEXcodeRunProvider: IDERunProvider {
         var coverage: Bool
     }
 
-    init(xcode: IDEXcodeProjectSystem, workspace: IDEWorkspace, defaults: UserDefaults = .standard) {
+    init(
+        xcode: IDEXcodeProjectSystem, workspace: IDEWorkspace, defaults: UserDefaults = .standard,
+        simulator: any IDESimulatorControlling = IDESimulatorService.shared
+    ) {
+        self.simulator = simulator
         self.xcode = xcode
         self.workspace = workspace
         self.defaults = defaults
@@ -355,6 +362,19 @@ final class IDEXcodeRunProvider: IDERunProvider {
                 workspace.reportRunProblem("This project has no scheme to test.")
                 return
             }
+            // iOS test bundles run on a simulator; its host app is installed by xcodebuild.
+            var destination = "platform=macOS"
+            let tested = filters.first.flatMap { $0.split(separator: "/").first.map(String.init) }
+                ?? model.targets.first { $0.kind == .test }?.name
+            if let tested, case .iOSSimulator(let minimum) = await self.platform(of: tested) {
+                do {
+                    let device = try await self.simulatorDevice(minimum: minimum) { _ in }
+                    destination = Self.destination(for: device)
+                } catch {
+                    workspace.reportRunProblem(error.localizedDescription)
+                    return
+                }
+            }
             workspace.testResults.beginRun(label: "Running \(title)…", rerunHandler: { [weak self] failedOnly in
                 self?.rerunTests(failedOnly: failedOnly)
             })
@@ -363,7 +383,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
                 title: "xcodebuild test -scheme \(scheme)" + (coverage ? " -enableCodeCoverage YES" : "")
                     + " " + filters.joined(separator: " "),
                 arguments: XcodeTestCommand.testArguments(
-                    project: model.projectURL, workspace: model.workspaceURL, scheme: scheme, destination: "platform=macOS",
+                    project: model.projectURL, workspace: model.workspaceURL, scheme: scheme, destination: destination,
                     derivedDataPath: derivedData, resultBundlePath: bundle,
                     tests: filters, coverage: coverage)
             )

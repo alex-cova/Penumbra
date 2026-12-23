@@ -3,8 +3,7 @@ import Foundation
 /// The `xcodebuild test` commands behind Run Tests for an Xcode project, and the `xcresulttool`
 /// reading of their result bundles. Pure: nothing here starts a process.
 ///
-/// Tests run on the Mac with no `-destination`: the template targets are logic-test bundles with no
-/// host app. Selection is `-only-testing:<target>[/<class>[/<method>]]`, and every run writes a
+/// Mac tests need no particular `-destination`; iOS tests run on a simulator. Selection is `-only-testing:<target>[/<class>[/<method>]]`, and every run writes a
 /// result bundle (`-resultBundlePath`) that `xcresulttool get test-results tests` turns into the
 /// shared `JavaTestRunResult` shape the Test Results tab reads.
 public enum XcodeTestCommand {
@@ -77,6 +76,12 @@ public enum XcodeTestCommand {
         return arguments
     }
 
+    /// `xcodebuild -project <project> -target <target> … -showBuildSettings -json`: how the target is
+    /// configured, whatever destinations there are.
+    public static func targetSettingsArguments(project: URL, target: String, configuration: String = "Debug") -> [String] {
+        ["-project", project.path, "-target", target, "-configuration", configuration, "-showBuildSettings", "-json"]
+    }
+
     /// What one target's build left behind, from `-showBuildSettings -json`.
     public struct Product: Equatable, Sendable {
         /// `TARGET_BUILD_DIR`: where the product is, and where its sibling frameworks are.
@@ -88,6 +93,23 @@ public enum XcodeTestCommand {
         public var moduleName: String?
         /// The app an app-hosted test bundle is injected into.
         public var testHost: String?
+        public var bundleIdentifier: String? = nil
+    }
+
+    public enum Platform: Equatable, Sendable {
+        case mac
+        /// Built for iOS only, so it runs in the Simulator, on iOS `minimum` or later.
+        case iOSSimulator(minimum: String?)
+    }
+
+    /// The platform of `target` from `-showBuildSettings -json`. One that also builds for macOS
+    /// (multiplatform, Mac Catalyst) runs on the Mac.
+    public static func platform(from output: Data, target: String? = nil) -> Platform {
+        let entries = buildSettings(from: output)
+        let entry = entries.first { $0.target == target } ?? entries.first
+        guard let settings = entry?.buildSettings, let supported = settings["SUPPORTED_PLATFORMS"]?.split(separator: " "),
+              supported.contains("iphonesimulator"), !supported.contains("macosx") else { return .mac }
+        return .iOSSimulator(minimum: settings["IPHONEOS_DEPLOYMENT_TARGET"])
     }
 
     /// The product of `target`, or of the first entry that has one when `target` is nil.
@@ -103,7 +125,8 @@ public enum XcodeTestCommand {
             let host = settings["TEST_HOST"]
             return Product(
                 directory: root, executable: inside("EXECUTABLE_PATH"), product: inside("FULL_PRODUCT_NAME"),
-                moduleName: settings["PRODUCT_MODULE_NAME"], testHost: host?.isEmpty == false ? host : nil)
+                moduleName: settings["PRODUCT_MODULE_NAME"], testHost: host?.isEmpty == false ? host : nil,
+                bundleIdentifier: settings["PRODUCT_BUNDLE_IDENTIFIER"])
         }
         return nil
     }
@@ -127,11 +150,6 @@ public enum XcodeTestCommand {
             search = text.index(after: open)
         }
         return []
-    }
-
-    /// Whether `xcodebuild` refused the Mac as a destination: a project with only iOS targets.
-    public static func hasNoMacDestination(output: String) -> Bool {
-        output.contains("Unable to find a destination matching")
     }
 
     private struct BuildSettings: Decodable {

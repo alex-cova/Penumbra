@@ -1,8 +1,8 @@
 import Foundation
 import SwiftIntelligence
 
-/// Run and Debug of a macOS application or command line tool: a Debug build into the cache, then
-/// the program inside the product. It is started directly, not through `open`, so its output
+/// Run and Debug of an application or command line tool: a Debug build into the cache, then
+/// the program inside the product (an iOS app: `IDEXcodeRunProvider+Simulator`). It is started directly, not through `open`, so its output
 /// reaches the console and Stop reaches its process group.
 extension IDEXcodeRunProvider {
     struct ProgramPayload {
@@ -13,7 +13,7 @@ extension IDEXcodeRunProvider {
 
     // MARK: Launch settings
 
-    private func launchKey(_ target: String) -> String? {
+    func launchKey(_ target: String) -> String? {
         xcode.model.map { $0.projectURL.standardizedFileURL.path + "#" + target }
     }
 
@@ -74,7 +74,7 @@ extension IDEXcodeRunProvider {
     private func buildDebug(
         _ target: String, action: String = "build",
         failed: @MainActor @escaping (String) -> Void,
-        built: @MainActor @escaping (XcodeTestCommand.Product) -> Void
+        built: @MainActor @escaping (XcodeTestCommand.Product, IDESimulatorTarget?) -> Void
     ) {
         guard let workspace else { return }
         if xcode.isRunningTasks {
@@ -89,14 +89,23 @@ extension IDEXcodeRunProvider {
                 self.workspace?.reportRunProblem("This project has no scheme to build.")
                 return failed("This project has no scheme to build.")
             }
+            var device: IDESimulatorTarget?
+            var destination = Self.destination
+            if case .iOSSimulator(let minimum) = await self.platform(of: target) {
+                do {
+                    device = try await self.simulatorDevice(minimum: minimum) { _ in }
+                } catch {
+                    self.workspace?.reportRunProblem(error.localizedDescription)
+                    return failed(error.localizedDescription)
+                }
+                destination = Self.destination(for: device!)
+            }
             self.buildProduct(
                 scheme: scheme, target: target, configuration: "Debug",
-                destination: Self.destination, action: action
-            ) { [weak self] product, output in
-                if let product { return built(product) }
-                let message = XcodeTestCommand.hasNoMacDestination(output: output)
-                    ? "Running iOS apps is not supported yet; Umbra runs macOS apps and tools."
-                    : "The build of \(target) with scheme \(scheme) did not produce it; see the Xcode console."
+                destination: destination, action: action
+            ) { [weak self, device] product, _ in
+                if let product { return built(product, device) }
+                let message = "The build of \(target) with scheme \(scheme) did not produce it; see the Xcode console."
                 self?.workspace?.reportRunProblem(message)
                 failed(message)
             }
@@ -112,8 +121,12 @@ extension IDEXcodeRunProvider {
 
     func runProgram(_ target: String) {
         workspace?.run.pickProgram(target, of: id)
-        buildDebug(target, failed: { _ in }, built: { [weak self] product in
-            self?.startProgram(target, product: product)
+        buildDebug(target, failed: { _ in }, built: { [weak self] product, device in
+            if let device {
+                self?.startSimulatorApp(target, product: product, device: device)
+            } else {
+                self?.startProgram(target, product: product)
+            }
         })
     }
 
@@ -167,8 +180,11 @@ extension IDEXcodeRunProvider {
         beginDebugging(target)
         buildDebug(target, failed: { [weak self] message in
             self?.workspace?.debugger.dap.noteFailure(message)
-        }, built: { [weak self] product in
+        }, built: { [weak self] product, device in
             guard let self, let workspace = self.workspace, let root = self.xcode.rootURL else { return }
+            if let device {
+                return self.debugSimulatorApp(target, product: product, device: device, userPath: self.lldbDAPPath)
+            }
             guard let executable = product.executable, FileManager.default.isExecutableFile(atPath: executable.path) else {
                 workspace.debugger.dap.noteFailure("\(target) built no program to debug.")
                 return
@@ -207,8 +223,12 @@ extension IDEXcodeRunProvider {
         beginDebugging(title)
         buildDebug(target, action: "build-for-testing", failed: { [weak self] message in
             self?.workspace?.debugger.dap.noteFailure(message)
-        }, built: { [weak self] product in
+        }, built: { [weak self] product, device in
             guard let self, let workspace = self.workspace, let root = self.xcode.rootURL else { return }
+            guard device == nil else {
+                workspace.debugger.dap.noteFailure("Debugging iOS tests is not supported yet; Run Tests runs them.")
+                return
+            }
             guard product.testHost == nil else {
                 workspace.debugger.dap.noteFailure("Debugging tests that run inside an app is not supported yet.")
                 return
