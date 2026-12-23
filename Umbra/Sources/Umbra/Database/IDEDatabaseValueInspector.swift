@@ -93,8 +93,8 @@ struct IDEDatabaseValueInspector: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(value.column.name).font(.headline).lineLimit(1)
                     Text("Row \((value.row + 1).formatted())" + (value.column.typeName.isEmpty ? "" : " · \(value.column.typeName)"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
                 Spacer()
                 IDEIconButton(systemImage: "document.on.document", help: "Copy Value", action: copyValue)
@@ -109,7 +109,7 @@ struct IDEDatabaseValueInspector: View {
                 .labelsHidden()
                 .accessibilityLabel("View value as")
             }
-            if let error { Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.red) }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.error) }
             content
         }
         .padding(IDEAppearance.Spacing.sm)
@@ -122,23 +122,23 @@ struct IDEDatabaseValueInspector: View {
         if case .live(let date) = value.origin {
             VStack(alignment: .leading, spacing: 2) {
                 Label("Live read at \(date.formatted(date: .omitted, time: .standard))", systemImage: "bolt.horizontal.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    .font(IDEAppearance.Typography.caption.weight(.semibold)).foregroundStyle(IDEAppearance.ColorToken.warning)
                 Text(value.changedSinceQuery
                      ? "This value is different from the one the query returned. The grid still shows the stored result."
                      : "Read from the database by the row's key. The grid still shows the stored result.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button("Show Stored Value", action: onShowStored).font(.caption)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
+                Button("Show Stored Value", action: onShowStored).font(IDEAppearance.Typography.caption)
             }
         } else {
-            if let note = value.note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            if let note = value.note { Text(note).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted) }
             if value.isPartial {
                 if canLoadFull {
                     Button(isLoading ? "Loading…" : "Load Full Value", systemImage: "arrow.down.circle", action: onLoadFull)
-                        .font(.caption).disabled(isLoading)
+                        .font(IDEAppearance.Typography.caption).disabled(isLoading)
                         .help("Reads this one value from the database by the row's verified key.")
                 } else {
                     Text("This result is not tied to a verified table and key, so the full value cannot be re-read.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
             }
         }
@@ -153,7 +153,7 @@ struct IDEDatabaseValueInspector: View {
             }
         } else {
             let rendered = IDEDatabaseValueFormats.render(value.cell, as: selected)
-            if let note = rendered.note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            if let note = rendered.note { Text(note).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted) }
             ScrollView([.vertical]) {
                 Text(rendered.text)
                     .font(IDEAppearance.Typography.monoSmall)

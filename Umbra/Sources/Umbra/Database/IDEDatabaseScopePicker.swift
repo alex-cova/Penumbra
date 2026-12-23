@@ -40,13 +40,13 @@ struct IDEDatabaseScopePicker: View {
                     .disabled(isSelecting)
                     .frame(height: min(220, CGFloat(options.count) * 30 + 12))
                 } else if options != nil {
-                    Text("No choices available.").foregroundStyle(.secondary)
+                    Text("No choices available.").foregroundStyle(IDEAppearance.ColorToken.muted)
                 } else if error == nil {
                     ProgressView().controlSize(.small).accessibilityLabel("Loading \(label)")
                 }
                 if isSelecting { ProgressView().controlSize(.small).accessibilityLabel("Switching scope") }
                 if let error {
-                    Text(error).font(.caption).foregroundStyle(IDEAppearance.ColorToken.error)
+                    Text(error).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.error)
                 }
             }
             .padding(12)

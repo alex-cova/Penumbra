@@ -363,7 +363,7 @@ public final class GoToLinePaletteProvider: SearchEverywhereProvider {
         guard let requested = Self.parse(query) else { return [] }
         let count = await MainActor.run { lineCount() }
         let target = min(requested, max(count, 1))
-        let subtitle = target == requested ? nil : "Clamped to last line (\(count))"
+        let subtitle = target == requested ? "of \(count)" : "The file ends at line \(target)"
         let onGoToLine = self.onGoToLine
         return [
             PaletteItem(

@@ -211,7 +211,7 @@ struct IDESwiftUIPreviewPanel: View {
         Label(session.inputHint ?? "Limited input", systemImage: session.inputHint == nil ? "hand.tap" : "exclamationmark.circle")
             .font(.system(size: 10))
             .lineLimit(1)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(IDEAppearance.ColorToken.muted)
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.xs)
             .background(.regularMaterial, in: Capsule())
@@ -229,7 +229,7 @@ struct IDESwiftUIPreviewPanel: View {
                 .lineLimit(1)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(IDEAppearance.ColorToken.muted)
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
         .background(.regularMaterial, in: Capsule())
@@ -340,7 +340,7 @@ struct IDESwiftUIPreviewPanel: View {
             Image(systemName: systemImage).font(.system(size: 22)).foregroundStyle(tint)
             Text(text)
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
         }
@@ -353,7 +353,7 @@ struct IDESwiftUIPreviewPanel: View {
         ScrollView {
             Text(session.log.suffix(120).joined(separator: "\n"))
                 .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(IDEAppearance.Spacing.sm)
                 .textSelection(.enabled)

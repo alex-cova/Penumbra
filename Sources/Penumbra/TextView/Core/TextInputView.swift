@@ -2901,8 +2901,8 @@ extension TextInputView {
         if closingRow < lineManager.lineCount, isClosingBracketLine(atRow: closingRow) {
             rows.append(closingRow)
         }
-        let isTruncated = rows.count > maximumLines
-        if isTruncated {
+        let hiddenLineCount = max(rows.count - maximumLines, 0)
+        if hiddenLineCount > 0 {
             rows = Array(rows.prefix(maximumLines))
         }
         let highlighter = languageMode.createLineSyntaxHighlighter()
@@ -2934,7 +2934,7 @@ extension TextInputView {
         let header = lineManager.lineInfo(atRow: headerRow)
         return FoldPreviewContent(
             lines: lines,
-            isTruncated: isTruncated,
+            hiddenLineCount: hiddenLineCount,
             rowHeight: theme.font.lineHeight * lineHeightMultiplier,
             textBackgroundColor: backgroundColor ?? .textBackgroundColor,
             textColor: theme.textColor,
@@ -4297,8 +4297,12 @@ extension TextInputView {
         layoutManager.prepareLineForDisplay(atLocation: location)
         let rect = caretRect(at: location)
         let x = goalX ?? rect.minX
-        let row = min(max(layoutManager.lineIndex(forYPosition: rect.midY + deltaY), 0), max(lineManager.lineCount - 1, 0))
-        return (layoutManager.closestIndex(toXPosition: x, inLineAtRow: row), x)
+        let y = rect.midY + deltaY
+        let row = min(max(layoutManager.lineIndex(forYPosition: y), 0), max(lineManager.lineCount - 1, 0))
+        layoutManager.prepareLineForDisplay(atLocation: lineManager.location(ofRow: row))
+        let target = lineMovementController.location(
+            closestToX: x - layoutManager.leadingLineSpacing, y: y - textContainerInset.top, inLineAtRow: row)
+        return (target, x)
     }
 
     /// Brackets a batch of vertical caret moves so each caret keeps its goal column; see `LineMovementController`.

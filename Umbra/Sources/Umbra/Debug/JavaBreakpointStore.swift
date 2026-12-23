@@ -167,31 +167,21 @@ final class JavaBreakpointStore: @unchecked Sendable {
         }
     }
 
-    private let storeURL: URL
     private let lock = NSLock()
     private var projects: [String: File]
-    private var stamp: FileChangeStamp
+    private var file: IDEStoreFile<[String: File]>
 
-    init(storeURL: URL) {
-        self.storeURL = storeURL
-        projects = Self.load(storeURL) ?? [:]
-        stamp = FileChangeStamp(url: storeURL)
-    }
-
-    private static func load(_ url: URL) -> [String: File]? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode([String: File].self, from: data)
+    init(storeURL: URL, report: @escaping IDEStoreFileReport.Handler = IDEStoreFileReport.postNotification) {
+        file = IDEStoreFile(url: storeURL, title: "Breakpoints", report: report)
+        projects = [:]
+        if case .contents(let stored) = file.load() { projects = stored }
     }
 
     /// Picks up what another window's store or another process wrote since this one read the file,
     /// so a write here does not drop it. A file that cannot be read keeps what is in memory.
     /// Caller must hold `lock`.
     private func reloadIfChangedOnDisk() {
-        guard stamp.hasChanged(at: storeURL) else { return }
-        stamp.update(at: storeURL)
-        if let loaded = Self.load(storeURL) {
-            projects = loaded
-        }
+        if case .contents(let stored)? = file.loadIfChanged() { projects = stored }
     }
 
     func breakpoints(forProject root: URL?) -> [JavaBreakpoint] {
@@ -308,10 +298,7 @@ final class JavaBreakpointStore: @unchecked Sendable {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(projects) else { return }
-        try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: storeURL, options: .atomic)
-        stamp.update(at: storeURL)
+        file.save(projects)
     }
 }
 

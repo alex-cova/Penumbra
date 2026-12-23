@@ -51,7 +51,7 @@ struct IDEDatabaseResultView: View {
         VStack(spacing: 0) {
             toolbar
             if let actionMessage {
-                Text(actionMessage).font(.caption).foregroundStyle(.secondary)
+                Text(actionMessage).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
             }
@@ -355,7 +355,7 @@ struct IDEDatabaseResultView: View {
                 Spacer()
                 Button(isFiltering ? "Cancel Filter" : "Clear Filter", action: clearLoadedFilter)
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             .padding(.horizontal, IDEAppearance.Spacing.sm)
         }
     }
@@ -541,7 +541,7 @@ struct IDEDatabaseResultView: View {
                         LazyVStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
                             ForEach(result.notices.enumerated(), id: \.offset) { _, notice in
                                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                                    Text("\(notice.level) \(notice.code)").font(.caption.weight(.semibold))
+                                    Text("\(notice.level) \(notice.code)").font(IDEAppearance.Typography.caption.weight(.semibold))
                                     Text(notice.message).textSelection(.enabled)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -624,19 +624,19 @@ struct IDEDatabaseResultView: View {
             case .committed:
                 Label("Committed · \(pending.submittedCounts.summary.isEmpty ? "" : pending.submittedCounts.summary + " · ")Rerun to Refresh",
                       systemImage: "checkmark.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             case .submitted:
                 Label("Submitted to transaction · \(pending.submittedCounts.summary) · not committed", systemImage: "arrow.triangle.branch")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.warning)
                     .help("Applied inside your open transaction. Commit or roll back from the console's transaction menu; the grid shows the rows " +
                         "as loaded.")
             case .rolledBack:
                 Label("Rolled back · \(pending.submittedCounts.summary)", systemImage: "arrow.uturn.backward.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                 Button("Stage Again") { pending.restageRolledBack() }
             case .indeterminate:
                 Label("Transaction ended · verify the data", systemImage: "questionmark.circle")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.warning)
                     .help("The transaction ended without a COMMIT or ROLLBACK Umbra ran, so it cannot say whether these changes were kept. Rerun " +
                         "the query to see.")
             case .local:
@@ -645,7 +645,7 @@ struct IDEDatabaseResultView: View {
                         .disabled(support.isRunning || !matchesScope)
                 } else {
                     Label("Editable", systemImage: "pencil")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                         .help("Select a cell and press Return to stage an edit. Right-click for rows.")
                 }
                 IDEIconMenu(systemImage: "ellipsis", help: "Staged Change Actions", isDisabled: support.isRunning) {
@@ -661,13 +661,13 @@ struct IDEDatabaseResultView: View {
                 }
                 if !pending.insertions.isEmpty {
                     Text("\(pending.insertions.count.formatted()) new")
-                        .font(.caption).foregroundStyle(.green)
+                        .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.success)
                         .help("New rows are listed in the review sheet. They appear in the grid after the query reruns.")
                 }
             }
         } else if result.rowCount > 0, !support.isRunning {
             Label("Read Only Result", systemImage: "lock")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                 .help(result.readOnlyReason ?? "Editing needs a verified source table and row key.")
         }
     }

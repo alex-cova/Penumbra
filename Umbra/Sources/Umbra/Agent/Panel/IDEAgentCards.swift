@@ -73,7 +73,7 @@ struct IDEAgentChangesCard: View {
     private var actions: some View {
         HStack {
             if !entry.isReviewOnly {
-                Button("Review changes") { workspace.agentEntry.reviewChanges(conversationID: chat.id) }
+                Button("Review Changes") { workspace.agentEntry.reviewChanges(conversationID: chat.id) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .help("See a diff for each file this chat changed, and revert")

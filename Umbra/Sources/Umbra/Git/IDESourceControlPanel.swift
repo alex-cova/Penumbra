@@ -888,11 +888,16 @@ struct IDESourceControlDiffView: NSViewRepresentable {
         private var renderedText = ""
         private var renderedFontName = ""
         private var renderedFontSize = 0.0
+        private var renderedSchemeID = ""
 
         func render(_ text: String, fontName: String, fontSize: Double) {
             guard let textView else { return }
             let font = IDEEditorFonts.nsFont(familyName: fontName, size: CGFloat(fontSize))
-            if renderedText != text || renderedFontName != fontName || renderedFontSize != fontSize {
+            let schemeID = IDEAppearance.scheme.id
+            if renderedText != text || renderedFontName != fontName || renderedFontSize != fontSize
+                || renderedSchemeID != schemeID {
+                let selection = renderedText == text ? textView.selectedRanges : nil
+                IDEConsoleAppearance.applyChrome(to: textView)
                 let (attributed, bands) = Self.style(text, font: font)
                 textView.lineBands = bands
                 textView.textStorage?.setAttributedString(attributed)
@@ -900,6 +905,8 @@ struct IDESourceControlDiffView: NSViewRepresentable {
                 renderedText = text
                 renderedFontName = fontName
                 renderedFontSize = fontSize
+                renderedSchemeID = schemeID
+                if let selection { textView.selectedRanges = selection }
             }
         }
 

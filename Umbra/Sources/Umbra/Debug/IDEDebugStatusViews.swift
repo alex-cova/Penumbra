@@ -21,7 +21,7 @@ struct IDEDebugStatusView: View {
         case .terminated:
             Text("Debug session ended")
         case .failed(let message):
-            Text(message).foregroundStyle(.red)
+            Text(message).foregroundStyle(IDEAppearance.ColorToken.error)
         }
     }
 }

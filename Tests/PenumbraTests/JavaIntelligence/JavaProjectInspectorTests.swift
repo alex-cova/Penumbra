@@ -1,3 +1,4 @@
+import EditorIntelligence
 import XCTest
 @testable import JavaIntelligence
 
@@ -27,6 +28,31 @@ final class JavaProjectInspectorTests: XCTestCase {
             "unused-declaration: Field 'idle' is never used",
             "unused-declaration: Method 'spare' is never used",
         ])
+    }
+
+    /// The project-wide rules run on a save. A file closed and opened again unchanged shows their findings without one.
+    func testFindingsOutliveClosingTheFile() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("A.java", "public class A {\n    void spare() {}\n}\n")
+        let environment = try await fixture.build()
+        let provider = JavaFindUsagesProvider(index: environment.index, indexPaths: JavaIndexPaths(root: fixture.root.appendingPathComponent("cache")))
+        await provider.setProjectRoots([fixture.root])
+        let service = JavaInspectionService(index: environment.index, enabledRules: [.unusedDeclaration], usageProvider: provider)
+        let url = fixture.url("A.java")
+        let source = try XCTUnwrap(fixture.sources["A.java"])
+        let start = TextPosition(line: 0, column: 0, utf16Offset: 0)
+        let document = Document(
+            url: url, displayName: "A.java", contentSnapshot: TextSnapshot(version: 0, text: source),
+            selection: Selection(range: TextRange(start: start, end: start)), cursor: Cursor(position: start),
+            viewport: Viewport(x: 0, y: 0, width: 100, height: 100), languageIdentifier: "java"
+        )
+        await service.runProjectInspections(for: document)
+        let before = await service.diagnostics(for: document).map(\.message)
+        XCTAssertFalse(before.isEmpty)
+        await service.fileClosed(url)
+        await service.analyzeNow(document)
+        let after = await service.diagnostics(for: document).map(\.message)
+        XCTAssertEqual(after, before)
     }
 
     func testPublicApiIsLeftAloneByDefault() async throws {

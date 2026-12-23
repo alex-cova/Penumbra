@@ -27,7 +27,7 @@ struct IDEDatabaseInsertSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.headline)
             Text("Columns on Default are not written. The row is added when you submit the staged changes.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(columns) { column in
@@ -38,7 +38,7 @@ struct IDEDatabaseInsertSheet: View {
                                 draft: Binding(get: { drafts[column.name] ?? .init() }, set: { drafts[column.name] = $0 })
                             )
                             if column.isUnique {
-                                Text("Unique: each row needs a different value.").font(.caption2).foregroundStyle(.secondary)
+                                Text("Unique: each row needs a different value.").font(IDEAppearance.Typography.monoSmall).foregroundStyle(IDEAppearance.ColorToken.muted)
                             }
                         }
                     }
@@ -46,7 +46,7 @@ struct IDEDatabaseInsertSheet: View {
                 .padding(.trailing, 8)
             }
             .frame(maxHeight: 360)
-            if let error { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red).font(.caption) }
+            if let error { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(IDEAppearance.ColorToken.error).font(IDEAppearance.Typography.caption) }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)

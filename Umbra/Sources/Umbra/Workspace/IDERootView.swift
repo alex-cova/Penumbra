@@ -268,9 +268,13 @@ public struct IDERootView: View {
                     // means transparent and inert, at its real height.
                     let expanded = workspace.bottomPanel.isExpanded
                     IDETerminalPanel()
+                        // `minWidth: 0`: its toolbars are wider than a narrow column, and must not
+                        // push the panel over the sidebar and the agent; what does not fit is cut on the right.
                         .frame(
+                            minWidth: 0, maxWidth: .infinity,
                             minHeight: expanded ? 0 : workspace.bottomPanel.height,
-                            maxHeight: expanded ? .infinity : workspace.bottomPanel.height
+                            maxHeight: expanded ? .infinity : workspace.bottomPanel.height,
+                            alignment: .topLeading
                         )
                         .idePanel()
                         .opacity(workspace.bottomPanel.isVisible ? workspace.chromeOpacity : 0)
@@ -418,6 +422,11 @@ public struct IDERootView: View {
             }
         }
         .ideAnimation(IDEAppearance.Motion.standard, value: workspace.notifications.isPanelPresented)
+        .onChange(of: workspace.mode.current) { _, _ in
+            workspace.notifications.setPanelPresented(false)
+            // The editors stay mounted under the other modes, so they get no mouse-exited event.
+            for host in workspace.editorHosts.existing { host.textView.dismissHoverPreviews() }
+        }
         .overlay {
             if workspace.showsFirstRunGuide {
                 IDEFirstRunGuideOverlay()

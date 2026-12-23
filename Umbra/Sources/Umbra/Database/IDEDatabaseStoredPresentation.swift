@@ -30,7 +30,7 @@ struct IDEDatabaseStoredPresentation: View {
         VStack(alignment: .leading, spacing: 0) {
             if let rows {
                 Text("First \(rows.count.formatted()) of \(availableRows.formatted()) loaded rows · up to \(Self.columnLimit) columns")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                     .padding(IDEAppearance.Spacing.sm)
                 content(rows)
             } else if let error {
@@ -99,7 +99,7 @@ struct IDEDatabaseStoredPresentation: View {
                             }
                         }
                     }
-                    .font(.caption).textSelection(.enabled)
+                    .font(IDEAppearance.Typography.caption).textSelection(.enabled)
                     .padding(IDEAppearance.Spacing.sm)
                 }
             }

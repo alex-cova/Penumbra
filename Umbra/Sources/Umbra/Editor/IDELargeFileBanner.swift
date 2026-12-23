@@ -21,7 +21,7 @@ struct IDELargeFileBanner: View {
                     .help(document.isDirty ? "Save your changes first: enabling reloads the file." : "Reload with highlighting, folding and code intelligence.")
                 Spacer()
             }
-            .font(.caption)
+            .font(IDEAppearance.Typography.caption)
             .padding(IDEAppearance.Spacing.snug)
             .background(IDEAppearance.ColorToken.gitModified.opacity(0.25))
         }

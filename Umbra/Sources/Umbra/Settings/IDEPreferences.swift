@@ -22,6 +22,8 @@ public final class IDEPreferences {
         static let welcomeAnimationDisabled = "com.umbra.editor.welcomeAnimationDisabled"
         static let uiColorSchemeID = "com.umbra.editor.uiColorSchemeID"
         static let themeID = "com.umbra.editor.themeID"
+        static let matchesSystemAppearance = "com.umbra.editor.matchesSystemAppearance"
+        static let appearancePair = "com.umbra.editor.appearancePair"
         static let caretShape = "com.umbra.editor.caretShape"
         static let caretColorHex = "com.umbra.editor.caretColorHex"
         static let caretBlinks = "com.umbra.editor.caretBlinks"
@@ -238,8 +240,50 @@ public final class IDEPreferences {
         }
     }
 
+    /// The scheme to draw with: the chosen one, with stronger text and borders under Increase Contrast.
     var uiColorScheme: IDEUIColorScheme {
-        IDEUIColorSchemeCatalog.scheme(id: uiColorSchemeID)
+        let scheme = IDEUIColorSchemeCatalog.scheme(id: uiColorSchemeID)
+        return NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? scheme.withIncreasedContrast() : scheme
+    }
+
+    /// Follow the system's light or dark appearance. `uiColorSchemeID` and `themeID` stay the themes in
+    /// use; while this is on they are taken from `appearancePair`.
+    var matchesSystemAppearance: Bool {
+        didSet {
+            guard matchesSystemAppearance != oldValue else { return }
+            UserDefaults.standard.set(matchesSystemAppearance, forKey: Keys.matchesSystemAppearance)
+            if matchesSystemAppearance, UserDefaults.standard.data(forKey: Keys.appearancePair) == nil {
+                appearancePair = .seeded(ui: uiColorSchemeID, editor: themeID)
+            }
+            IDESystemAppearance.shared.update()
+        }
+    }
+
+    var appearancePair: IDEAppearancePair {
+        didSet {
+            guard appearancePair != oldValue else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(appearancePair), forKey: Keys.appearancePair)
+            applyMatchedThemes()
+        }
+    }
+
+    /// The system's appearance as last reported.
+    @ObservationIgnored private var systemIsDark = true
+
+    func systemAppearanceDidChange(isDark: Bool) {
+        systemIsDark = isDark
+        applyMatchedThemes()
+    }
+
+    private func applyMatchedThemes() {
+        guard matchesSystemAppearance else { return }
+        let themes = appearancePair.themes(dark: systemIsDark)
+        if uiColorSchemeID != themes.ui { uiColorSchemeID = themes.ui }
+        guard themeID != themes.editor else { return }
+        themeID = themes.editor
+        for workspace in IDEWindowRegistry.shared.workspaces {
+            workspace.applyPreferencesToOwnHosts()
+        }
     }
 
     var themeID: String {
@@ -1451,6 +1495,9 @@ public final class IDEPreferences {
         default: IDEUIColorSchemeCatalog.defaultID
         }
         themeID = defaults.string(forKey: Keys.themeID) ?? ThemeCatalog.defaultDarkID
+        matchesSystemAppearance = defaults.bool(forKey: Keys.matchesSystemAppearance)
+        appearancePair = defaults.data(forKey: Keys.appearancePair)
+            .flatMap { try? JSONDecoder().decode(IDEAppearancePair.self, from: $0) } ?? .standard
         caretShape = defaults.string(forKey: Keys.caretShape).flatMap(CaretShape.init(rawValue:)) ?? .bar
         if let storedCaretColor = defaults.object(forKey: Keys.caretColorHex) as? NSNumber {
             caretColorHex = UInt32(truncatingIfNeeded: storedCaretColor.intValue)
@@ -1668,6 +1715,7 @@ public final class IDEPreferences {
     /// (`IDEEditorTheme.rebuild`) and every open editor is repainted with it.
     func accessibilityDisplayOptionsDidChange() {
         accessibilityRethemeCount += 1
+        IDEAppearance.applyUIColorScheme(uiColorScheme)
         applyTheme()
         for workspace in IDEWindowRegistry.shared.workspaces {
             workspace.applyPreferencesToOwnHosts()
@@ -1971,7 +2019,8 @@ public final class IDEPreferences {
         uiFontSize = snapshot.uiFontSize
         IDEUIFonts.setCurrentFamilyName(uiFontName)
         IDEUIFonts.setCurrentFontSize(uiFontSize)
-        themeID = snapshot.themeID
+        // A session saved under the other appearance must not bring its theme back.
+        themeID = matchesSystemAppearance ? appearancePair.themes(dark: systemIsDark).editor : snapshot.themeID
         caretShape = snapshot.caretShape
         caretColorHex = snapshot.caretColorHex
         caretBlinks = snapshot.caretBlinks

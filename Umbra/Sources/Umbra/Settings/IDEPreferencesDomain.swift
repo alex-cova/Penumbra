@@ -42,7 +42,7 @@ struct IDEPreferencesDomain: Hashable, Identifiable {
     )
     static let appearance = IDEPreferencesDomain(
         id: "appearance", title: "Appearance", symbol: "paintbrush",
-        searchTerms: ["ui theme", "color scheme", "appearance", "visual studio", "resharper", "umbra light", "interface", "ui font", "ui font size", "interface font", "sf compact", "welcome", "background", "starfield", "deep space", "stars", "animation"]
+        searchTerms: ["ui theme", "match system", "light", "dark", "color scheme", "appearance", "visual studio", "resharper", "umbra light", "interface", "ui font", "ui font size", "interface font", "sf compact", "welcome", "background", "starfield", "deep space", "stars", "animation"]
     )
     static let markdown = IDEPreferencesDomain(
         id: "markdown", title: "Markdown", symbol: "doc.richtext",

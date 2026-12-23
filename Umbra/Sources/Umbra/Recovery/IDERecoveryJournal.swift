@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Penumbra
 
 /// Lets a discard win over a pass that is already writing off the main actor. Every store write
@@ -305,7 +306,7 @@ final class IDERecoveryJournal {
     }
 
     private func reportFailure(_ failure: IDESessionWriteError) {
-        NSLog("Umbra: recovery write failed: %@", failure.localizedDescription)
+        Logger(subsystem: "com.umbra.editor", category: "recovery").error("Recovery write failed: \(failure.localizedDescription)")
         let isNew = currentFailure == nil
         currentFailure = failure
         guard isNew else { return }
@@ -355,7 +356,7 @@ final class IDERecoveryJournal {
         do {
             try store.remove(documentIDs: owned)
         } catch let error as IDESessionWriteError {
-            NSLog("Umbra: could not remove recovery data: %@", error.localizedDescription)
+            Logger(subsystem: "com.umbra.editor", category: "recovery").error("Could not remove recovery data: \(error.localizedDescription)")
         } catch {}
     }
 

@@ -10,7 +10,6 @@ What is not done, not measured or not verified, as of HEAD. Nothing here has bee
 - **Not measured at all:** indentation guides, structural bracket highlight, drag autoscroll, Core Graphics against Metal frame cost.
 
 ## Behaviour limits
-- Page Up/Down inside a wrapped line lands on the first fragment.
 - Enter continues a comment only when the line starts with the marker; a trailing comment after code is not continued. Markdown
   numbering below an inserted item is not renumbered; an empty nested item loses its marker instead of outdenting.
 - Paste re-indent over-indents a block copied from an indented line start when the first line carries no indentation, because the

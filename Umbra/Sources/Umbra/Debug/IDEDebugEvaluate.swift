@@ -109,7 +109,7 @@ struct IDEDebugValueRow: View {
                     if let children = loaded ?? current.children {
                         ForEach(children) { Self(session: session, value: $0, onAddWatch: onAddWatch) }
                     } else if let loadError {
-                        Text(loadError).font(IDEAppearance.Typography.caption).foregroundStyle(.red)
+                        Text(loadError).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.error)
                     } else {
                         ProgressView().controlSize(.small)
                     }
@@ -249,7 +249,7 @@ private struct IDEQuickEvaluateView: View {
             case .failure(let message)?:
                 Text(message)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -49,7 +49,7 @@ struct IDEACPVersionDetails: View {
                     ForEach(manifest.warnings, id: \.self) { warning in
                         Text("⚠︎ \(warning)")
                             .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(Color.orange)
+                            .foregroundStyle(IDEAppearance.ColorToken.warning)
                     }
                 }
                 .font(IDEAppearance.Typography.caption)

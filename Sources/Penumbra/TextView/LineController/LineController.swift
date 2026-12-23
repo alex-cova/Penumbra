@@ -970,18 +970,6 @@ private extension LineController {
         lineFragmentController.markedTextBackgroundColor = theme.markedTextBackgroundColor
         lineFragmentController.markedTextBackgroundCornerRadius = theme.markedTextBackgroundCornerRadius
     }
-
-    private func lineFragment(closestTo point: CGPoint) -> LineFragment? {
-        var closestLineFragment = typesetter.lineFragments.last
-        for lineFragment in typesetter.lineFragments {
-            let lineMaxY = lineFragment.yPosition + lineFragment.scaledSize.height
-            if point.y <= lineMaxY {
-                closestLineFragment = lineFragment
-                break
-            }
-        }
-        return closestLineFragment
-    }
 }
 
 // MARK: - Fold placeholder
@@ -1114,6 +1102,18 @@ extension LineController {
             }
         }
         return CGRect(x: 0, y: 0, width: 0, height: estimatedLineFragmentHeight * lineFragmentHeightMultiplier)
+    }
+
+    func lineFragment(closestTo point: CGPoint) -> LineFragment? {
+        var closestLineFragment = typesetter.lineFragments.last
+        for lineFragment in typesetter.lineFragments {
+            let lineMaxY = lineFragment.yPosition + lineFragment.scaledSize.height
+            if point.y <= lineMaxY {
+                closestLineFragment = lineFragment
+                break
+            }
+        }
+        return closestLineFragment
     }
 
     func closestIndex(to point: CGPoint) -> Int {

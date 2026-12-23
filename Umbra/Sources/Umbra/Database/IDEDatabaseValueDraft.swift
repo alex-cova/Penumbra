@@ -105,7 +105,7 @@ struct IDEDatabaseValueField: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(name).font(.callout.weight(.medium))
-                if !typeName.isEmpty { Text(typeName).font(.caption).foregroundStyle(.secondary) }
+                if !typeName.isEmpty { Text(typeName).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted) }
                 Spacer()
                 Picker("Value Type", selection: $draft.kind) {
                     ForEach(kinds) { Text($0.rawValue).tag($0) }

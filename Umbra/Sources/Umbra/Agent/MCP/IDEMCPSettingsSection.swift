@@ -140,7 +140,7 @@ struct IDEMCPSettingsSection: View {
         ForEach(manager.project.problems, id: \.self) { problem in
             Text(problem)
                 .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(IDEAppearance.ColorToken.error)
         }
         Text("A project's servers never start on their own: the first chat asks, and a change "
             + "to a server's command, arguments, environment, URL or "
@@ -232,7 +232,7 @@ extension IDEMCPSettingsSection {
             if let problem = manager.signInErrors[target.key] {
                 Text(problem)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
             }
         }
     }
@@ -257,11 +257,11 @@ extension IDEMCPSettingsSection {
                     : "listed, about \(tokens) tokens per request"
                 Label("Running · \(tools) tool\(tools == 1 ? "" : "s") · \(mode)", systemImage: searchOnly ? "magnifyingglass" : "list.bullet")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(IDEAppearance.ColorToken.success)
             case .failed(let reason):
                 Label("Did not start: \(reason)", systemImage: "exclamationmark.triangle")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
                     .lineLimit(3)
             case .waiting(let note):
                 Text(note)
@@ -270,7 +270,7 @@ extension IDEMCPSettingsSection {
             case .needsSignIn:
                 Label("Sign in to use this server", systemImage: "person.badge.key")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(IDEAppearance.ColorToken.warning)
             case .off:
                 EmptyView()
             }

@@ -240,20 +240,11 @@ extension IDEWorkspace {
     }
 
     func saveHTTPBenchmarkJSON() {
-        saveHTTPBenchmarkExport("json")
+        httpSupport.saveBenchmark(extension: "json")
     }
 
     func saveHTTPBenchmarkCSV() {
-        saveHTTPBenchmarkExport("csv")
-    }
-
-    private func saveHTTPBenchmarkExport(_ ext: String) {
-        guard let export = httpSupport.benchmarkExport(extension: ext) else { return }
-        try? FileManager.default.createDirectory(
-            at: export.url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try? export.data.write(to: export.url, options: .atomic)
+        httpSupport.saveBenchmark(extension: "csv")
     }
 
     /// Opens the previous history body beside the current one.

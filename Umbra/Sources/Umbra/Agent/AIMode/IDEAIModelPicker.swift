@@ -137,7 +137,7 @@ struct IDEAIModelPicker: View {
             ForEach(settings.offeredMetaModels, id: \.self) { id in
                 item(IDEAIModelNames.display(provider: .meta, model: id) + needsKey, provider: .meta, model: id)
             }
-            if settings.isLoadingMetaModels { Text("Loading…").foregroundStyle(.secondary) }
+            if settings.isLoadingMetaModels { Text("Loading…").foregroundStyle(IDEAppearance.ColorToken.muted) }
         }
     }
 
@@ -159,7 +159,7 @@ struct IDEAIModelPicker: View {
     @ViewBuilder private var ollamaSection: some View {
         Section("Ollama") {
             if settings.ollamaModels.isEmpty {
-                Text(settings.ollamaError ?? "No models installed").foregroundStyle(.secondary)
+                Text(settings.ollamaError ?? "No models installed").foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             ForEach(settings.ollamaModels) { model in
                 let usable = mode == .chat || model.supportsTools
@@ -200,7 +200,7 @@ struct IDEAIModelPicker: View {
 
     @ViewBuilder private var onDeviceSection: some View {
         Section("On This Mac") {
-            if store.installed.isEmpty { Text("No models downloaded").foregroundStyle(.secondary) }
+            if store.installed.isEmpty { Text("No models downloaded").foregroundStyle(IDEAppearance.ColorToken.muted) }
             ForEach(store.installed) { model in
                 let (label, enabled) = onDeviceLabel(for: model, info: store.info(for: model))
                 item(label, provider: .mlx, model: model.id, isEnabled: enabled)

@@ -1,6 +1,7 @@
 import AppKit
 import EditorIntelligence
 import Foundation
+import OSLog
 import Penumbra
 
 /// Building one pane's editor host: the callbacks, intelligence controller and gutters a host is
@@ -10,7 +11,7 @@ extension IDEWorkspace {
         let pane = workbench.layout.findPane(id: paneID) ?? EditorPane(id: paneID)
         let host = IDEEditorPaneHost(pane: pane, preferences: preferences)
         host.textView.onMetalRenderingFailure = { [weak self] reason in
-            NSLog("Umbra: Metal disabled: %@", reason)
+            Logger(subsystem: "com.umbra.editor", category: "metal").notice("Metal disabled: \(reason, privacy: .public)")
             self?.presentMetalFailureOnce(reason: reason)
         }
         host.onActivated = { [weak self] in

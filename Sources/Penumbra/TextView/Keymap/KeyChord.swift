@@ -79,6 +79,9 @@ public struct KeyChord: Hashable, Sendable {
         }
     }
 
+    /// The hardware codes of F1 to F12, in order.
+    private static let functionKeyCodes: [UInt16] = [0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F]
+
     /// Hardware codes for keys that `KeyChord(event:)` matches by code rather than by character.
     private static func keyCode(named name: String) -> UInt16? {
         switch name {
@@ -98,10 +101,7 @@ public struct KeyChord: Hashable, Sendable {
         case "pagedown": return 0x79
         default:
             if name.hasPrefix("f"), let number = Int(name.dropFirst()), (1 ... 12).contains(number) {
-                // F1 is 0x7A, then F2 0x78, F3 0x63, F4 0x76, F5 0x60, F6 0x61, F7 0x62,
-                // F8 0x64, F9 0x65, F10 0x6D, F11 0x67, F12 0x6F.
-                let codes: [UInt16] = [0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F]
-                return codes[number - 1]
+                return functionKeyCodes[number - 1]
             }
             return nil
         }
@@ -158,7 +158,16 @@ public struct KeyChord: Hashable, Sendable {
             case 0x33: return "\u{232B}"
             case 0x75: return "\u{2326}"
             case 0x31: return "Space"
-            default: return "#\(code)"
+            case 0x73: return "\u{2196}"
+            case 0x77: return "\u{2198}"
+            case 0x74: return "\u{21DE}"
+            case 0x79: return "\u{21DF}"
+            case 0x4C: return "\u{2324}"
+            case 0x21: return "["
+            case 0x1E: return "]"
+            default:
+                if let index = functionKeyCodes.firstIndex(of: code) { return "F\(index + 1)" }
+                return "#\(code)"
             }
         }
     }

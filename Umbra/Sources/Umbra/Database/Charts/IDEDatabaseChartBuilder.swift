@@ -128,14 +128,14 @@ struct IDEDatabaseChartBuilder: View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             HStack {
                 Text(source.scope(sampleCount: data.sampledRows))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
                 if settings.kind != .histogram, settings.effectiveAggregate != .none {
-                    Text("Aggregated locally").foregroundStyle(.secondary)
+                    Text("Aggregated locally").foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
                 if data.omittedRows > 0 {
-                    Text("\(data.omittedRows.formatted()) rows without plottable values").foregroundStyle(.secondary)
+                    Text("\(data.omittedRows.formatted()) rows without plottable values").foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
-                if data.reduced { Text("\(data.points.count.formatted()) marks after reduction").foregroundStyle(.secondary) }
+                if data.reduced { Text("\(data.points.count.formatted()) marks after reduction").foregroundStyle(IDEAppearance.ColorToken.muted) }
                 Spacer()
                 if let query, let runQuery, let sql = generatedSQL {
                     Button("Server SQL…") { showsSQL = true }
@@ -163,7 +163,7 @@ struct IDEDatabaseChartBuilder: View {
                     Text("\(point.x.label) · \(settings.numberFormat.label(point.y))").lineLimit(1)
                 }
             }
-            .font(.caption)
+            .font(IDEAppearance.Typography.caption)
             HStack {
                 if let selected {
                     Button(selected.rowCount == 1 ? "Show Row \(selected.sourceRow + 1)" : "Show First Row in Group") {
@@ -183,7 +183,7 @@ struct IDEDatabaseChartBuilder: View {
                 }
                 .disabled(points.isEmpty)
             }
-            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            if let error { Text(error).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.error) }
         }
     }
 

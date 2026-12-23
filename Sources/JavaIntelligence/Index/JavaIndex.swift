@@ -354,16 +354,17 @@ public actor JavaIndex {
     }
 
     public func setOverlay(_ stubs: [String: JavaClassStub]) {
+        let changed = Set(overlay.keys).union(stubs.keys)
         self.overlay = stubs
         rebuildOverlayIndex()
-        noteOverlayDeclarations()
+        noteOverlayDeclarations(changed: changed)
         bumpGeneration()
     }
 
     public func updateOverlay(qualifiedName: String, stub: JavaClassStub?) {
         overlay[qualifiedName] = stub
         rebuildOverlayIndex()
-        noteOverlayDeclarations()
+        noteOverlayDeclarations(changed: [qualifiedName])
         bumpGeneration()
     }
 
@@ -384,34 +385,48 @@ public actor JavaIndex {
     public private(set) var overlayDeclarationsVersion = 0
     private var overlaySurfaces: [String: Int] = [:]
 
-    private func noteOverlayDeclarations() {
-        var names = JavaNullnessNames()
-        for stub in overlay.values { names.add(stub) }
-        overlayNullnessNames = names
-        var surfaces: [String: Int] = [:]
-        surfaces.reserveCapacity(overlay.count)
-        for (name, stub) in overlay {
-            surfaces[name] = Self.surface(of: stub)
+    /// What each open class promises, for the classes that promise something.
+    private var overlayNullness: [String: JavaNullnessNames] = [:]
+
+    /// Reads only the classes in `changed`. This runs on every pause in typing and every tab opened or
+    /// closed, so reading every member of every open file here cost seconds with many large files open.
+    private func noteOverlayDeclarations(changed: Set<String>) {
+        var movedNullness = false
+        var movedSurface = false
+        for name in changed {
+            var names = JavaNullnessNames()
+            let stub = overlay[name]
+            if let stub { names.add(stub) }
+            let promised = names.isEmpty ? nil : names
+            if overlayNullness[name] != promised {
+                overlayNullness[name] = promised
+                movedNullness = true
+            }
+            let surface = stub.map(Self.surface(of:))
+            if overlaySurfaces[name] != surface {
+                overlaySurfaces[name] = surface
+                movedSurface = true
+            }
         }
-        if surfaces != overlaySurfaces {
-            overlaySurfaces = surfaces
-            overlayDeclarationsVersion += 1
+        if movedNullness {
+            overlayNullnessNames = overlayNullness.values.reduce(into: JavaNullnessNames()) { $0.formUnion($1) }
         }
+        if movedSurface { overlayDeclarationsVersion += 1 }
     }
 
     /// What another file can see of a class. Deliberately leaves out source ranges and Javadoc.
     private static func surface(of stub: JavaClassStub) -> Int {
         var hasher = Hasher()
         hasher.combine(stub.qualifiedName)
-        hasher.combine(String(describing: stub.kind))
+        hasher.combine(stub.kind)
         hasher.combine(stub.modifiers.rawValue)
-        hasher.combine(String(describing: stub.typeParameters))
-        hasher.combine(String(describing: stub.superclass))
-        hasher.combine(String(describing: stub.interfaces))
+        hasher.combine(stub.typeParameters)
+        hasher.combine(stub.superclass)
+        hasher.combine(stub.interfaces)
         hasher.combine(stub.innerTypeNames)
         for field in stub.fields {
             hasher.combine(field.name)
-            hasher.combine(String(describing: field.type))
+            hasher.combine(field.type)
             hasher.combine(field.modifiers.rawValue)
             hasher.combine(field.nullness?.rawValue)
         }
@@ -419,14 +434,14 @@ public actor JavaIndex {
             hasher.combine(method.name)
             hasher.combine(method.isConstructor)
             hasher.combine(method.modifiers.rawValue)
-            hasher.combine(String(describing: method.returnType))
-            hasher.combine(String(describing: method.typeParameters))
+            hasher.combine(method.returnType)
+            hasher.combine(method.typeParameters)
             // What the method promises (or, for one nothing can override, what its body shows) about its result and its
             // parameters: another file's flow findings depend on it, so a body edit that flips it must move the version.
             hasher.combine(method.returnNullness?.rawValue)
             hasher.combine(method.contract)
             for parameter in method.parameters {
-                hasher.combine(String(describing: parameter.type))
+                hasher.combine(parameter.type)
                 hasher.combine(parameter.nullness?.rawValue)
             }
         }
@@ -444,7 +459,7 @@ public actor JavaIndex {
             overlay[stub.qualifiedName] = stub
         }
         rebuildOverlayIndex()
-        noteOverlayDeclarations()
+        noteOverlayDeclarations(changed: removing.union(adding.map(\.qualifiedName)))
         bumpGeneration()
     }
 

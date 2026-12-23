@@ -304,6 +304,7 @@ struct IDEInspectionByNameSheet: View {
                     .tag(rule)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { pick(rule) }
+                    .accessibilityAction { pick(rule) }
                 }
                 .frame(minHeight: 260)
                 .focused($isListFocused)

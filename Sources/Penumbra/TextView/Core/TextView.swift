@@ -2386,9 +2386,15 @@ public struct DocumentTextExport: Sendable {
         super.mouseMoved(with: event)
     }
 
-    override open func mouseExited(with event: NSEvent) {
+    /// Closes the fold and code previews that a resting pointer opened. For a host that covers the
+    /// editor without the pointer leaving it.
+    public func dismissHoverPreviews() {
         textInputView.dismissFoldPreview()
         dismissEditorFragmentPreview()
+    }
+
+    override open func mouseExited(with event: NSEvent) {
+        dismissHoverPreviews()
         super.mouseExited(with: event)
     }
 

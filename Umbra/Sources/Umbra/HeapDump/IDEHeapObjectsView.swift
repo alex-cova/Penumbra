@@ -92,7 +92,7 @@ struct IDEHeapBuildIndexPrompt: View {
     var body: some View {
         VStack(spacing: IDEAppearance.Spacing.sm) {
             Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.system(size: 28))
+                .font(.system(size: 28)) // token-exempt: placeholder glyph
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Text("Instances, fields and referrers need an object index.")
                 .font(IDEAppearance.Typography.body)
@@ -232,9 +232,11 @@ struct IDEHeapInspectorView: View {
                 Button { objects.goBack() } label: { Image(systemName: "chevron.left") }
                     .disabled(objects.backStack.isEmpty)
                     .help("Back")
+                    .accessibilityLabel("Back")
                 Button { objects.goForward() } label: { Image(systemName: "chevron.right") }
                     .disabled(objects.forwardStack.isEmpty)
                     .help("Forward")
+                    .accessibilityLabel("Forward")
                 Text(objects.inspectedTitle)
                     .font(IDEAppearance.Typography.monoSmall)
                     .lineLimit(1)
@@ -244,6 +246,7 @@ struct IDEHeapInspectorView: View {
                 if let name = objects.inspectedClassName {
                     Button { session.openSource?(Self.elementClass(name)) } label: { Image(systemName: "arrow.up.forward.square") }
                         .help("Jump to Source")
+                        .accessibilityLabel("Jump to Source")
                 }
             }
             .buttonStyle(.borderless)
@@ -549,6 +552,7 @@ struct IDEHeapDominatorsView: View {
                                         .frame(width: 12)
                                 }
                                 .buttonStyle(.borderless)
+                                .accessibilityLabel(row.isExpanded ? "Collapse \(row.title)" : "Expand \(row.title)")
                             } else {
                                 Color.clear.frame(width: 12, height: 1)
                             }
@@ -699,7 +703,7 @@ struct IDEHeapMergedPathsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                     Text("Shortest Paths to GC Roots")
                         .font(IDEAppearance.Typography.titlebarTitle)
                     Text("\(paths.className): \(paths.objectCount.formatted()) instances (the ones retaining most), merged from the roots down")

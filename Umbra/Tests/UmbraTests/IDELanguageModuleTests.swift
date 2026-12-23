@@ -231,7 +231,7 @@ final class IDELanguageModuleTests: XCTestCase {
         )
         XCTAssertEqual(
             IDESidebarTabs.all.map(\.title),
-            ["Explorer", "Structure", "Changes", "GitHub", "Breakpoints", "Bookmarks", "History", "Spring", "Database"]
+            ["Explorer", "Structure", "Changes", "GitHub", "Breakpoints", "Bookmarks", "Local History", "Spring", "Database"]
         )
         XCTAssertEqual(IDESidebarTab.breakpoints.systemImage, "circle.fill")
         XCTAssertEqual(IDESidebarTabs.descriptor(for: .breakpoints)?.iconSize, 8)

@@ -68,6 +68,14 @@ public final class SearchEverywhereEngine {
         )
     }
 
+    /// Whether a title holds the query as typed. Providers score on their own scales, so this is what tells a
+    /// section that found the thing from one whose letters only happen to occur in order ("order" in
+    /// "Open Recent Folder"); such a section goes below, and the sections keep their order otherwise.
+    private static func hasDirectMatch(_ items: [PaletteItem], query: String) -> Bool {
+        guard !query.isEmpty else { return false }
+        return items.contains { $0.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
     private static func collect(providers: [SearchEverywhereProvider], query: String, limit: Int) async -> [PaletteSection] {
         let collected: [(order: Int, title: String, items: [PaletteItem])] = await withTaskGroup(
             of: (Int, String, [PaletteItem]).self
@@ -86,8 +94,10 @@ public final class SearchEverywhereEngine {
         }
         return collected
             .filter { !$0.items.isEmpty }
+            .map { (order: $0.order, title: $0.title, items: $0.items, isDirect: Self.hasDirectMatch($0.items, query: query)) }
             .sorted { lhs, rhs in
-                lhs.order != rhs.order ? lhs.order < rhs.order : lhs.title < rhs.title
+                if lhs.isDirect != rhs.isDirect { return lhs.isDirect }
+                return lhs.order != rhs.order ? lhs.order < rhs.order : lhs.title < rhs.title
             }
             .map { entry in
                 // `sorted` isn't stable, so break score ties on the provider's own order.

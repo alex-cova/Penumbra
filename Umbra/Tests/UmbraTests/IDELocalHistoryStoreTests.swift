@@ -15,6 +15,24 @@ final class IDELocalHistoryStoreTests: XCTestCase {
     private func store() -> IDELocalHistoryStore { IDELocalHistoryStore(directory: directory) }
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
 
+    /// A full disk, played by a file where the folder of texts should be: a revision whose text was not kept is
+    /// not listed, and the next save keeps it.
+    func testARevisionWhoseTextCouldNotBeWrittenIsNotListed() async throws {
+        let store = store()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let blocker = directory.appendingPathComponent("objects")
+        try Data().write(to: blocker)
+        let lost = await store.record(path: "A.java", text: "v1", source: .save, at: t0)
+        XCTAssertNil(lost)
+        let none = await store.events(forPath: "A.java")
+        XCTAssertEqual(none, [])
+
+        try FileManager.default.removeItem(at: blocker)
+        let kept = await store.record(path: "A.java", text: "v1", source: .save, at: t0.addingTimeInterval(1))
+        let text = await store.text(of: try XCTUnwrap(kept))
+        XCTAssertEqual(text, "v1")
+    }
+
     func testARevisionKnowsWhatItWasBeforeAndAfter() async throws {
         let store = store()
         await store.recordBaseline(path: "A.java", text: "v1", at: t0)

@@ -54,6 +54,23 @@ enum IDEWelcomeBackground: String, CaseIterable, Identifiable {
     }
 }
 
+/// The welcome page's own colours. Every animated backdrop is drawn for a dark surface (light stars, glowing
+/// shaders), so under a light scheme the page keeps the dark palette while one is showing.
+enum IDEWelcomePalette {
+    static func scheme(for background: IDEWelcomeBackground, under current: IDEUIColorScheme) -> IDEUIColorScheme {
+        background == .none || current.isDark ? current : IDEUmbraUIColorScheme.shared
+    }
+
+    @MainActor private static var current: IDEUIColorScheme {
+        scheme(for: IDEPreferences.shared.welcomeBackground, under: IDEAppearance.scheme)
+    }
+
+    @MainActor static var foreground: Color { Color(hex: current.foreground) }
+    @MainActor static var muted: Color { Color(hex: current.muted) }
+    @MainActor static var accent: Color { Color(hex: current.accent) }
+    @MainActor static var surface: Color { Color(hex: current.editor) }
+}
+
 struct IDEWelcomeView: View {
     @Environment(IDEWorkspace.self) private var workspace
     @State private var parallax = IDEWelcomeParallax()
@@ -144,7 +161,7 @@ private struct IDEWelcomeBrandHeader: View {
             Label {
                 Text("Umbra")
                     .font(IDEAppearance.Typography.brandTitle)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                    .foregroundStyle(IDEWelcomePalette.foreground)
             } icon: {
                 IDEWelcomeMark()
             }
@@ -181,7 +198,7 @@ struct IDEWelcomeMark: View {
         } else {
             Image(systemName: "text.alignleft")
                 .font(.title2)
-                .foregroundStyle(IDEAppearance.ColorToken.accent)
+                .foregroundStyle(IDEWelcomePalette.accent)
         }
     }
 }
@@ -219,7 +236,7 @@ private struct IDEWelcomeProjectContent: View {
                     VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
                         Text("Recent in This Project")
                             .font(IDEAppearance.Typography.sectionHeader)
-                            .foregroundStyle(IDEAppearance.ColorToken.muted)
+                            .foregroundStyle(IDEWelcomePalette.muted)
                             .textCase(.uppercase)
                         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                             ForEach(projectFiles, id: \.path) { url in
@@ -253,13 +270,13 @@ private struct IDEWelcomeProjectHeader: View {
             Label {
                 Text(url.lastPathComponent)
                     .font(IDEAppearance.Typography.brandTitle)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                    .foregroundStyle(IDEWelcomePalette.foreground)
                     .lineLimit(1)
                     .truncationMode(.middle)
             } icon: {
                 Image(systemName: "folder.fill")
                     .font(.title2)
-                    .foregroundStyle(IDEAppearance.ColorToken.accent)
+                    .foregroundStyle(IDEWelcomePalette.accent)
             }
             .labelStyle(.titleAndIcon)
 
@@ -273,7 +290,7 @@ private struct IDEWelcomeProjectHeader: View {
                     .truncationMode(.head)
             }
             .font(IDEAppearance.Typography.caption)
-            .foregroundStyle(IDEAppearance.ColorToken.muted)
+            .foregroundStyle(IDEWelcomePalette.muted)
         }
     }
 }
@@ -319,19 +336,19 @@ private struct IDEWelcomeActionRow: View {
             HStack(spacing: IDEAppearance.Spacing.md) {
                 Label(title, systemImage: systemImage)
                     .font(IDEAppearance.Typography.body)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                    .foregroundStyle(IDEWelcomePalette.foreground)
                 Spacer(minLength: 0)
                 if let shortcut {
                     Text(shortcut)
                         .font(IDEAppearance.Typography.monoCaption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEWelcomePalette.muted)
                 }
             }
             .padding(.horizontal, IDEAppearance.Spacing.md)
             .padding(.vertical, IDEAppearance.Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(IDEAppearance.ColorToken.foreground.opacity(isHovering ? 0.14 : 0.08), in: shape)
-            .overlay(shape.strokeBorder(IDEAppearance.ColorToken.foreground.opacity(0.12), lineWidth: 1))
+            .background(IDEWelcomePalette.foreground.opacity(isHovering ? 0.14 : 0.08), in: shape)
+            .overlay(shape.strokeBorder(IDEWelcomePalette.foreground.opacity(0.12), lineWidth: 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -349,7 +366,7 @@ private struct IDEWelcomeRecentProjectsSection: View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             Text("Recent Projects")
                 .font(IDEAppearance.Typography.sectionHeader)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEWelcomePalette.muted)
                 .textCase(.uppercase)
 
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
@@ -376,7 +393,7 @@ private struct IDEWelcomeRecentFilesSection: View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             Text("Recent")
                 .font(IDEAppearance.Typography.sectionHeader)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEWelcomePalette.muted)
                 .textCase(.uppercase)
 
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
@@ -419,7 +436,7 @@ private struct IDEWelcomeRecentRow: View {
                 Image(systemName: "xmark")
                     .font(.system(size: IDEAppearance.IconSize.closeGlyph, weight: .bold))
                     .foregroundStyle(
-                        isHovering ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted
+                        isHovering ? IDEWelcomePalette.foreground : IDEWelcomePalette.muted
                     )
                     .frame(width: removeButtonSide, height: removeButtonSide)
                     .contentShape(Rectangle())
@@ -438,7 +455,7 @@ private struct IDEWelcomeShortcutsGrid: View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             Text("Shortcuts")
                 .font(IDEAppearance.Typography.sectionHeader)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEWelcomePalette.muted)
                 .textCase(.uppercase)
 
             LazyVGrid(
@@ -465,11 +482,11 @@ private struct IDEWelcomeShortcutCell: View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
             Text(keys)
                 .font(IDEAppearance.Typography.monoCaption)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEWelcomePalette.muted)
                 .frame(width: 56, alignment: .trailing)
             Text(action)
                 .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEWelcomePalette.muted)
         }
     }
 }
@@ -480,8 +497,8 @@ private struct IDEWelcomeLinkButtonStyle: ButtonStyle {
             .font(IDEAppearance.Typography.caption)
             .foregroundStyle(
                 configuration.isPressed
-                    ? IDEAppearance.ColorToken.accent
-                    : IDEAppearance.ColorToken.foreground
+                    ? IDEWelcomePalette.accent
+                    : IDEWelcomePalette.foreground
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, IDEAppearance.Spacing.tight)

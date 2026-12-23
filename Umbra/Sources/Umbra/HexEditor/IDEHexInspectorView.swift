@@ -21,7 +21,7 @@ struct IDEHexInspectorView: View {
                             .font(.system(size: 9, weight: .semibold))
                             .frame(width: 12)
                         Text("Data Inspector")
-                            .font(.caption.weight(.semibold))
+                            .font(IDEAppearance.Typography.caption.weight(.semibold))
                     }
                 }
                 .buttonStyle(.plain)
@@ -31,7 +31,7 @@ struct IDEHexInspectorView: View {
                 Button(session.littleEndianFirst ? "LE" : "BE") {
                     session.littleEndianFirst.toggle()
                 }
-                .font(.caption)
+                .font(IDEAppearance.Typography.caption)
                 .help("Endianness of the integer and float rows")
             }
             .padding(IDEAppearance.Spacing.sm)
@@ -71,6 +71,7 @@ struct IDEHexInspectorView: View {
                 .frame(width: 118, alignment: .leading)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .onTapGesture(count: 2) { copy(field.text) }
+                .accessibilityAction(named: "Copy Value") { copy(field.text) }
             if let spec = field.edit, field.available {
                 IDETextField(
                     text: draft(for: field),

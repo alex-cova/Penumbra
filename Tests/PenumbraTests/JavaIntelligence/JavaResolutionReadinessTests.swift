@@ -258,6 +258,37 @@ final class JavaResolutionReadinessTests: XCTestCase {
 
     // MARK: - Pending bookkeeping
 
+    /// A closed file's queued pass is dropped, and one already running publishes nothing and keeps nothing.
+    func testAClosedFileIsNoLongerAnalysed() async throws {
+        let index = JavaIndex()
+        await index.setSources([try jdk()])
+        let queuing = JavaInspectionService(
+            index: index, enabledRules: [.unresolvedType, .unresolvedImport], idleDelay: .seconds(60)
+        )
+        let url = scratch.appendingPathComponent("ResolutionTest.java")
+        let doc = document(Self.resolutionTest, url: url)
+        _ = await queuing.diagnostics(for: doc)
+        await queuing.fileClosed(url)
+        let queued = await queuing.pendingPassCount
+        XCTAssertEqual(queued, 0)
+
+        let service = JavaInspectionService(index: index, enabledRules: [.unresolvedType, .unresolvedImport], idleDelay: .zero)
+        let published = expectation(description: "a closed file publishes nothing")
+        published.isInverted = true
+        await service.setResultHandler { _, _ in published.fulfill() }
+        let gate = Gate()
+        JavaInspectionService.analysisStartHook = { await gate.waitIfFirst() }
+        defer { JavaInspectionService.analysisStartHook = nil }
+        let running = Task { await service.analyzeNow(doc) }
+        await gate.waitUntilHeld()
+        await service.fileClosed(url)
+        await gate.release()
+        await running.value
+        await fulfillment(of: [published], timeout: 0.1)
+        let fresh = await service.isFresh(doc)
+        XCTAssertFalse(fresh, "nothing is kept for a closed file")
+    }
+
     /// Regression: `analyzeNow` cancelled a queued pass but left it registered. The cancelled task
     /// could not release itself, so `settle()` awaited the finished task in a loop forever, which
     /// hung the whole suite whenever the churn test below re-queued a straddled pass.

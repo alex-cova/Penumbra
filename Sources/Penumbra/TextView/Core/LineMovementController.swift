@@ -61,6 +61,17 @@ final class LineMovementController {
             return nil
         }
     }
+
+    /// The caret location closest to `x` in the fragment of `row` at `y`, both without the text container's
+    /// insets. For Page Up and Page Down, whose target can be any fragment of a wrapped line.
+    func location(closestToX x: CGFloat, y: CGFloat, inLineAtRow row: Int) -> Int {
+        let line = lineManager.line(atRow: row)
+        let lineController = typesetLineController(for: line, toLocation: line.data.totalLength)
+        guard let fragment = lineController.lineFragment(closestTo: CGPoint(x: x, y: y - line.yPosition)) else {
+            return line.location
+        }
+        return location(closestToX: x, inLineFragmentAt: fragment.index, of: line)
+    }
 }
 
 private extension LineMovementController {

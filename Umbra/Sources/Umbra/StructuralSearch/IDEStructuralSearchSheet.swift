@@ -100,7 +100,7 @@ struct IDEStructuralSearchSheet: View {
         TextEditor(text: text)
             .font(IDEAppearance.Typography.monoSmall)
             .scrollContentBackground(.hidden)
-            .padding(4)
+            .padding(IDEAppearance.Spacing.xs)
             .frame(height: height)
             .background(IDEAppearance.ColorToken.workbench, in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.control))
             .autocorrectionDisabled()
@@ -108,7 +108,7 @@ struct IDEStructuralSearchSheet: View {
     }
 
     private func variables(_ rows: Binding<[IDEStructuralSearchModel.Row]>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             HStack(spacing: IDEAppearance.Spacing.xs) {
                 header("Variable", width: 110)
                 header("Min", width: 44)

@@ -62,6 +62,7 @@ struct IDEConflictRow: View {
         .accessibilityLabel(spokenLabel)
         .onTapGesture(count: 2) { if kind.canMerge { onMerge() } }
         .onTapGesture { onSelect?() }
+        .accessibilityAction { onSelect?() }
         .contextMenu {
             if kind.canMerge {
                 Button("Merge…", action: onMerge)

@@ -61,6 +61,13 @@ final class IDEHTTPSupport {
     private(set) var benchmarkSamples: [HTTPLoadSample] = []
     private(set) var previousBenchmarkChart: [HTTPLoadChartPoint] = []
     private(set) var previousBenchmarkSummary: HTTPLoadSummary?
+    enum BenchmarkSaveResult: Equatable {
+        case saved(URL)
+        case failed(String)
+    }
+
+    /// How the last Save JSON or Save CSV went; cleared by the next benchmark.
+    private(set) var benchmarkSaveResult: BenchmarkSaveResult?
     private var lastBenchmarkFileURL: URL?
     private(set) var benchmarkCompleted = 0
     private(set) var benchmarkErrors = 0
@@ -651,6 +658,7 @@ final class IDEHTTPSupport {
         clearLastResponse()
         showsBenchmark = true
         lastBenchmarkFileURL = fileURL
+        benchmarkSaveResult = nil
         reloadEnvironments(fileURL: fileURL)
         responseLog.reset()
         isSending = true
@@ -716,6 +724,19 @@ final class IDEHTTPSupport {
 
     func benchmarkMarkdown() -> String? {
         benchmarkSummary.map(HTTPLoadExport.markdown)
+    }
+
+    /// Writes the benchmark's samples beside the `.http` file and says where, or why it could not.
+    func saveBenchmark(extension ext: String) {
+        guard let export = benchmarkExport(extension: ext) else { return }
+        do {
+            try FileManager.default.createDirectory(
+                at: export.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try export.data.write(to: export.url, options: .atomic)
+            benchmarkSaveResult = .saved(export.url)
+        } catch {
+            benchmarkSaveResult = .failed("Could not save \(export.url.lastPathComponent): \(error.localizedDescription)")
+        }
     }
 
     func benchmarkExport(extension ext: String) -> (url: URL, data: Data)? {

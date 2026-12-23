@@ -82,7 +82,7 @@ struct IDERunStatusMark: View {
         case .running:
             Image(systemName: "play.fill")
                 .font(.system(size: 9))
-                .foregroundStyle(Color.green)
+                .foregroundStyle(IDEAppearance.ColorToken.success)
         case .exited(let code):
             Image(systemName: code == 0 ? "checkmark" : "xmark")
                 .font(.system(size: 9, weight: .semibold))

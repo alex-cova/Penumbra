@@ -61,7 +61,7 @@ struct IDEGitHubToolWindow: View {
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Button("Try Again", action: model.refreshRemotes)
         } else if model.remotes.isEmpty {
-            Text("This repository has no supported GitHub.com fetch remotes.")
+            Text("This repository has no remote on GitHub.com.")
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Button("Publish to GitHub…", action: workspace.publishToGitHub)
         } else {

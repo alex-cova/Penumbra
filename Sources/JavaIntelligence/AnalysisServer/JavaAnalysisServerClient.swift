@@ -27,10 +27,12 @@ public actor JavaAnalysisServerClient {
     private var monitorTask: Task<Void, Never>?
     private var idleTask: Task<Void, Never>?
     private var pending: [Int64: CheckedContinuation<ServerResult, Error>] = [:]
+    /// Requests written to the running server and not answered yet, awaited or not. When the server
+    /// ends every one of them is failed, so nobody waits for an answer that cannot come.
+    private var outstanding: Set<Int64> = []
     /// Responses that arrived before their `result(for:)` call (or after a cancellation).
     private var earlyResults: [Int64: Result<ServerResult, Error>] = [:]
     private var consecutiveFailures = 0
-    private var isShutdown = false
 
     /// JSON-decoded `result` of one response: `{"ok":true}`, `{"diagnostics":[…]}` or
     /// `{"symbols":[…]}`.
@@ -90,11 +92,10 @@ public actor JavaAnalysisServerClient {
     /// Sends `cancel` for a `check` handle and fails its waiter with `cancelled`. Best effort:
     /// an in-flight compilation still finishes on the server, but its response is dropped.
     public func cancel(_ handle: CheckHandle) {
-        if let continuation = pending.removeValue(forKey: handle.id) {
-            continuation.resume(throwing: JavaAnalysisServerError.cancelled)
-        } else {
-            rememberEarly(handle.id, .failure(JavaAnalysisServerError.cancelled))
-        }
+        outstanding.remove(handle.id)
+        // An answer that arrived first is dropped: the caller no longer wants it.
+        earlyResults.removeValue(forKey: handle.id)
+        pending.removeValue(forKey: handle.id)?.resume(throwing: JavaAnalysisServerError.cancelled)
         let params: [String: Any] = ["id": handle.id]
         Task { try? await self.send(method: "cancel", params: params) }
     }
@@ -132,19 +133,9 @@ public actor JavaAnalysisServerClient {
         idleTask?.cancel()
         idleTask = nil
         guard let handle else { return }
-        isShutdown = true
-        defer { isShutdown = false }
         _ = try? await send(method: "shutdown", params: [:])
         handle.closeInput()
-        _ = await handle.result
-        readerTask?.cancel()
-        monitorTask?.cancel()
-        self.handle = nil
-        pump = nil
-        lineContinuation?.finish()
-        lineContinuation = nil
-        pending.removeAll()
-        earlyResults.removeAll()
+        await serverDidExit(handle, result: await handle.result)
     }
 
     // MARK: - Transport
@@ -158,6 +149,8 @@ public actor JavaAnalysisServerClient {
             rescheduleIdleShutdown()
             return try early.get()
         }
+        // Cancelled, or answered and already read: nothing will come for it, so do not wait.
+        guard outstanding.contains(handle.id) else { throw JavaAnalysisServerError.cancelled }
         do {
             let result = try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ServerResult, Error>) in
@@ -187,10 +180,8 @@ public actor JavaAnalysisServerClient {
             handle?.write(Data(line.utf8))
             // The server may have died between `ensureRunning` and the write: its monitor fails
             // the waiter, and the second attempt goes to a fresh process.
-            if attempt == 0, let handle, handle.isFinished {
-                failAllPending(with: JavaAnalysisServerError.terminated("server exited before accepting the request"))
-                continue
-            }
+            if attempt == 0, let handle, handle.isFinished { continue }
+            outstanding.insert(id)
             idleTask?.cancel()
             idleTask = nil
             return id
@@ -199,11 +190,15 @@ public actor JavaAnalysisServerClient {
     }
 
     private func ensureRunning() async throws {
-        if let handle, !handle.isFinished { return }
-        cleanupAfterExit()
+        // Another request may launch a server at either `await`, so look again after each.
+        while let handle {
+            guard handle.isFinished else { return }
+            await serverDidExit(handle, result: await handle.result)
+        }
         if consecutiveFailures > 0 {
             let backoffMs = min(250 * Int(pow(2.0, Double(consecutiveFailures - 1))), 5000)
             try? await Task.sleep(for: .milliseconds(backoffMs))
+            if handle != nil { return try await ensureRunning() }
         }
         var request = SubprocessRequest(
             executable: configuration.javaExecutable.path,
@@ -253,11 +248,17 @@ public actor JavaAnalysisServerClient {
         monitorTask = Task { [weak self] in
             let result = await handle.result
             guard let self else { return }
-            await self.serverDidExit(result: result)
+            await self.serverDidExit(handle, result: result)
         }
     }
 
-    private func serverDidExit(result: SubprocessResult) async {
+    /// Ends one server's life once, whoever notices first (its monitor, `shutdown`, the next request):
+    /// reads the answers it still wrote, then fails what it left unanswered.
+    private func serverDidExit(_ exited: SubprocessHandle, result: SubprocessResult) async {
+        guard handle === exited else { return }
+        lineContinuation?.finish()
+        await readerTask?.value
+        guard handle === exited else { return }
         if result.exit.succeeded {
             consecutiveFailures = 0
         } else {
@@ -265,9 +266,8 @@ public actor JavaAnalysisServerClient {
         }
         let tail = pump?.stderrTail ?? ""
         cleanupAfterExit()
-        guard !isShutdown else { return }
         let detail = tail.isEmpty ? "exit \(result.exit.status)" : String(tail.suffix(2000))
-        failAllPending(with: JavaAnalysisServerError.terminated("analysis server exited (\(detail))"))
+        failOutstanding(with: JavaAnalysisServerError.terminated("analysis server exited (\(detail))"))
     }
 
     private func cleanupAfterExit() {
@@ -281,12 +281,15 @@ public actor JavaAnalysisServerClient {
         lineContinuation = nil
     }
 
-    private func failAllPending(with error: Error) {
-        let waiting = pending
-        pending = [:]
-        for (id, continuation) in waiting {
-            rememberEarly(id, .failure(error))
-            continuation.resume(throwing: error)
+    private func failOutstanding(with error: Error) {
+        let unanswered = outstanding
+        outstanding = []
+        for id in unanswered {
+            if let continuation = pending.removeValue(forKey: id) {
+                continuation.resume(throwing: error)
+            } else {
+                rememberEarly(id, .failure(error))
+            }
         }
     }
 
@@ -301,9 +304,11 @@ public actor JavaAnalysisServerClient {
             guard let data = line.data(using: .utf8),
                   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
             let id = (object["id"] as? NSNumber)?.int64Value
-            if let id, let continuation = pending.removeValue(forKey: id) {
+            // The answer to a cancelled request is dropped here.
+            guard let id, outstanding.remove(id) != nil else { continue }
+            if let continuation = pending.removeValue(forKey: id) {
                 continuation.resume(with: decodeResponse(object))
-            } else if let id {
+            } else {
                 rememberEarly(id, decodeResponse(object))
             }
             // Responses without an id answer no request; they are server bugs, ignored.
@@ -391,6 +396,8 @@ public actor JavaAnalysisServerClient {
             rescheduleIdleShutdown()
             return
         }
+        // This runs in the idle task, and `shutdown` cancels that task: it must not cancel itself.
+        idleTask = nil
         await shutdown()
     }
 }

@@ -17,16 +17,14 @@ struct IDEHexRootView: View {
                 }
             }
             if session.externalChange {
-                HStack(spacing: 8) {
-                    Text("Changed on disk")
+                IDEExternalChangeStrip(kind: .changed) {
                     Button("Reload") { session.onReloadFromDisk?() }
+                        .help("Replace the bytes in this tab with the file on disk")
                     Button("Keep Mine") { session.keepMine() }
+                        .help("Keep the bytes in this tab. Saving them replaces the file on disk")
                     Button("Compare") { session.onCompareWithDisk?() }
-                    Spacer()
+                        .help("Show what differs between this tab and the file on disk")
                 }
-                .font(.caption)
-                .padding(6)
-                .background(IDEAppearance.ColorToken.gitModified.opacity(0.25))
             }
             if session.largeFileGated {
                 HStack {
@@ -34,7 +32,7 @@ struct IDEHexRootView: View {
                     Button("Make Editable") { session.onMakeEditable?() }
                     Spacer()
                 }
-                .font(.caption)
+                .font(IDEAppearance.Typography.caption)
                 .padding(6)
             }
             if session.findBarVisible {
@@ -77,7 +75,7 @@ struct IDEHexRootView: View {
             }
             if let label = session.formatLabel {
                 Text(label)
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
@@ -113,7 +111,7 @@ struct IDEHexRootView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 9, weight: .semibold))
                 Text("Data Inspector")
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
                     .fixedSize()
                     .rotationEffect(.degrees(-90))
                     .frame(width: 14, height: 96)
@@ -137,7 +135,7 @@ struct IDEHexRootView: View {
 
     private func banner(_ text: String, action: String, actionHandler: @escaping () -> Void, dismiss: @escaping () -> Void) -> some View {
         HStack {
-            Text(text).font(.caption)
+            Text(text).font(IDEAppearance.Typography.caption)
             Button(action, action: actionHandler)
             Spacer()
             Button("Dismiss", action: dismiss)
@@ -150,13 +148,13 @@ struct IDEHexRootView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text("Compare with Disk")
-                    .font(.caption.weight(.semibold))
+                    .font(IDEAppearance.Typography.caption.weight(.semibold))
                 Spacer()
                 Button("Close") { session.showsDiskCompare = false }
             }
             if differences.isEmpty {
                 Text("The editor matches the file on disk.")
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
             } else {
                 ForEach(Array(differences.prefix(64).enumerated()), id: \.offset) { _, difference in
                     Text("\(difference.range.lowerBound)–\(difference.range.upperBound)")
@@ -164,7 +162,7 @@ struct IDEHexRootView: View {
                 }
                 if differences.count > 64 {
                     Text("\(differences.count - 64) more ranges")
-                        .font(.caption)
+                        .font(IDEAppearance.Typography.caption)
                 }
             }
         }

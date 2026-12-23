@@ -76,6 +76,7 @@ struct IDEGradleTaskPickerSheet: View {
                             .tag(task.name)
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) { workspace.run.chooseGradleRunTask(task.name) }
+                            .accessibilityAction { workspace.run.chooseGradleRunTask(task.name) }
                         }
                     }
                 }

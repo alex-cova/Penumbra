@@ -81,11 +81,11 @@ private struct IDEDependencyAuditTabItem: View {
                     .scaleEffect(0.6)
             } else if let count = model.report?.findings.count, count > 0 {
                 Image(systemName: "exclamationmark.shield.fill")
-                    .font(.system(size: 9))
+                    .font(.system(size: IDEAppearance.IconSize.badgeText))
                     .foregroundStyle(IDEAppearance.ColorToken.error)
             } else {
                 Image(systemName: "checkmark.shield")
-                    .font(.system(size: 9))
+                    .font(.system(size: IDEAppearance.IconSize.badgeText))
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
         } trailing: {

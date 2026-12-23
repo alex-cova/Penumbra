@@ -1,21 +1,6 @@
 import Foundation
 
 extension SyntaxNode {
-    /// The named sibling right after this node, if any.
-    var nextNamedSibling: SyntaxNode? {
-        guard let siblings = parent?.namedChildren, let index = siblings.firstIndex(where: { $0.byteRange == byteRange && $0.type == type }) else {
-            return nil
-        }
-        return index + 1 < siblings.count ? siblings[index + 1] : nil
-    }
-
-    /// The named sibling right before this node, if any.
-    var previousNamedSibling: SyntaxNode? {
-        guard let siblings = parent?.namedChildren, let index = siblings.firstIndex(where: { $0.byteRange == byteRange && $0.type == type }),
-              index > 0 else { return nil }
-        return siblings[index - 1]
-    }
-
     /// Every named node below this one, depth first, this node excluded.
     func forEachDescendant(_ visit: (SyntaxNode) -> Void) {
         var stack = Array(namedChildren.reversed())

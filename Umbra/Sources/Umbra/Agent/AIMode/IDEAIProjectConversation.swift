@@ -14,7 +14,7 @@ struct IDEAIProjectConversation: View {
                     .lineLimit(1)
                     .help(address.root)
                 if owner?.presentsBackgroundAgent == true {
-                    Text("Background").foregroundStyle(.secondary)
+                    Text("Background").foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
                 Spacer()
                 if owner != nil {

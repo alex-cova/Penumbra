@@ -33,6 +33,9 @@ final class IDEEditorHostRegistry {
         cache.peek(paneID)
     }
 
+    /// Every host that exists now; creates none.
+    var existing: [IDEEditorPaneHost] { hostedPaneIDs.compactMap(cache.peek) }
+
     /// Drops one pane's host (the pane closed).
     func discard(_ paneID: UUID) {
         cache.remove(paneID)

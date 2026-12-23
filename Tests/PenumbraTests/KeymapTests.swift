@@ -13,6 +13,19 @@ final class KeymapTests: XCTestCase {
         )!
     }
 
+    /// Every key a preset binds has a name; `#122` in a menu tells nobody to press F1.
+    func testEveryPresetShortcutHasAReadableName() {
+        for map in [Keymap.default_, .intelliJ, .sublime, .vsCode] {
+            for stroke in map.bindings.keys {
+                for chord in stroke.chords {
+                    XCTAssertFalse(chord.displayString.contains("#"), chord.displayString)
+                }
+            }
+        }
+        XCTAssertEqual(KeyChord(code: 0x7A, .command).displayString, "\u{2318}F1")
+        XCTAssertEqual(KeyChord(code: 0x6F).displayString, "F12")
+    }
+
     func testSingleChordResolvesToAction() {
         var dispatcher = KeymapDispatcher()
         let result = dispatcher.resolve(event: event("d", [.command, .shift], keyCode: 0x02), keymap: .default_)

@@ -17,7 +17,7 @@ struct IDEACPInstallApprovalSheet: View {
             if proposal.isSecurityUpdate {
                 Text("The installed version has a published security advisory.")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(IDEAppearance.ColorToken.warning)
             }
             Grid(alignment: .topLeading, horizontalSpacing: IDEAppearance.Spacing.md, verticalSpacing: IDEAppearance.Spacing.xs) {
                 row("Adapter", "\(proposal.packageName)@\(proposal.version)" + (proposal.updatingFrom.map { " (from \($0))" } ?? ""))
@@ -34,7 +34,7 @@ struct IDEACPInstallApprovalSheet: View {
             ForEach(proposal.warnings, id: \.self) { warning in
                 Text("⚠︎ \(warning)")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(IDEAppearance.ColorToken.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text("It installs into Umbra's own folder and never changes your global npm packages or shell. After verification Umbra starts the adapter once to check that it speaks ACP, then makes \(name) available in the Agent panel. Approving also allows Umbra to run it when you choose it.")

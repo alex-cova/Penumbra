@@ -59,6 +59,7 @@ struct IDEDebugConsoleView: NSViewRepresentable {
         var lastRunID: UUID?
         var lastFontName: String?
         var lastFontSize: Double?
+        private var lastSchemeID: String?
         /// Sequence of the last chunk in the text, or -1.
         private var lastSequence = -1
         /// Character counts of the chunks in the text, oldest first; `lengths[i]` is the chunk
@@ -94,6 +95,7 @@ struct IDEDebugConsoleView: NSViewRepresentable {
                 firstSequence = firstKept
             }
 
+            defer { recolorIfSchemeChanged(textStorage, log: log) }
             let start = max(0, lastSequence + 1 - firstKept)
             guard start < chunks.count else { return }
             let appended = NSMutableAttributedString()
@@ -111,6 +113,18 @@ struct IDEDebugConsoleView: NSViewRepresentable {
             if wasAtBottom {
                 textView.scrollToEndOfDocument(nil)
             }
+        }
+
+        /// The colours are attributes of the text, so a new scheme sets them again. Runs after the
+        /// text caught up with the log, when `lengths` has one entry per piece the log holds.
+        private func recolorIfSchemeChanged(_ storage: NSTextStorage, log: IDEDebugConsoleLog) {
+            let schemeID = IDEAppearance.scheme.id
+            guard lastSchemeID != schemeID else { return }
+            defer { lastSchemeID = schemeID }
+            guard lastSchemeID != nil, let textView else { return }
+            IDEConsoleAppearance.applyChrome(to: textView)
+            IDEConsoleAppearance.recolor(
+                storage, pieces: zip(lengths, log.chunks).map { ($0, Self.color(for: $1.stream)) })
         }
 
         private static func color(for stream: IDEDebugConsoleLog.Stream) -> NSColor {

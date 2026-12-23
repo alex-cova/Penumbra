@@ -265,6 +265,8 @@ extension TextInputView {
     }
 
     override func keyDown(with event: NSEvent) {
+        // A hover preview belongs to the pointer: any key, Escape included, puts it away.
+        dismissFoldPreview()
         // Not selectable at all (e.g. a plain label-like use) — behave exactly as before.
         guard delegate?.textInputViewIsSelectable(self) ?? true else {
             super.keyDown(with: event)
@@ -949,8 +951,8 @@ extension TextInputView {
 
     /// Page Up / Page Down: every caret moves one viewport (less a line, so one line of context stays) and the
     /// view scrolls the same distance. The horizontal position is kept across consecutive page moves, so a short
-    /// line in between does not lose it. Lines are located by y, so folds are honoured; inside a wrapped line the
-    /// caret lands on the line's first fragment.
+    /// line in between does not lose it. Lines and the fragments of wrapped lines are located by y, so folds
+    /// are honoured and a paragraph taller than the view is paged through.
     private func movePage(direction: EditorTextLayoutDirection, extending: Bool) {
         timedUndoManager.endUndoGrouping()
         endBlockSelectionUnlessSticky()

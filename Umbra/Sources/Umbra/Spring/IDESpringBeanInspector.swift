@@ -105,12 +105,12 @@ struct IDESpringBeanInspector: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(dep.point.name), \(dep.requiredType), \(statusText(dep.status))")
-                Text(statusText(dep.status)).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).padding(.leading, 18)
+                Text(statusText(dep.status)).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).padding(.leading, IDEAppearance.Spacing.indent)
                 ForEach(dep.targets, id: \.id) { target in
                     Button { workspace.spring.openLocation(target.location, title: target.name) } label: {
                         Text("→ \(target.name)").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.accent)
                     }
-                    .buttonStyle(.plain).padding(.leading, 18)
+                    .buttonStyle(.plain).padding(.leading, IDEAppearance.Spacing.indent)
                 }
             }
         }

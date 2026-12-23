@@ -112,7 +112,7 @@ struct IDEHexModule: IDELanguageModule {
                     .font(.caption.monospaced())
             )),
             IDEStatusItem(id: "hex.encoding", placement: .trailing, order: 13, content: AnyView(
-                Text(session.encodingStatus).font(.caption)
+                Text(session.encodingStatus).font(IDEAppearance.Typography.caption)
             )),
             IDEStatusItem(id: "hex.pane", placement: .trailing, order: 15, content: AnyView(
                 Button(session.paneStatus) { [weak workspace] in workspace?.toggleHexPane() }
@@ -162,34 +162,61 @@ struct IDEHexSettingsPage: View {
     private var settings: IDEHexSettings { IDEHexSettings.shared }
 
     var body: some View {
-        Form {
+        IDESettingsSection("Opening Files", footer: "Extensions separated by commas, such as dat, bin.") {
             Toggle("Open Binary Files in Hex Editor", isOn: binding(\.openBinaryAsHex))
             Toggle("Open Unknown Files by Content", isOn: binding(\.sniffUnknownFiles))
-            IDETextField(text: extensions(\.forceTextExtensions), placeholder: "Always open as text")
-            IDETextField(text: extensions(\.forceHexExtensions), placeholder: "Always open as hex")
-            Picker("Bytes per Row", selection: binding(\.bytesPerRowSetting)) {
-                Text("Auto").tag("auto")
-                ForEach([8, 16, 24, 32, 48, 64], id: \.self) { Text("\($0)").tag(String($0)) }
+            IDESettingsRow("Always Open as Text") {
+                IDETextField(text: extensions(\.forceTextExtensions), placeholder: "None")
+                    .accessibilityLabel("Extensions always opened as text")
             }
-            Picker("Group Size", selection: binding(\.groupSize)) {
-                ForEach([1, 2, 4, 8], id: \.self) { Text("\($0)").tag($0) }
+            IDESettingsRow("Always Open as Hex") {
+                IDETextField(text: extensions(\.forceHexExtensions), placeholder: "None")
+                    .accessibilityLabel("Extensions always opened as hex")
             }
-            Picker("Offset", selection: binding(\.offsetBase)) {
-                Text("Hexadecimal").tag(HexOffsetBase.hexadecimal)
-                Text("Decimal").tag(HexOffsetBase.decimal)
+        }
+        IDESettingsSection("Layout") {
+            IDESettingsRow("Bytes per Row") {
+                picker("Bytes per Row", binding(\.bytesPerRowSetting)) {
+                    Text("Auto").tag("auto")
+                    ForEach([8, 16, 24, 32, 48, 64], id: \.self) { Text("\($0)").tag(String($0)) }
+                }
+            }
+            IDESettingsRow("Group Size") {
+                picker("Group Size", binding(\.groupSize)) {
+                    ForEach([1, 2, 4, 8], id: \.self) { Text("\($0)").tag($0) }
+                }
+            }
+            IDESettingsRow("Offset") {
+                picker("Offset", binding(\.offsetBase)) {
+                    Text("Hexadecimal").tag(HexOffsetBase.hexadecimal)
+                    Text("Decimal").tag(HexOffsetBase.decimal)
+                }
             }
             Toggle("Uppercase Digits", isOn: binding(\.uppercaseDigits))
             Toggle("Color Bytes by Class", isOn: binding(\.colorBytesByClass))
-            Picker("Text Encoding", selection: binding(\.textEncoding)) {
-                ForEach(HexPaneEncoding.allCases, id: \.self) { Text($0.displayName).tag($0) }
+        }
+        IDESettingsSection("Text and Inspector") {
+            IDESettingsRow("Text Encoding") {
+                picker("Text Encoding", binding(\.textEncoding)) {
+                    ForEach(HexPaneEncoding.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                }
             }
-            Picker("Copy As", selection: binding(\.copyStyle)) {
-                ForEach(HexCopyStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            IDESettingsRow("Copy As") {
+                picker("Copy As", binding(\.copyStyle)) {
+                    ForEach(HexCopyStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
             }
             Toggle("Data Inspector", isOn: binding(\.inspectorVisible))
             Toggle("Little Endian First", isOn: binding(\.littleEndianFirst))
         }
-        .padding()
+    }
+
+    private func picker<Value: Hashable>(
+        _ title: String, _ selection: Binding<Value>, @ViewBuilder content: () -> some View
+    ) -> some View {
+        Picker(title, selection: selection, content: content)
+            .labelsHidden()
+            .fixedSize()
     }
 
     private func binding<Value>(_ keyPath: ReferenceWritableKeyPath<IDEHexSettings, Value>) -> Binding<Value> {

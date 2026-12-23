@@ -76,7 +76,7 @@ struct IDEDatabaseConnectionSheet: View {
                     Text("Require").tag(IDEDatabaseConnectionEditor.TLSChoice.require)
                 }
                 Text(tlsExplanation)
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(editor.tlsChoice == .prefer ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
             } else {
                 Toggle("Use TLS", isOn: $editor.useTLS)
@@ -103,8 +103,8 @@ struct IDEDatabaseConnectionSheet: View {
             }
             if editor.isProduction, editor.engine != .mongo {
                 Text("Umbra asks before running SQL that may change this source.")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .font(IDEAppearance.Typography.caption)
             }
         }
     }
@@ -182,7 +182,7 @@ struct IDEDatabaseConnectionSheet: View {
 
             if let status = editor.status {
                 Label(status, systemImage: editor.testSucceeded ? "checkmark.circle" : "exclamationmark.circle")
-                    .font(.caption)
+                    .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(editor.testSucceeded ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.error)
                     .textSelection(.enabled)
                     .padding(.top, 6)

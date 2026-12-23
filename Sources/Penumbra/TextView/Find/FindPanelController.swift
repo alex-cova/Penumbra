@@ -94,8 +94,14 @@ final class FindPanelController {
         target?.findPanelTargetView.window?.makeFirstResponder(target?.findPanelTargetView)
     }
 
+    /// Replace asked for while the panel shows Find opens the replace row instead of closing the panel.
     func toggle(mode: FindPanelMode = .find) {
-        if isVisible {
+        if isVisible, mode == .replace, panelView.mode != .replace {
+            panelView.setMode(.replace)
+            // The same report the panel's own disclosure button makes: the panel is taller now.
+            panelView.onModeChanged?(.replace)
+            panelView.focusFindField(selecting: nil)
+        } else if isVisible {
             hide()
         } else {
             show(mode: mode)

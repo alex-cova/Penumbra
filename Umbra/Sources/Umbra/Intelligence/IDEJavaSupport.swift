@@ -311,6 +311,9 @@ final class IDEJavaSupport {
         Task { [weak self] in await self?.installCompilerResultHandler() }
         Task { [weak self] in await self?.installInspectionResultHandler() }
         Task { [overlayService, testIndex, javaIndex, weak self] in
+            await overlayService.setOnFileClosed { [weak self] url in
+                await self?.inspectionService.fileClosed(url)
+            }
             let declarations = OverlayDeclarationWatch()
             await overlayService.setOnDocumentIndexed { [weak self] _, url, text in
                 await testIndex.scheduleRescan(file: url, source: text)

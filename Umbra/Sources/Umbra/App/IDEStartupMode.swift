@@ -39,7 +39,7 @@ enum IDEStartupMode: String, CaseIterable, Identifiable, Sendable {
         case .agentic:
             "Opens in AI mode on Code, the agent working in your project. The editor is one click away."
         case .ide:
-            "The editor with its sidebar, tabs and tool windows. Today's Umbra."
+            "The editor with its sidebar, tabs and tool windows."
         }
     }
 

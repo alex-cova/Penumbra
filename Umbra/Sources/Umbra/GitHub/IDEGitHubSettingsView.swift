@@ -16,7 +16,7 @@ struct IDEGitHubSettingsView: View {
     var body: some View {
         IDESettingsSection("Accounts") {
             if accounts.service == nil {
-                Text("GitHub sign-in requires an Umbra build configured with a GitHub App.")
+                Text("GitHub sign-in is not available in this copy of Umbra.")
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             } else {
                 if accounts.identities.isEmpty {

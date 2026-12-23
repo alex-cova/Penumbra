@@ -56,7 +56,7 @@ def info(message):
 def build(release):
     umbra = os.path.join(REPO, "Umbra")
     if release:
-        build_path = os.path.join(umbra, ".build-audit")
+        build_path = os.environ.get("UMBRA_AUDIT_BUILD_PATH") or os.path.join(umbra, ".build-audit")
         command = ["swift", "build", "-c", "release", "--package-path", umbra, "--build-path", build_path,
                    "--product", "Umbra", "-Xswiftc", "-DUMBRA_AUDIT_PROBE"]
     else:
@@ -72,7 +72,7 @@ def build(release):
 
 def bin_path(release):
     umbra = os.path.join(REPO, "Umbra")
-    extra = ["-c", "release", "--build-path", os.path.join(umbra, ".build-audit")] if release else []
+    extra = ["-c", "release", "--build-path", os.environ.get("UMBRA_AUDIT_BUILD_PATH") or os.path.join(umbra, ".build-audit")] if release else []
     return subprocess.run(["swift", "build", "--package-path", umbra, "--show-bin-path"] + extra,
                           capture_output=True, text=True).stdout.strip()
 
@@ -4417,6 +4417,250 @@ def evaluate_extract(report, project, release):
           f"prompt={steps['swift-method'].get('promptAnswered')} failure={steps['swift-method'].get('failure')!r} {swift_method!r}")
 
 
+# --- polish-gallery: photographs of every surface, for docs/polish ---
+
+GALLERY_SIZES = [("min", 960, 672), ("1280", 1280, 800), ("1440", 1440, 900), ("1728", 1728, 1117), ("2560", 2560, 1343)]
+GALLERY_THEMES = [("dark", "umbra", "armada-dark"), ("light", "umbra-light", "hextech-light")]
+GALLERY_SETTINGS = ["general", "editor", "inlay-hints", "saving", "appearance", "markdown", "terminal", "docker",
+                    "project", "github", "privacy", "agent", "java", "hex"]
+
+
+def make_gallery_project(root):
+    """A small generated project with one of every kind of file and a repository with every kind of change."""
+    src = os.path.join(root, "src/main/java/com/example/orders")
+    os.makedirs(src)
+    os.makedirs(os.path.join(root, "docs"))
+    os.makedirs(os.path.join(root, "data"))
+
+    def put(name, text):
+        with open(os.path.join(root, name), "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    methods = "\n".join(f"""
+    /** Total of the open orders for customer {n}, in cents. */
+    public long openTotal{n}(List<Order> orders) {{
+        long total = 0;
+        for (Order order : orders) {{
+            if (order.isOpen() && order.customerId() == {n}) {{
+                total += order.amount(); // refunds are negative
+            }}
+        }}
+        return total;
+    }}""" for n in range(1, 41))
+    put("src/main/java/com/example/orders/OrderService.java",
+        "package com.example.orders;\n\nimport java.util.List;\nimport java.util.Map;\n\npublic final class OrderService {\n"
+        "    private final Map<Long, Order> byId;\n\n    public OrderService(Map<Long, Order> byId) {\n        this.byId = byId;\n    }\n"
+        + methods + "\n}\n")
+    put("src/main/java/com/example/orders/Order.java",
+        "package com.example.orders;\n\npublic record Order(long id, long customerId, long amount, boolean isOpen) {\n}\n")
+    put("src/main/java/com/example/orders/Main.java",
+        "package com.example.orders;\n\nimport java.util.Map;\n\npublic final class Main {\n    public static void main(String[] args) {\n"
+        "        var service = new OrderService(Map.of());\n        System.out.println(service);\n    }\n}\n")
+    put("src/main/java/com/example/orders/Broken.java",
+        "package com.example.orders;\n\nfinal class Broken {\n    int value() {\n        return missing\n    }\n}\n")
+    put("README.md", "# Orders\n\nA sample service.\n\n## Run\n\n```bash\njava Main.java\n```\n\n| Name | Type |\n| --- | --- |\n"
+                     "| id | long |\n| amount | long |\n\n- [x] Totals\n- [ ] Refunds\n\n> Amounts are in cents.\n")
+    put("data/orders.csv", "id,customer,amount,open\n" + "".join(f"{n},Customer {n % 7},{n * 125},{n % 2 == 0}\n" for n in range(1, 200)))
+    put("data/config.json", json.dumps({"service": {"name": "orders", "retries": 3, "regions": ["eu", "us"]}}, indent=2) + "\n")
+    put("requests.http", "### List orders\nGET http://localhost:9/orders?open=true\nAccept: application/json\n\n### Create\n"
+                         "POST http://localhost:9/orders\nContent-Type: application/json\n\n{\"amount\": 125}\n")
+    put("docs/a-rather-long-file-name-that-does-not-fit-in-a-narrow-sidebar.md", "# Long name\n")
+    put("notes.txt", "one\ntwo\n")
+    put("old-notes.txt", "to be removed\n")
+    with open(os.path.join(root, "data/sample.bin"), "wb") as handle:
+        handle.write(bytes(range(256)) * 16)
+    git_run(["init", "-q", "-b", "main"], root)
+    for args in (["config", "user.name", "Sample"], ["config", "user.email", "sample@example.com"], ["config", "commit.gpgsign", "false"]):
+        git_run(args, root)
+    git_run(["add", "-A"], root)
+    git_run(["commit", "-q", "-m", "Add the orders service"], root)
+    for n in range(1, 13):
+        with open(os.path.join(root, "notes.txt"), "a", encoding="utf-8") as handle:
+            handle.write(f"line {n}\n")
+        git_run(["commit", "-q", "-am", f"Extend the notes, part {n}, with a subject long enough to be cut off in the list"], root)
+    # Staged, unstaged, deleted, renamed and untracked, all at once.
+    with open(os.path.join(root, "README.md"), "a", encoding="utf-8") as handle:
+        handle.write("\nStaged paragraph.\n")
+    git_run(["mv", "data/config.json", "data/settings.json"], root)
+    git_run(["add", "README.md"], root)
+    path = os.path.join(src, "OrderService.java")
+    text = open(path, encoding="utf-8").read().replace("refunds are negative", "refunds are below zero", 3)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.remove(os.path.join(root, "old-notes.txt"))
+    put("untracked.txt", "new\n")
+
+
+def steps_polish_gallery(project):
+    root = f"{project}/gallery"
+    make_gallery_project(root)
+    java = f"{root}/src/main/java/com/example/orders"
+    service = f"{java}/OrderService.java"
+    steps = []
+
+    def shot(name, action=None):
+        step = {"op": "screenshot", "name": name, "label": f"shot-{name}"}
+        if action:
+            step["action"] = action
+        steps.append(step)
+
+    def surface(name, **extra):
+        steps.append(dict({"op": "surface", "name": name, "label": f"surface-{name}-{len(steps)}"}, **extra))
+
+    def size(width, height):
+        steps.append({"op": "windowSize", "width": width, "height": height, "label": f"size-{width}x{height}-{len(steps)}"})
+
+    size(1440, 900)
+    steps.append({"op": "wait", "seconds": 1.0, "label": "launch-settle"})
+    for theme, scheme, editor in GALLERY_THEMES:
+        steps.append({"op": "uiTheme", "name": scheme, "text": editor, "label": f"theme-welcome-{theme}"})
+        shot(f"{theme}-welcome")
+    steps.append({"op": "uiTheme", "name": "umbra", "text": "armada-dark", "label": "theme-start"})
+    steps += [{"op": "openFolder", "path": root, "label": "open-folder"}, {"op": "wait", "seconds": 1.0, "label": "folder-settle"}]
+    shot("dark-empty-editor")
+    steps += [{"op": "open", "path": f"{java}/Order.java", "label": "open-order"},
+              {"op": "open", "path": f"{java}/Broken.java", "label": "open-broken"},
+              {"op": "open", "path": service, "label": "open-service"},
+              {"op": "waitIndexed", "name": "com.example.orders.Order", "seconds": 60, "label": "indexed"},
+              {"op": "wait", "seconds": 1.5, "label": "service-settle"}]
+    for theme, scheme, editor in GALLERY_THEMES:
+        steps.append({"op": "uiTheme", "name": scheme, "text": editor, "label": f"theme-{theme}"})
+        surface("sidebar:explorer")
+        surface("bottomHidden")
+        for label, width, height in GALLERY_SIZES:
+            size(width, height)
+            shot(f"{theme}-workspace-{label}")
+        size(1440, 900)
+        for tab in ("structure", "changes", "github", "breakpoints", "bookmarks", "history", "database"):
+            surface(f"sidebar:{tab}")
+            shot(f"{theme}-sidebar-{tab}")
+        surface("sidebar:explorer")
+        for tab in ("terminal", "docker", "problems", "usages", "testResults", "debug", "run", "http", "coverage", "sourceControl"):
+            surface(f"bottom:{tab}", seconds=1.0)
+            shot(f"{theme}-bottom-{tab}")
+        # The narrowest window with everything open is where layouts break.
+        size(960, 672)
+        surface("agentPanel:shown", seconds=1.0)
+        shot(f"{theme}-min-everything")
+        surface("agentPanel:hidden")
+        size(1440, 900)
+        surface("bottomHidden")
+        for name, query in (("findAction", "git"), ("goToFile", "ord"), ("searchEverywhere", "order"), ("recentFiles", None),
+                            ("structure", None), ("findAction", "zzzz")):
+            surface(f"palette:{name}", **({"text": query} if query else {}), seconds=1.0)
+            shot(f"{theme}-palette-{name}" + ("-empty" if query == "zzzz" else ""))
+            surface("paletteHidden", seconds=0.3)
+        surface("find")
+        shot(f"{theme}-find")
+        surface("replace")
+        shot(f"{theme}-replace")
+        surface("findHidden")
+        steps.append({"op": "findInFiles", "text": "order", "seconds": 8, "label": f"fif-{theme}"})
+        steps.append({"op": "wait", "seconds": 0.6, "label": f"fif-settle-{theme}"})
+        shot(f"{theme}-find-in-files")
+        surface("findInFilesHidden", seconds=0.3)
+        surface("agentPanel:shown", seconds=1.0)
+        shot(f"{theme}-agent-panel")
+        surface("agentPanel:hidden")
+        surface("notifications")
+        shot(f"{theme}-notifications")
+        surface("notifications:hidden", seconds=0.5)
+        for mode in ("aiChat", "aiCode", "git", "terminal"):
+            surface(f"mode:{mode}", seconds=1.5)
+            shot(f"{theme}-mode-{mode}")
+        surface("mode:editor", seconds=1.0)
+        for name, path in (("markdown", "README.md"), ("csv", "data/orders.csv"), ("json", "data/settings.json"),
+                           ("http", "requests.http"), ("hex", "data/sample.bin")):
+            steps.append({"op": "open", "path": f"{root}/{path}", "label": f"open-{name}-{theme}"})
+            steps.append({"op": "wait", "seconds": 0.8, "label": f"settle-{name}-{theme}"})
+            shot(f"{theme}-file-{name}")
+        steps.append({"op": "open", "path": service, "label": f"back-to-service-{theme}"})
+        surface("newProject", seconds=1.0)
+        shot(f"{theme}-new-project")
+        surface("closeSheet", seconds=0.6)
+        for page in GALLERY_SETTINGS:
+            surface(f"settings:{page}", seconds=0.6)
+            shot(f"{theme}-settings-{page}", action="settings")
+    # Last, because it changes which themes are in use.
+    surface("matchSystem:on")
+    surface("settings:appearance", seconds=0.8)
+    shot("match-system-settings", action="settings")
+    shot("match-system-window")
+    steps.append({"op": "stallMark", "label": "stalls"})
+    return steps
+
+
+def evaluate_polish_gallery(report, project, release):
+    steps = by_label(report)
+    for label, step in steps.items():
+        if step.get("op") in ("screenshot", "windowSize", "uiTheme"):
+            check(f"gallery: {label}", step.get("ok") is True, step.get("error", ""))
+        elif step.get("op") == "surface" and not step.get("ok"):
+            info(f"gallery: {label} not shown: {step.get('error', '')}")
+
+
+def steps_polish_soak(project):
+    """A long session in short: forty tabs opened and closed three times, eight project switches, a flooded terminal."""
+    root = f"{project}/gallery"
+    make_gallery_project(root)
+    other = f"{project}/other"
+    os.makedirs(other)
+    for n in range(40):
+        with open(os.path.join(root, f"Generated{n}.java"), "w", encoding="utf-8") as handle:
+            handle.write(f"class Generated{n} {{\n" + "\n".join(f"    int value{m}() {{ return {m}; }}" for m in range(2000)) + "\n}\n")
+    with open(os.path.join(other, "readme.txt"), "w", encoding="utf-8") as handle:
+        handle.write("another project\n")
+    steps = [{"op": "openFolder", "path": root, "label": "openFolder"},
+             {"op": "footprint", "label": "memory-start", "seconds": 8}]
+    for turn in range(1, 4):
+        for n in range(40):
+            steps.append({"op": "open", "path": f"{root}/Generated{n}.java", "label": f"open-{turn}-{n}"})
+        steps.append({"op": "footprint", "label": f"memory-open-{turn}", "seconds": 3})
+        for n in range(40):
+            steps.append({"op": "closeTab", "label": f"close-{turn}-{n}"})
+        steps.append({"op": "footprint", "label": f"memory-closed-{turn}", "seconds": 90 if turn == 3 else 6})  # the last one waits for the work closing leaves behind
+    for turn in range(1, 9):
+        steps.append({"op": "openFolder", "action": "replace", "path": other if turn % 2 else root, "label": f"switch-{turn}"})
+        steps.append({"op": "footprint", "label": f"memory-switch-{turn}", "seconds": 3})
+    for turn in range(1, 4):
+        steps.append({"op": "flood", "text": "2000000", "seconds": 180, "label": f"flood-{turn}"})
+        steps.append({"op": "footprint", "label": f"memory-flood-{turn}", "seconds": 3})
+    steps.append({"op": "stallMark", "label": "stalls"})
+    return steps
+
+
+def evaluate_polish_soak(report, project, release):
+    for label, step in by_label(report).items():
+        if step.get("op") == "footprint":
+            info(f"soak: {label}: {step.get('megabytes', -1):.0f} MB, {step.get('tabs')} tab(s), {step.get('windows')} window(s)")
+        elif step.get("op") == "flood":
+            check(f"soak: {label}", step.get("ok") is True, step.get("error", f"{step.get('seconds', 0):.1f} s"))
+        elif not step.get("ok"):
+            check(f"soak: {label}", False, step.get("error", ""))
+
+
+def serve_screenshots(root, folder):
+    """Photographs each window the app asks for, by window number: nothing else on the display is captured."""
+    shots = os.path.join(root, "shots")
+    if not os.path.isdir(shots):
+        return
+    for entry in sorted(os.listdir(shots)):
+        if not entry.endswith(".request"):
+            continue
+        name = entry[:-len(".request")]
+        request = os.path.join(shots, entry)
+        number = open(request, encoding="utf-8").read().strip()
+        os.remove(request)
+        if not number.isdigit() or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+            continue
+        target = os.path.join(folder, name + ".png")
+        result = subprocess.run(["/usr/sbin/screencapture", "-x", "-o", f"-l{number}", target], capture_output=True, text=True)
+        if result.returncode == 0 and os.path.exists(target):
+            open(os.path.join(shots, name + ".done"), "w").close()
+        else:
+            log(f"screencapture failed for {name}: {result.stderr.strip()}")
+
+
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
              ("project-replace", steps_project_replace, evaluate_project_replace),
              ("palette", steps_palette, evaluate_palette),
@@ -4506,7 +4750,9 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("error-latency-gradle", steps_error_latency_gradle, evaluate_error_latency),
              ("error-latency", steps_error_latency, evaluate_error_latency)]
 # Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
-OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("real-project-errors", steps_real_project_errors, evaluate_real_project_errors), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
+OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("real-project-errors", steps_real_project_errors, evaluate_real_project_errors), ("cold-launch", steps_cold_launch, evaluate_cold_launch),
+          ("polish-gallery", steps_polish_gallery, evaluate_polish_gallery),
+          ("polish-soak", steps_polish_soak, evaluate_polish_soak)]
 
 
 def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
@@ -4570,7 +4816,11 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
             if process.poll() is not None:
                 log(f"app exited early with status {process.returncode}")
                 break
-            time.sleep(0.25)
+            if scenario == "polish-gallery":
+                serve_screenshots(root, args.out)
+                time.sleep(0.05)
+            else:
+                time.sleep(0.25)
         if not os.path.exists(report_path):
             where = ""
             try:

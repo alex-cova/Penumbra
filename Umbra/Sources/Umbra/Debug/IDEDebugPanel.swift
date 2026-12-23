@@ -453,7 +453,7 @@ private struct IDEDebugMemoryView: View {
             if let error {
                 Text(error)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !session.isStopped && counts.isEmpty {
                 Text("Pause the program to count the objects on its heap.")

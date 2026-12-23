@@ -148,7 +148,7 @@ struct IDEDatabaseRelatedRows: View {
                         }
                         .frame(maxHeight: 170)
                         Text("Bound values · " + selected.parameters.map { $0.displayText() ?? "NULL" }.joined(separator: ", "))
-                            .font(.caption).lineLimit(3)
+                            .font(IDEAppearance.Typography.caption).lineLimit(3)
                         HStack {
                             Button("Back") { self.selected = nil }
                             Button("Copy SQL") {
@@ -170,7 +170,7 @@ struct IDEDatabaseRelatedRows: View {
                         }
                     } else if let queries {
                         if queries.isEmpty {
-                            Text("No declared relationship uses this cell’s available values.").foregroundStyle(.secondary)
+                            Text("No declared relationship uses this cell’s available values.").foregroundStyle(IDEAppearance.ColorToken.muted)
                         } else {
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -181,7 +181,7 @@ struct IDEDatabaseRelatedRows: View {
                             .frame(maxHeight: 210)
                         }
                     } else if let error {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(IDEAppearance.ColorToken.error)
                     } else {
                         ProgressView("Looking Up Foreign Keys").controlSize(.small)
                     }

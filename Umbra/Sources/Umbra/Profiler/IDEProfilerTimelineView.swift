@@ -143,7 +143,7 @@ private struct IDEProfilerTimelineChart: View {
                 }
                 context.stroke(path, with: .color(.blue), lineWidth: 1.5)
                 let label = "Heap · peak " + ByteCountFormatter.string(fromByteCount: Int64(maximum), countStyle: .memory)
-                context.draw(Text(label).font(.caption2).foregroundColor(.secondary), at: CGPoint(x: 8, y: plot.minY + 8), anchor: .leading)
+                context.draw(Text(label).font(IDEAppearance.Typography.monoSmall).foregroundStyle(IDEAppearance.ColorToken.muted), at: CGPoint(x: 8, y: plot.minY + 8), anchor: .leading)
             } else {
                 // `jdk.CPULoad` is one reading per second of the second before it: a bar back to
                 // the previous reading (or a second before the first).
@@ -165,7 +165,7 @@ private struct IDEProfilerTimelineChart: View {
                 bars({ $0.jvmTotal }, color: .green.opacity(0.7))
                 context.draw(
                     Text(timeline.cpuLoad.isEmpty ? "CPU load: not recorded" : "CPU load · JVM (green) of machine (grey)")
-                        .font(.caption2).foregroundColor(.secondary),
+                        .font(IDEAppearance.Typography.monoSmall).foregroundStyle(IDEAppearance.ColorToken.muted),
                     at: CGPoint(x: 8, y: plot.minY + 8), anchor: .leading
                 )
             }
@@ -178,7 +178,7 @@ private struct IDEProfilerTimelineChart: View {
                 let x = layout.x(forTime: timeline.span.lowerBound + Int32(seconds * 1000), width: size.width, span: timeline.span)
                 context.fill(Path(CGRect(x: x, y: plot.maxY, width: 1, height: 4)), with: .color(.secondary))
                 context.draw(
-                    Text("\(seconds.formatted(.number.precision(.fractionLength(step < 1 ? 1 : 0)))) s").font(.caption2).foregroundColor(.secondary),
+                    Text("\(seconds.formatted(.number.precision(.fractionLength(step < 1 ? 1 : 0)))) s").font(IDEAppearance.Typography.monoSmall).foregroundStyle(IDEAppearance.ColorToken.muted),
                     at: CGPoint(x: x + 3, y: plot.maxY + 12), anchor: .leading
                 )
                 seconds += step
@@ -216,7 +216,7 @@ private struct IDEProfilerTimelineLanes: View {
                     context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: layout.laneHeight)), with: .color(Color.primary.opacity(0.03)))
                 }
                 context.draw(
-                    Text(lane.name).font(.caption).foregroundColor(session.thread == lane.name ? .accentColor : .primary),
+                    Text(lane.name).font(IDEAppearance.Typography.caption).foregroundColor(session.thread == lane.name ? .accentColor : .primary),
                     at: CGPoint(x: 8, y: y + layout.laneHeight / 2), anchor: .leading
                 )
                 for bucket in 0..<timeline.bucketCount {
@@ -281,7 +281,7 @@ private struct IDEProfilerTimelineEventPanel: View {
                 Divider()
                 List {
                     ForEach(Array(session.timelineEventFrames.enumerated()), id: \.offset) { _, frame in
-                        HStack(spacing: 4) {
+                        HStack(spacing: IDEAppearance.Spacing.xs) {
                             Text(IDEFlameGraphNSView.label(frame: frame, symbols: symbols))
                                 .font(IDEAppearance.Typography.body)
                                 .lineLimit(1)

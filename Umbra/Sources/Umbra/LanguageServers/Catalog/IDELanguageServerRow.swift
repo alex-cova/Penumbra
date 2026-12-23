@@ -26,7 +26,7 @@ struct IDELanguageServerRow: View {
             HStack {
                 Toggle(spec.displayName, isOn: $enabled)
                 Spacer()
-                Text(statusText).foregroundStyle(.secondary).font(.callout)
+                Text(statusText).foregroundStyle(IDEAppearance.ColorToken.muted).font(IDEAppearance.Typography.caption)
                 Button("Restart", action: restart)
                     .disabled(!enabled || phase == nil && found == nil)
             }
@@ -34,18 +34,18 @@ struct IDELanguageServerRow: View {
                 LabeledContent(spec.executables[0]) {
                     IDETextField(text: $path, placeholder: found?.path ?? "Path (leave empty to search)", font: IDEAppearance.Typography.monoSmall)
                 }
-                if let version { Text(version).font(.caption).foregroundStyle(.secondary) }
+                if let version { Text(version).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted) }
                 if let error = workspace.languageServerHost.serverErrors[spec.id] {
                     Text(error).font(.caption.monospaced()).foregroundStyle(IDEAppearance.ColorToken.error).lineLimit(6).textSelection(.enabled)
                 }
                 if searched, found == nil {
                     DisclosureGroup("How to install", isExpanded: $showsInstall) {
                         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                            if let prerequisite = spec.prerequisite { Text("Needs: \(prerequisite)").font(.caption) }
+                            if let prerequisite = spec.prerequisite { Text("Needs: \(prerequisite)").font(IDEAppearance.Typography.caption) }
                             ForEach(spec.installInstructions, id: \.self) { Text($0).font(.caption.monospaced()).textSelection(.enabled) }
-                            Text("Licence: \(spec.licence)").font(.caption).foregroundStyle(.secondary)
-                            if !spec.notes.isEmpty { Text(spec.notes).font(.caption).foregroundStyle(.secondary) }
-                            if let url = URL(string: spec.installURL) { Link("Documentation", destination: url).font(.caption) }
+                            Text("Licence: \(spec.licence)").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
+                            if !spec.notes.isEmpty { Text(spec.notes).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted) }
+                            if let url = URL(string: spec.installURL) { Link("Documentation", destination: url).font(IDEAppearance.Typography.caption) }
                         }
                     }
                 }

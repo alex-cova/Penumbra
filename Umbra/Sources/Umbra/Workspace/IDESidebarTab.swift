@@ -98,7 +98,7 @@ enum IDESidebarTabs {
                 tint: .purple, content: { _ in AnyView(IDEBookmarksPanel()) }
             ),
             IDESidebarTabDescriptor(
-                tab: .history, title: "History", systemImage: "clock.arrow.circlepath", order: Order.history,
+                tab: .history, title: "Local History", systemImage: "clock.arrow.circlepath", order: Order.history,
                 tint: .orange, content: { _ in AnyView(IDELocalHistoryPanel()) }
             )
         ]

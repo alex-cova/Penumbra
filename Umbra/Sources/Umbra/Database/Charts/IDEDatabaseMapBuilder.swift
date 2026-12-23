@@ -64,8 +64,8 @@ struct IDEDatabaseMapBuilder: View {
             HStack {
                 Toggle("Show Apple Maps Basemap", isOn: $showsBasemap)
                 Text("The basemap requests Apple Maps tiles for the viewport.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
 
             if let error {
@@ -106,8 +106,8 @@ struct IDEDatabaseMapBuilder: View {
                 if data.unsupportedRows > 0 { Text("\(data.unsupportedRows.formatted()) rows use an unknown or unsupported CRS. Expected SRID 4326.") }
                 if data.omittedForSize > 0 { Text("\(data.omittedForSize.formatted()) geometries exceeded the display limit") }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(IDEAppearance.Typography.caption)
+            .foregroundStyle(IDEAppearance.ColorToken.muted)
             Spacer()
             if let row { Button("Show Row \(row + 1)") { onRow(row) } }
         }
@@ -124,7 +124,7 @@ struct IDEDatabaseMapBuilder: View {
                                 row = feature.row
                             } label: {
                                 Image(systemName: "circle.fill")
-                                    .foregroundStyle(row == feature.row ? .orange : Color.accentColor)
+                                    .foregroundStyle(row == feature.row ? .orange : IDEAppearance.ColorToken.accent)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Select result row \(feature.row + 1)")
@@ -132,15 +132,15 @@ struct IDEDatabaseMapBuilder: View {
                         .annotationTitles(.hidden)
                     }
                 case .line(let points):
-                    MapPolyline(coordinates: points.map(\.mapCoordinate)).stroke(Color.accentColor, lineWidth: 2)
+                    MapPolyline(coordinates: points.map(\.mapCoordinate)).stroke(IDEAppearance.ColorToken.accent, lineWidth: 2)
                 case .polygon(let rings):
                     if let exterior = rings.first {
                         let holes = rings.dropFirst().map { ring in
                             MKPolygon(coordinates: ring.map(\.mapCoordinate), count: ring.count)
                         }
                         MapPolygon(MKPolygon(coordinates: exterior.map(\.mapCoordinate), count: exterior.count, interiorPolygons: holes))
-                            .foregroundStyle(Color.accentColor.opacity(0.28))
-                            .stroke(Color.accentColor, lineWidth: 1)
+                            .foregroundStyle(IDEAppearance.ColorToken.accent.opacity(0.28))
+                            .stroke(IDEAppearance.ColorToken.accent, lineWidth: 1)
                     }
                 }
             }

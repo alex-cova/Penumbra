@@ -20,7 +20,7 @@ struct IDEDatabaseLoadedFilterEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Filter Loaded Grid Rows").font(.headline)
             Text("Searches stored cell previews. Rows that arrive later require a new filter.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
             Picker("Column", selection: $column) {
                 Text("All Columns").tag(nil as Int?)
                 ForEach(columns.indices, id: \.self) { Text(columns[$0]).tag(Optional($0)) }

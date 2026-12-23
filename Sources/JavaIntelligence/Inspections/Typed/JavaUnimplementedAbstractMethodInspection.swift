@@ -37,6 +37,10 @@ enum JavaUnimplementedMembers {
         // erased signature, which a generic implementation (`accept(String)` for `accept(T)`) does not always equal,
         // so a same-name, same-arity implementation counts as one: this rule would rather miss than invent.
         var implemented = bodyMethods
+        // The compiler writes these for every record; `java.lang.Record` declares them abstract.
+        if await index.classStub(qualifiedName: selfName)?.kind == .recordKind {
+            implemented.formUnion(["equals/1", "hashCode/0", "toString/0"])
+        }
         for member in members {
             guard case .method(let method, let declaringClass) = member, !method.isConstructor else { continue }
             let modifiers = method.modifiers

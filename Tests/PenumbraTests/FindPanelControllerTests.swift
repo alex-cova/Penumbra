@@ -100,6 +100,20 @@ final class FindPanelControllerTests: XCTestCase {
         XCTAssertEqual(controller.panelView.matchLabelText, "1/2")
     }
 
+    /// Replace while Find is open adds the replace row and keeps the query; only a second Replace closes the panel.
+    func testReplaceWhileFindIsOpenShowsTheReplaceRow() {
+        let target = FakeFindTarget(text: "alpha beta")
+        let controller = FindPanelController(target: target)
+        controller.toggle(mode: .find)
+        controller.panelView.focusFindField(selecting: "beta")
+        controller.toggle(mode: .replace)
+        XCTAssertTrue(controller.isVisible)
+        XCTAssertEqual(controller.panelView.mode, .replace)
+        XCTAssertEqual(controller.panelView.findText, "beta")
+        controller.toggle(mode: .replace)
+        XCTAssertFalse(controller.isVisible)
+    }
+
     func testTypingIsDebouncedBeforeUpdatingSelection() async {
         let target = FakeFindTarget(text: "needle hay needle")
         let controller = FindPanelController(target: target)

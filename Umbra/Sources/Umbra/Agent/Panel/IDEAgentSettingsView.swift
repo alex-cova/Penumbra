@@ -346,11 +346,11 @@ struct IDEAgentSettingsView: View {
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                     HStack {
-                        Button("Open file") {
+                        Button("Open File") {
                             if let url = agent?.memoryFile { NSWorkspace.shared.open(url) }
                         }
                             .disabled(agent?.memoryFile == nil)
-                        Button("Delete memories") { agent?.deleteMemories() }
+                        Button("Delete Memories") { agent?.deleteMemories() }
                             .disabled(agent?.memoryFile == nil)
                     }
                 }
