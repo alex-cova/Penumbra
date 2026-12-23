@@ -20,7 +20,12 @@ final class IDEAgentRichBlocksTests: XCTestCase {
         XCTAssertEqual(String(text.characters), "let answer = 42\n")
         let colours = Set(text.runs.compactMap { $0.appKit.foregroundColor })
         XCTAssertGreaterThan(colours.count, 1, "keywords and numbers should not share one colour")
-        XCTAssertTrue(text.runs.allSatisfy { $0.appKit.font == nil }, "the font is left to the view")
+        let ns = NSAttributedString(text)
+        var hasFont = false
+        ns.enumerateAttribute(.font, in: NSRange(location: 0, length: ns.length)) { value, _, _ in
+            if value != nil { hasFont = true }
+        }
+        XCTAssertFalse(hasFont, "the font is left to the view")
     }
 
     func testAFenceWithoutAGrammarOrLanguageStaysPlain() async {

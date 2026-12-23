@@ -253,7 +253,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         await waitForEditorSupport()
         await workspace.openDocument(from: file)
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
-        let selected = (textView.text ?? "" as String) as NSString
+        let selected = textView.text as NSString
         textView.selectedRange = selected.range(of: "  int a;\n  int b;\n")
         workspace.agentEntry.askAboutActiveSelection()
 

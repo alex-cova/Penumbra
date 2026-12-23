@@ -29,6 +29,20 @@ final class LSPLiveServerTests: XCTestCase {
 
     private static let servers: [Server] = [
         Server(
+            name: "sourcekit-lsp", executables: ["sourcekit-lsp"], arguments: [], languageID: "swift",
+            fileName: "Sources/Live/main.swift",
+            projectFiles: [
+                "Package.swift": "// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: \"Live\", targets: [.executableTarget(name: \"Live\")])\n",
+                "Sources/Live/main.swift": """
+                func add(_ first: Int, to second: Int) -> Int { first + second }
+                let total = add(1, to: 2)
+                let names = ["a": [total]]
+                for name in names.keys.map({ key in key.uppercased() }) { print(name) }
+                """,
+            ],
+            initializationOptions: nil, expectedHintLabel: "Int", lensFileName: nil
+        ),
+        Server(
             name: "clangd", executables: ["clangd"], arguments: [], languageID: "cpp", fileName: "main.cpp",
             projectFiles: ["main.cpp": """
             int add(int first, int second) { return first + second; }
@@ -190,8 +204,10 @@ final class LSPLiveServerTests: XCTestCase {
         let wholeFile = TextRange(start: TextPosition(line: 0, column: 0, utf16Offset: 0), end: Self.end(of: source))
 
         // A project server answers `initialize` at once but only indexes after; ask until it has something.
-        let advertised = await Self.eventually(timeout: 60) {
+        let advertised = await Self.eventually(timeout: 60) { () -> Set<LanguageFeature>? in
             let features = await client.advertisedFeatures()
+            // SourceKit-LSP registers inlay hints a moment after `initialize`.
+            if server.languageID == "swift", !features.contains(.inlayHints) { return nil }
             return features.isEmpty ? nil : features
         }
         let features = try XCTUnwrap(advertised, "\(server.name): never finished initialize")

@@ -249,7 +249,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
             return (0, "")
         }
         let service = IDESimulatorService(runner: runner)
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await service.boot(target)
         await service.shutdownIfBootedByUs(target)
         XCTAssertFalse(runner.commands.contains { $0.starts(with: ["simctl", "shutdown"]) }, "a device it did not boot stays running")
@@ -258,7 +258,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
     func testADeviceItBootedIsShutDownOnRequest() async throws {
         let runner = ScriptedRunner { _, _ in (0, "") }
         let service = IDESimulatorService(runner: runner)
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await service.boot(target)
         await service.shutdownIfBootedByUs(target)
         XCTAssertTrue(runner.commands.contains(["simctl", "shutdown", "UDID-1"]))
@@ -267,7 +267,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
 
     func testABootTurnsOnTheAccessibilityPreferenceBeforeAnAppCanLaunch() async throws {
         let runner = ScriptedRunner { _, _ in (0, "") }
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await IDESimulatorService(runner: runner).boot(target)
         let write = ["simctl", "spawn", "UDID-1", "defaults", "write", "com.apple.Accessibility",
                      "ApplicationAccessibilityEnabled", "-bool", "true"]
@@ -284,7 +284,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
         let runner = ScriptedRunner { _, arguments in
             arguments.starts(with: ["simctl", "spawn"]) ? (1, "spawn failed\n") : (0, "")
         }
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await IDESimulatorService(runner: runner).boot(target)
     }
 
@@ -381,7 +381,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
     func testADeviceInUseIsKeptAndAnIdleOneItBootedIsShutDown() async throws {
         let runner = ScriptedRunner { _, _ in (0, "") }
         let service = IDESimulatorService(runner: runner, idleInterval: .milliseconds(120))
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await service.boot(target)
         await service.lease(target)
         await service.lease(target) // a second window on the same device
@@ -402,7 +402,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
     func testAPreviewThatComesBackInTimeFindsTheDeviceRunning() async throws {
         let runner = ScriptedRunner { _, _ in (0, "") }
         let service = IDESimulatorService(runner: runner, idleInterval: .milliseconds(200))
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await service.boot(target)
         await service.lease(target)
         await service.release(target)
@@ -420,7 +420,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
                 ? (149, "Unable to boot device in current state: Booted\n") : (0, "")
         }
         let service = IDESimulatorService(runner: runner, idleInterval: .milliseconds(60))
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await service.boot(target)
         await service.lease(target)
         await service.release(target)
@@ -452,7 +452,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
             arguments.starts(with: ["simctl", "listapps"]) ? (0, Self.listAppsOutput) : (0, "")
         }
         let service = IDESimulatorService(runner: runner)
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         await service.removeStaleHosts(on: target, keeping: ["com.umbra.preview.00000000000000aa"])
         let uninstalls = runner.commands.filter { $0.starts(with: ["simctl", "uninstall"]) }
         XCTAssertEqual(uninstalls, [
@@ -772,7 +772,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
             if arguments.starts(with: ["simctl", "bootstatus"]) { Thread.sleep(forTimeInterval: 2.1) }
             return (0, "")
         }
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await IDESimulatorService(runner: runner).boot(target)
         let measured = try XCTUnwrap(IDESwiftUIPreviewSettings.lastBootSeconds)
         XCTAssertGreaterThanOrEqual(measured, 2)
@@ -808,7 +808,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
         let service = IDESimulatorService(runner: runner)
         let inUse = IDESimulatorTarget(
             device: IDESimulatorDevice(udid: "B", name: "x", runtimeIdentifier: "rt", deviceTypeIdentifier: "dt", isBooted: false),
-            runtime: try await FakeSimulator().target.runtime, sdkPath: "/sdk"
+            runtime: FakeSimulator().target.runtime, sdkPath: "/sdk"
         )
         await service.lease(inUse)
         let failures = await service.removeOwnDevices(udids: ["A", "B", "MINE", "NOPE"])
@@ -928,7 +928,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
     func testTheBootsAreRecordedWithTheProcessAndForgottenOnShutdown() async throws {
         let runner = ScriptedRunner { _, _ in (0, "") }
         let service = IDESimulatorService(runner: runner, ledgerURL: ledgerFile(), processIdentifier: 777)
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await service.boot(target)
         let recorded = try String(contentsOf: ledgerFile(), encoding: .utf8)
         XCTAssertTrue(recorded.contains("UDID-1") && recorded.contains("777"), recorded)
@@ -999,7 +999,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
             runner: runner, idleInterval: .milliseconds(80),
             liveHostIdentifiers: { ["com.umbra.preview.00000000000000aa"] }
         )
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         try await service.boot(target)
         await service.lease(target)
         await service.release(target)
@@ -1125,7 +1125,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
         let runner = ScriptedRunner { _, arguments in
             arguments.starts(with: ["simctl", "boot"]) ? (1, "Unable to boot: Operation not permitted\n") : (0, "")
         }
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         do {
             try await IDESimulatorService(runner: runner).boot(target)
             XCTFail("expected an error")
@@ -1157,7 +1157,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
     func testOnlyTwoOfItsDevicesStayBooted() async throws {
         let runner = ScriptedRunner { _, _ in (0, "") }
         let service = IDESimulatorService(runner: runner)
-        let base = try await FakeSimulator().target
+        let base = FakeSimulator().target
         func target(_ udid: String) -> IDESimulatorTarget {
             var copy = base
             copy.device.udid = udid
@@ -1175,7 +1175,7 @@ final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
     func testLaunchPassesTheSocketAndTerminateStopsTheAppToo() async throws {
         let runner = ScriptedRunner { _, _ in (0, "") }
         let service = IDESimulatorService(runner: runner)
-        let target = try await FakeSimulator().target
+        let target = FakeSimulator().target
         let process = try service.launch(
             bundleIdentifier: "com.umbra.preview.abc", arguments: ["--socket", "/tmp/s.sock"], on: target, onOutput: { _ in }
         )

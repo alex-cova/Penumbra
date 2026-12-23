@@ -22,7 +22,7 @@ final class IDERecentsControllerTests: XCTestCase {
     private var host: FakeHost!
     private var recents: IDERecentsController!
 
-    override func setUp() {
+    override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-recents-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         workbench = EditorWorkbench()
@@ -34,7 +34,7 @@ final class IDERecentsControllerTests: XCTestCase {
         recents.attach(host: host)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
     }
 

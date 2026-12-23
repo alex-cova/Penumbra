@@ -97,19 +97,53 @@ struct IDEXcodeProjectModel: Equatable, Sendable {
     var sourceRoots: [SourceRoot] = []
     /// Swift packages the project depends on.
     var packageCount: Int
+    /// The workspace the folder is built through, when it has one.
+    var workspaceURL: URL?
+    /// The workspace's other projects, and the targets found in them.
+    var otherProjects: [URL] = []
+    var projectOfTarget: [String: URL] = [:]
+    var schemes: [IDEXcodeScheme] = []
 
-    var name: String { projectURL.deletingPathExtension().lastPathComponent }
+    var name: String { (workspaceURL ?? projectURL).deletingPathExtension().lastPathComponent }
 
-    /// The files whose change means the model is stale.
+    /// The project that declares `target`.
+    func project(of target: String) -> URL { projectOfTarget[target] ?? projectURL }
+
+    /// The primary project's file.
     var definitionFile: URL {
         projectURL.appendingPathComponent(format == .xcproj ? "project.xcproj" : "project.pbxproj")
     }
 
+    /// The files whose change means the model is stale.
+    var definitionFiles: [URL] {
+        let projects = ([projectURL] + otherProjects).flatMap { project in
+            ["project.xcproj", "project.pbxproj"].map { project.appendingPathComponent($0) }
+        }
+        return projects + [workspaceURL].compactMap { $0.map(IDEXcodeWorkspace.definitionFile) }
+    }
+
+    /// The bytes of ``definitionFiles``, to tell a change from a touch.
+    var definitionData: Data {
+        definitionFiles.reduce(into: Data()) { data, file in data.append((try? Data(contentsOf: file)) ?? Data()) }
+    }
+
     // MARK: - Finding
 
-    /// The `.xcodeproj` directly inside `root`. With several, the one named like the folder, else
-    /// the first by name.
+    /// The folder's project: the `.xcodeproj` directly inside `root` (with several, the one named
+    /// like the folder, else the first by name), else the first one its workspace refers to.
     static func findProject(in root: URL, fileManager: FileManager = .default) -> URL? {
+        topLevelProject(in: root, fileManager: fileManager) ?? workspaceProjects(in: root, fileManager: fileManager).first
+    }
+
+    /// The workspace's projects, CocoaPods' own left out: its targets are dependencies.
+    static func workspaceProjects(in root: URL, fileManager: FileManager = .default) -> [URL] {
+        guard let workspace = IDEXcodeWorkspace.find(in: root, fileManager: fileManager) else { return [] }
+        return IDEXcodeWorkspace.projects(in: workspace, fileManager: fileManager).filter {
+            $0.lastPathComponent != "Pods.xcodeproj" && hasDefinition($0, fileManager: fileManager)
+        }
+    }
+
+    private static func topLevelProject(in root: URL, fileManager: FileManager) -> URL? {
         guard let entries = try? fileManager.contentsOfDirectory(
             at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
         ) else { return nil }
@@ -130,6 +164,34 @@ struct IDEXcodeProjectModel: Equatable, Sendable {
     }
 
     // MARK: - Loading
+
+    /// The model of the folder: its project, or everything its workspace refers to, with the
+    /// schemes. A workspace's first project with a program is the primary one.
+    static func load(root: URL) throws -> IDEXcodeProjectModel {
+        let workspace = IDEXcodeWorkspace.find(in: root)
+        var projects = workspaceProjects(in: root)
+        if projects.isEmpty, let project = findProject(in: root) { projects = [project] }
+        guard let first = projects.first else { throw LoadError.missing }
+        let models = try projects.map { try load(projectURL: $0) }
+        func hasProgram(_ model: IDEXcodeProjectModel) -> Bool {
+            model.targets.contains { $0.kind == .application || $0.kind == .commandLineTool }
+        }
+        var merged = models.first(where: hasProgram) ?? models.first { $0.projectURL == first } ?? models[0]
+        for other in models where other.projectURL != merged.projectURL {
+            merged.otherProjects.append(other.projectURL)
+            for target in other.targets where !merged.targets.contains(where: { $0.name == target.name }) {
+                merged.targets.append(target)
+                merged.projectOfTarget[target.name] = other.projectURL
+            }
+            merged.configurations += other.configurations.filter { !merged.configurations.contains($0) }
+            merged.sourceDirectories += other.sourceDirectories
+            merged.sourceRoots += other.sourceRoots
+            merged.packageCount += other.packageCount
+        }
+        merged.workspaceURL = workspace
+        merged.schemes = IDEXcodeScheme.load(containers: [workspace].compactMap(\.self) + projects)
+        return merged
+    }
 
     enum LoadError: LocalizedError {
         case missing

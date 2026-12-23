@@ -9,6 +9,8 @@ enum JavaBreakpointKind: Codable, Equatable, Hashable, Sendable {
     case exception(className: String, caught: Bool, uncaught: Bool)
     case method(className: String, methodName: String)
     case field(className: String, fieldName: String, access: Bool, modification: Bool)
+    /// Any thrown Swift error. The only kind the Java debugger does not take.
+    case swiftError
 }
 
 /// What a hit suspends (IntelliJ's Suspend checkbox and its All / Thread choice).
@@ -113,6 +115,8 @@ struct JavaBreakpoint: Codable, Equatable, Identifiable, Sendable {
             return className.isEmpty ? "Any exception" : Self.simpleName(className)
         case .method(let className, let methodName):
             return "\(Self.simpleName(className)).\(methodName)()"
+        case .swiftError:
+            return "Any Swift error"
         case .field(let className, let fieldName, _, _):
             return "\(Self.simpleName(className)).\(fieldName)"
         }
@@ -129,12 +133,37 @@ final class JavaBreakpointStore: @unchecked Sendable {
         var breakpoints: [JavaBreakpoint] = []
         var isMuted = false
 
+        /// Swift error breakpoints are written under their own key: builds from before them fail
+        /// to read the whole file on an unknown kind in `breakpoints`, and then save over it.
+        private enum CodingKeys: String, CodingKey {
+            case breakpoints, isMuted, swiftErrorBreakpoints
+        }
+
+        /// An entry this build cannot read (a newer kind) is skipped instead of failing the file.
+        private struct Entry: Decodable {
+            let breakpoint: JavaBreakpoint?
+
+            init(from decoder: Decoder) throws {
+                breakpoint = try? JavaBreakpoint(from: decoder)
+            }
+        }
+
         init() {}
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            breakpoints = try container.decodeIfPresent([JavaBreakpoint].self, forKey: .breakpoints) ?? []
+            let entries = try container.decodeIfPresent([Entry].self, forKey: .breakpoints) ?? []
+            let swiftErrors = try container.decodeIfPresent([Entry].self, forKey: .swiftErrorBreakpoints) ?? []
+            breakpoints = (entries + swiftErrors).compactMap(\.breakpoint)
             isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(breakpoints.filter { $0.kind != .swiftError }, forKey: .breakpoints)
+            let swiftErrors = breakpoints.filter { $0.kind == .swiftError }
+            if !swiftErrors.isEmpty { try container.encode(swiftErrors, forKey: .swiftErrorBreakpoints) }
+            try container.encode(isMuted, forKey: .isMuted)
         }
     }
 
@@ -310,6 +339,9 @@ extension JavaBreakpoint {
             request["kind"] = "method"
             request["className"] = className
             request["methodName"] = methodName
+        case .swiftError:
+            // Never sent: `JavaDebugSession.sync` leaves it out.
+            request["kind"] = "swiftError"
         case .field(let className, let fieldName, let access, let modification):
             request["kind"] = "field"
             request["className"] = className

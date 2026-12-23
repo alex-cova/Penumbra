@@ -32,14 +32,14 @@ final class IDESessionControllerTests: XCTestCase {
     private var controller: IDESessionController!
     private var savedFlag = true
 
-    override func setUp() {
+    override func setUp() async throws {
         savedFlag = IDEWorkspace.isSessionPersistenceEnabled
         host = FakeHost()
         controller = IDESessionController()
         controller.attach(host: host)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         IDEWorkspace.isSessionPersistenceEnabled = savedFlag
     }
 

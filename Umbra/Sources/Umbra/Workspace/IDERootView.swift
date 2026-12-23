@@ -90,7 +90,7 @@ public struct IDERootView: View {
     }
 
     public var body: some View {
-        _ = IDEBodyDiagnostics.note("IDERootView")
+        IDEBodyDiagnostics.note("IDERootView")
         _ = workspace.editorHosts.layoutEpoch
         _ = workspace.mode.current
         _ = workspace.showsWelcome

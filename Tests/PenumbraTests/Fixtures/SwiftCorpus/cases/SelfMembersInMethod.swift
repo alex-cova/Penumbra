@@ -5,4 +5,3 @@ struct Counter {
     }
 }
 //! contains: count, bump
-//! gap: self-member

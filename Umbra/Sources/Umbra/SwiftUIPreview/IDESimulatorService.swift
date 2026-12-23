@@ -525,7 +525,7 @@ actor IDESimulatorService: IDESimulatorControlling {
 
     func install(bundlePath: String, on target: IDESimulatorTarget) async throws {
         let result = await simctl(["install", target.device.udid, bundlePath])
-        guard result.succeeded else { throw IDESimulatorError.commandFailed("Installing the preview host", output: result.output) }
+        guard result.succeeded else { throw IDESimulatorError.commandFailed("Installing the app", output: result.output) }
     }
 
     nonisolated func launch(

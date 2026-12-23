@@ -52,6 +52,43 @@ final class SwiftInspectionTests: XCTestCase {
         XCTAssertTrue(found.isEmpty, "\(rule.code) should not report: \(found.map(\.message)) in:\n\(text)", file: file, line: line)
     }
 
+    // MARK: - Concurrency, memory and SwiftUI
+
+    func testBlockingCall() {
+        assertFlags(.blockingCall, "func f() async { Thread.sleep(forTimeInterval: 1) }")
+        assertFlags(.blockingCall, "func f() { Task { semaphore.wait() } }")
+        assertFlags(.blockingCall, "@MainActor final class C { func f() { DispatchQueue.main.sync {} } }")
+        assertQuiet(.blockingCall, "func f() { Thread.sleep(forTimeInterval: 1) }")
+        assertQuiet(.blockingCall, "func f() async { queue.async { sleep(1) } }")
+        assertQuiet(.blockingCall, "func f() { DispatchQueue.main.sync {} }")
+        assertQuiet(.blockingCall, "func f() async { group.wait() }")
+    }
+
+    func testRetainCycle() {
+        assertFlags(.retainCycle, "final class C { var onDone: () -> Void = {}\n func f() { self.onDone = { self.f() } } }")
+        assertFlags(.retainCycle, "final class C { var bag = Set<AnyCancellable>()\n var n = 0\n func f(p: P) { p.map { $0 }.sink { self.n = $0 }.store(in: &bag) } }")
+        assertFlags(.retainCycle, "final class C { var bag = Set<AnyCancellable>()\n var n = 0\n func f(p: P) { p.assign(to: \\.n, on: self).store(in: &self.bag) } }")
+        assertFlags(.retainCycle, "final class C { func f() { Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.f() } } }")
+        assertFlags(.retainCycle, "final class C { var t: Any?\n func f() { t = center.addObserver(forName: n, object: nil, queue: nil) { _ in self.f() } } }")
+        assertQuiet(.retainCycle, "final class C { var onDone: () -> Void = {}\n func f() { onDone = { [weak self] in self?.f() } } }")
+        assertQuiet(.retainCycle, "final class C { func f() { Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { _ in self.f() } } }")
+        assertQuiet(.retainCycle, "final class C { func f(v: V) { v.onDone = { self.f() } } }")
+        assertQuiet(.retainCycle, "struct S { var onDone: () -> Void = {}\n mutating func f() { onDone = { print(1) } } }")
+        assertQuiet(.retainCycle, "final class C { func f(p: P) { var local = Set<AnyCancellable>()\n p.sink { self.f() }.store(in: &local) } }")
+    }
+
+    func testSwiftUIRules() {
+        assertFlags(.observedObjectOwnsValue, "struct V: View { @ObservedObject var model = Model() }")
+        assertQuiet(.observedObjectOwnsValue, "struct V: View { @ObservedObject var model = Model.shared\n @ObservedObject var other: Model }")
+        assertFlags(.nonPrivateState, "struct V: View { @State var n = 0 }")
+        assertQuiet(.nonPrivateState, "struct V: View { @State private var n = 0\n @Binding var m: Int }")
+        assertQuiet(.nonPrivateState, "struct V: View { @State var model: Model\n init(model: Model) { _model = State(initialValue: model) } }")
+        assertQuiet(.nonPrivateState, "#Preview {\n    struct H: View { @State var n = 0 }\n    return H()\n}")
+        assertFlags(.unstableIdentity, "struct Item: Identifiable { var id: UUID { UUID() } }")
+        assertFlags(.unstableIdentity, "let v = Text(\"a\").id(UUID())")
+        assertQuiet(.unstableIdentity, "struct Item: Identifiable { let id = UUID() }")
+    }
+
     // MARK: - Probable bugs
 
     func testEmptyCatch() {

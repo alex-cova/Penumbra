@@ -7,8 +7,10 @@ import LanguageSyntax
 public struct SwiftCompletionProvider: CompletionProvider {
     public let name = SwiftAnalysis.providerName
     private let index: SwiftIndex
+    private let postfixEnabled: @Sendable () -> Bool
 
-    public init(index: SwiftIndex) {
+    public init(index: SwiftIndex, postfixEnabled: @escaping @Sendable () -> Bool = { true }) {
+        self.postfixEnabled = postfixEnabled
         self.index = index
     }
 
@@ -25,11 +27,31 @@ public struct SwiftCompletionProvider: CompletionProvider {
         let prefixStart = parsed.text.byteOffset(utf16: context.range.start.utf16Offset)
         let resolver = SwiftResolver(index: index, model: parsed.model, url: context.document.url)
         let site = SwiftSite.classify(byte: byte, prefixStart: prefixStart, parsed: parsed)
+        // ⌘J and the postfix expansion key ask for templates alone.
+        let templatesOnly = context.filter == .templates
+        func postfix() -> [CompletionItem] {
+            guard postfixEnabled(), templatesOnly || !context.prefix.isEmpty, prefixStart > 0 else { return [] }
+            return SwiftPostfixTemplates.items(
+                parsed: parsed, dot: prefixStart - 1, context: context, source: name)
+        }
+        if templatesOnly {
+            switch site {
+            case .member: return postfix()
+            case .value:
+                return Self.snippets.map { snippet in
+                    CompletionItem(
+                        label: snippet.label, insertText: snippet.text, kind: .snippet, range: context.range,
+                        source: name, detail: snippet.detail, insertTextIsSnippet: true, priority: 5,
+                        allowsAutoInsert: false)
+                }
+            default: return []
+            }
+        }
         switch site {
         case .none:
             return []
         case .member(let receiver, let at):
-            return await memberItems(receiver, at: at, resolver: resolver, context: context)
+            return await memberItems(receiver, at: at, resolver: resolver, context: context) + postfix()
         case .implicitMember(let at):
             return await implicitItems(at: at, parsed: parsed, resolver: resolver, context: context)
         case .type:
@@ -367,7 +389,7 @@ public struct SwiftCompletionProvider: CompletionProvider {
     // MARK: Imports
 
     /// `import Module` after the last import, or at the top of the file past a leading comment block.
-    private func importEdit(module: String, parsed: SwiftParsed) -> [TextEdit] {
+    func importEdit(module: String, parsed: SwiftParsed) -> [TextEdit] {
         let statement = "import \(module)"
         if let last = parsed.model.imports.map(\.bytes.upperBound).max() {
             let position = parsed.text.position(atByte: last)
@@ -413,7 +435,13 @@ public struct SwiftCompletionProvider: CompletionProvider {
         Snippet(label: "extension", text: "extension ${1:Type} {\n\t$0\n}", detail: "extension"),
         Snippet(label: "protocol", text: "protocol ${1:Name} {\n\t$0\n}", detail: "protocol"),
         Snippet(label: "do catch", text: "do {\n\t${1:try }$0\n} catch {\n\t${2:print(error)}\n}", detail: "error handling"),
-        Snippet(label: "init", text: "init(${1}) {\n\t$0\n}", detail: "initializer")
+        Snippet(label: "init", text: "init(${1}) {\n\t$0\n}", detail: "initializer"),
+        Snippet(label: "print", text: "print($0)", detail: "print to the console"),
+        Snippet(label: "mark", text: "// MARK: - $0", detail: "section comment"),
+        Snippet(label: "todo", text: "// TODO: $0", detail: "to do comment"),
+        Snippet(label: "view", text: "struct ${1:Name}: View {\n\tvar body: some View {\n\t\t$0\n\t}\n}", detail: "SwiftUI view"),
+        Snippet(label: "preview", text: "#Preview {\n\t$0\n}", detail: "SwiftUI preview"),
+        Snippet(label: "test", text: "func test${1:Name}() throws {\n\t$0\n}", detail: "XCTest method")
     ]
 
     private static let keywords: [String] = [

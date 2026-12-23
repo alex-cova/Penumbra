@@ -25,6 +25,14 @@ struct IDEPreferencesInlayHintsPane: View {
             }
         }
 
+        IDESettingsSection("Swift") {
+            IDESettingsToggle("Inferred Types", isOn: $preferences.swiftInlayTypeHints)
+            Text("From SourceKit-LSP. Language Server Hints must also be on.")
+                .foregroundStyle(.secondary)
+            IDESettingsToggle("Code Vision: Usage Counts", isOn: $preferences.swiftCodeVisionUsages)
+            IDESettingsToggle("Code Vision: Implementation Counts", isOn: $preferences.swiftCodeVisionImplementations)
+        }
+
         IDESettingsSection("Java") {
             IDESettingsToggle("Parameter Names", isOn: $preferences.javaInlayHints)
             IDESettingsToggle("Inferred Variable Types", isOn: $preferences.javaInlayVariableTypes)

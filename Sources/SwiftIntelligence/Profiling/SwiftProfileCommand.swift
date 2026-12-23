@@ -7,9 +7,11 @@ public enum SwiftProfileCommand {
 
     /// `xcrun xctrace record --template 'Time Profiler' --output <trace> --launch -- <executable> <arguments…>`.
     /// A launched program is recorded until it exits.
-    public static func recordArguments(trace: URL, executable: URL, arguments: [String] = [], timeLimit: String? = nil) -> [String] {
+    public static func recordArguments(trace: URL, executable: URL, arguments: [String] = [], timeLimit: String? = nil,
+                                       environment: [String: String] = [:]) -> [String] {
         var result = ["xctrace", "record", "--template", template, "--output", trace.path]
         if let timeLimit { result += ["--time-limit", timeLimit] }
+        for (name, value) in environment.sorted(by: { $0.key < $1.key }) { result += ["--env", "\(name)=\(value)"] }
         result += ["--launch", "--", executable.path] + arguments
         return result
     }

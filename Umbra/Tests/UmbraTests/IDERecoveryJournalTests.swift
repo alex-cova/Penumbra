@@ -86,13 +86,17 @@ final class IDERecoveryJournalTests: XCTestCase, @unchecked Sendable {
         let store = IDERecoveryStore(directory: directory)
         let mine = UUID(), restored = UUID()
         try store.write(manifest(restored), text: "from the last run")
-        var dirty = [candidate(mine, "typed")]
-        let journal = journal(store) { dirty }
+        @MainActor final class DirtyBox {
+            var candidates: [IDERecoveryJournal.Candidate]
+            init(_ candidates: [IDERecoveryJournal.Candidate]) { self.candidates = candidates }
+        }
+        let dirty = DirtyBox([candidate(mine, "typed")])
+        let journal = journal(store) { dirty.candidates }
         journal.adopt([restored])
         journal.resume()
         await journal.flush()
         XCTAssertEqual(store.documentIDs(), [mine], "the handed entry had no buffer any more")
-        dirty = []
+        dirty.candidates = []
         await journal.flush()
         XCTAssertEqual(store.documentIDs(), [])
     }
@@ -229,8 +233,11 @@ final class IDERecoveryJournalTests: XCTestCase, @unchecked Sendable {
             }
             try data.write(to: url, options: .atomic)
         }
-        var generation: UInt64 = 1
-        let journal = journal(store) { [self.candidate(id, "v\(generation)", generation: generation)] }
+        @MainActor final class GenerationBox {
+            var value: UInt64 = 1
+        }
+        let generation = GenerationBox()
+        let journal = journal(store) { [self.candidate(id, "v\(generation.value)", generation: generation.value)] }
         journal.idleDelay = .milliseconds(20)
         journal.maximumRetryPeriods = 1_000
         journal.resume()
@@ -238,7 +245,7 @@ final class IDERecoveryJournalTests: XCTestCase, @unchecked Sendable {
         // The backoff is now long; writing works again and the user types.
         try await Task.sleep(for: .milliseconds(100))
         failing.value = false
-        generation = 2
+        generation.value = 2
         journal.noteEdit()
         await eventually("the edit waited for the backoff", seconds: 1) {
             IDERecoveryStore(directory: directory).load().documents.map(\.text) == ["v2"]

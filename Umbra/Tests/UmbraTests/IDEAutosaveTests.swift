@@ -76,15 +76,16 @@ final class IDEAutosaveControllerTests: XCTestCase, @unchecked Sendable {
     func testItWaitsAnotherPeriodWhileSavingWouldBeUnwelcome() async {
         let controller = makeController()
         var saves = 0
-        var allowed = false
-        controller.canSaveNow = { allowed }
+        @MainActor final class Gate { var allowed = false }
+        let gate = Gate()
+        controller.canSaveNow = { gate.allowed }
         controller.save = { saves += 1 }
 
         controller.noteEdit()
         try? await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(saves, 0, "it saved during a composition")
 
-        allowed = true
+        gate.allowed = true
         await eventually { saves == 1 }
     }
 

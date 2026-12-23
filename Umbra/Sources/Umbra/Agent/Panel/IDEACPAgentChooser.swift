@@ -9,7 +9,7 @@ struct IDEACPAgentChooser {
     let openSettings: () -> Void
     /// The chat a pinned panel shows, and how it moves to another one; both nil for a panel that follows the selection.
     var pinned: IDEAgentConversation?
-    var show: ((IDEAgentConversation) -> Void)?
+    var show: IDEAgentShowConversationAction?
 
     private var settings: IDEAgentSettings { agent.settings }
     private var manager: IDEACPAdapterManager { IDEACPAdapterManager.shared }
@@ -122,7 +122,7 @@ struct IDEACPAgentChooser {
                 return
             }
         }
-        agent.selectProvider(binding, in: pinned, show: show)
+        agent.selectProvider(binding, in: pinned, show: show?.callAsFunction)
     }
 
     func add(_ preset: IDEACPPreset) {
@@ -136,7 +136,7 @@ struct IDEACPAgentChooser {
         guard ensureAllowed(definition) else {
             return
         }
-        agent.selectProvider(.agent(definition.id), in: pinned, show: show)
+        agent.selectProvider(.agent(definition.id), in: pinned, show: show?.callAsFunction)
     }
 
     /// Running an external agent starts a program on this Mac, so the first use asks.

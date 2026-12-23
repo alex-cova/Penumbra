@@ -26,7 +26,7 @@ final class IDEHierarchyControllerTests: XCTestCase {
     private var host: FakeHost!
     private var controller: IDEHierarchyController!
 
-    override func setUp() {
+    override func setUp() async throws {
         host = FakeHost()
         controller = IDEHierarchyController()
         controller.attach(host: host)

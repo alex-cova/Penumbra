@@ -422,7 +422,7 @@ final class IDEMCPManagerTests: XCTestCase, @unchecked Sendable {
         let allowAll: @MainActor ([MCPServerConfig]) async -> Set<String> = { Set($0.map(IDEMCPStore.fingerprint(of:))) }
         let prepared = await manager.prepare(root: root, confirm: allowAll) {}
         XCTAssertTrue(prepared.notices.isEmpty, prepared.notices.joined(separator: "\n"))
-        let available = try await tools(of: prepared.hub)
+        let available = await tools(of: prepared.hub)
         XCTAssertEqual(available.map(\.name), ["mcp__remote__echo"])
         let output = try await run(available[0], #"{"text":"hello"}"#)
         XCTAssertTrue(output.contains("echo: hello auth=Bearer test"), output)
@@ -523,7 +523,7 @@ final class IDEMCPManagerTests: XCTestCase, @unchecked Sendable {
         let allowed = await manager.prepare(root: root, confirm: { _ in [] }, willStart: { started += 1 })
         XCTAssertEqual(started, 1)
         let hub = try XCTUnwrap(allowed.hub)
-        let listed = try await tools(of: hub)
+        let listed = await tools(of: hub)
         XCTAssertTrue(listed.isEmpty, "nothing listed, but the hub exists so the transcript can say why")
         XCTAssertEqual(allowed.notices.count, 1)
         XCTAssertTrue(allowed.notices[0].contains("remote"), allowed.notices[0])

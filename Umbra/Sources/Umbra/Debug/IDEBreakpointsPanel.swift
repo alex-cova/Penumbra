@@ -61,6 +61,7 @@ struct IDEBreakpointsPanel: View {
                 return false
             }
         }
+        kindGroup("swiftError", "Swift Error Breakpoints", "swift") { $0 == .swiftError }
         return result
     }
 
@@ -101,6 +102,10 @@ struct IDEBreakpointsPanel: View {
                 .padding(.leading, IDEAppearance.Spacing.xs)
             Spacer(minLength: 0)
             IDEIconMenu(systemImage: "plus", help: "Add Breakpoint") {
+                Button("Swift Error Breakpoint") {
+                    guard !workspace.debugger.breakpoints.contains(where: { $0.kind == .swiftError }) else { return }
+                    workspace.debugger.addBreakpoint(JavaBreakpoint(filePath: "", line: 0, kind: .swiftError))
+                }
                 Button("Java Exception Breakpoint…") { newBreakpointKind = .exception }
                 Button("Java Method Breakpoint…") { newBreakpointKind = .method }
                 Button("Java Field Watchpoint…") { newBreakpointKind = .field }
@@ -267,7 +272,7 @@ struct IDEBreakpointsPanel: View {
             Text("No breakpoints")
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            Text("Click a line number of a Java file, or press F3, to add one.")
+            Text("Click a line number of a Java, Swift or JavaScript file, or press F3, to add one.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .multilineTextAlignment(.center)

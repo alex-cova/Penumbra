@@ -37,7 +37,6 @@ final class IDEHostedWindowRetentionTests: XCTestCase, @unchecked Sendable {
         defer { registry.unregister(keeper) }
 
         weak var weakWorkspace: IDEWorkspace?
-        weak var weakWindow: NSWindow?
         let closeGuard = IDEWindowCloseGuard()
         do {
             let workspace = IDEWorkspace()
@@ -55,7 +54,6 @@ final class IDEHostedWindowRetentionTests: XCTestCase, @unchecked Sendable {
             window.contentView = NSHostingView(rootView: IDERootView().environment(workspace))
             closeGuard.workspace = workspace
             closeGuard.install(on: window)
-            weakWindow = window
             window.orderFront(nil)
 
             // Let SwiftUI lay the view out and start its tasks, as it does in the app.

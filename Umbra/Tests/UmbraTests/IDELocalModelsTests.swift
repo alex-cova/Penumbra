@@ -6,7 +6,7 @@ import XCTest
 @testable import Umbra
 
 /// Answers the Hugging Face API and file downloads from memory.
-final class StubHubProtocol: URLProtocol, @unchecked Sendable {
+final class StubHubProtocol: URLProtocol {
     nonisolated(unsafe) static var routes: [String: (status: Int, data: Data)] = [:]
     private static let lock = NSLock()
 

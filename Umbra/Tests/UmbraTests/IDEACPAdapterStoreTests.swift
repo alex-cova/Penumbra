@@ -100,6 +100,8 @@ final class IDEACPAdapterStoreTests: XCTestCase {
     }
 
     func testConcurrentActivationsNeverCorruptActiveJSON() throws {
+        let store = self.store
+        let id = self.id
         let staged = try (0..<8).map { try stage("\($0).0.0") }
         DispatchQueue.concurrentPerform(iterations: staged.count) { index in
             _ = try? store.activate(id, staged: staged[index].0, manifest: staged[index].1)
@@ -112,13 +114,15 @@ final class IDEACPAdapterStoreTests: XCTestCase {
 
     func testALaunchDuringActivationsAlwaysFindsACompleteVerifiedVersion() throws {
         // Re-activating the same version swaps folders; a reader must never see it missing or torn.
+        let store = self.store
+        let id = self.id
         let (first, firstManifest) = try stage("1.0.0", entry: "console.log('a')\n")
         try store.activate(id, staged: first, manifest: firstManifest)
         let stop = ManagedAtomicFlag()
         let failures = FailureLog()
         let reader = Thread {
             while !stop.isSet {
-                guard let install = self.store.activeInstall(self.id) else { failures.add("no active install"); continue }
+                guard let install = store.activeInstall(id) else { failures.add("no active install"); continue }
                 do { try IDEACPAdapterStore.verifyEntryAllowingReinstall(install) } catch { failures.add("\(error)") }
             }
         }

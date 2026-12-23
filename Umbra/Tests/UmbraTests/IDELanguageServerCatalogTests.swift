@@ -270,7 +270,7 @@ final class IDELanguageServerCatalogTests: XCTestCase, @unchecked Sendable {
         host.projectDidChange(root: nil, connections: [:]) // sets no root
         await host.start(definition, connection: box, root: root)
         func launches() -> Int { (try? String(contentsOf: marker, encoding: .utf8))?.split(separator: "\n").count ?? 0 }
-        var deadline = Date().addingTimeInterval(3)
+        let deadline = Date().addingTimeInterval(3)
         while launches() < 1, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
         XCTAssertEqual(launches(), 1)
         // `restart` needs the folder `projectDidChange` recorded; the catalog never reaches it without one.

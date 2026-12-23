@@ -236,6 +236,11 @@ private struct IDESwiftRefactorItems: View {
             Button("Write Optional Binding Out or Shorten It", action: { workspace?.refactorings.performRefactoring(.optionalBindingShorthand) })
             Button("Add Explicit Type", action: { workspace?.refactorings.performRefactoring(.addExplicitType) })
             Button("Move to Extension", action: { workspace?.refactorings.performRefactoring(.moveToExtension) })
+            Divider()
+            Button("Inline Function", action: { workspace?.refactorings.performRefactoring(.inlineMethod) })
+            Button("Extract Protocol…", action: { workspace?.refactorings.performRefactoring(.extractInterface) })
+            Button("Move Type to File", action: { workspace?.refactorings.performRefactoring(.moveClass) })
+            Button("Encapsulate Property", action: { workspace?.refactorings.performRefactoring(.encapsulateField) })
         }
     }
 }
@@ -248,22 +253,33 @@ private struct IDESwiftBuildItems: View {
 
     /// The Xcode test scheme, when the window runs Swift through Xcode.
     @State private var schemes: [String] = []
+    /// The provider's pick, mirrored so the menu redraws when it changes.
+    @State private var picked: String?
 
     private var xcodeProvider: IDEXcodeRunProvider? {
         workspace?.runProviders.providers.first { $0 is IDEXcodeRunProvider } as? IDEXcodeRunProvider
     }
 
+    private func pick(_ scheme: String?, in provider: IDEXcodeRunProvider) {
+        provider.selectedScheme = scheme
+        picked = scheme
+    }
+
     var body: some View {
         if let provider = xcodeProvider {
-            Menu("Scheme: \(provider.selectedScheme ?? schemes.first ?? "…")") {
+            Menu("Scheme: \(picked ?? "Automatic")") {
+                // Automatic: what runs or tests the target, and every saved scheme for a
+                // workspace's Build.
+                Toggle("Automatic", isOn: Binding(get: { picked == nil }, set: { _ in pick(nil, in: provider) }))
+                Divider()
                 ForEach(schemes, id: \.self) { scheme in
-                    Toggle(scheme, isOn: Binding(
-                        get: { provider.selectedScheme ?? schemes.first == scheme },
-                        set: { _ in provider.selectedScheme = scheme }
-                    ))
+                    Toggle(scheme, isOn: Binding(get: { picked == scheme }, set: { _ in pick(scheme, in: provider) }))
                 }
             }
-            .task { schemes = await provider.schemes() }
+            .task {
+                picked = provider.selectedScheme
+                schemes = await provider.schemes()
+            }
         }
         Button("Show SwiftPM Targets", action: { workspace?.showSwiftPMTargets() })
     }

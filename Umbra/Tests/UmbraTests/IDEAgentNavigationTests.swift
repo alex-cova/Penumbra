@@ -484,7 +484,7 @@ final class IDERenameSymbolToolTests: XCTestCase {
         IDERenameSymbolTool(
             renamer: FakeRenamer(
                 target: providesTarget ? (try target ?? self.target()) : nil, plan: plan, failure: failure),
-            lineText: { [project] url, line in
+            lineText: { url, line in
                 guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
                 let lines = text.components(separatedBy: "\n")
                 return line >= 1 && line <= lines.count ? lines[line - 1] : nil

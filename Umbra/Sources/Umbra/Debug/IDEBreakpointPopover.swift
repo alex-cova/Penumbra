@@ -43,8 +43,10 @@ final class IDEBreakpointEditor {
         }
     }
 
-    var conditionProblem: String? { JavaExpressionSyntax.problem(in: conditionDraft) }
-    var logExpressionProblem: String? { JavaExpressionSyntax.problem(in: logExpressionDraft) }
+    /// Only a Java file's expressions can be checked here; lldb and js-debug judge their own.
+    private var isJava: Bool { breakpoint.filePath.isEmpty || breakpoint.filePath.lowercased().hasSuffix(".java") }
+    var conditionProblem: String? { isJava ? JavaExpressionSyntax.problem(in: conditionDraft) : nil }
+    var logExpressionProblem: String? { isJava ? JavaExpressionSyntax.problem(in: logExpressionDraft) : nil }
 
     var suspends: Binding<Bool> {
         Binding(
@@ -236,36 +238,39 @@ struct IDEBreakpointPropertiesForm: View {
                 .font(IDEAppearance.Typography.body.weight(.semibold))
             Toggle("Enabled", isOn: editor.isEnabled)
             kindOptions
-            HStack(spacing: IDEAppearance.Spacing.sm) {
-                Toggle("Suspend:", isOn: editor.suspends)
-                Picker("", selection: editor.suspendPolicy) {
-                    Text("All").tag(JavaBreakpointSuspendPolicy.all)
-                    Text("Thread").tag(JavaBreakpointSuspendPolicy.thread)
+            // lldb offers a Swift error breakpoint no options.
+            if editor.breakpoint.kind != .swiftError {
+                HStack(spacing: IDEAppearance.Spacing.sm) {
+                    Toggle("Suspend:", isOn: editor.suspends)
+                    Picker("", selection: editor.suspendPolicy) {
+                        Text("All").tag(JavaBreakpointSuspendPolicy.all)
+                        Text("Thread").tag(JavaBreakpointSuspendPolicy.thread)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .horizontalRadioGroupLayout()
+                    .labelsHidden()
+                    .disabled(!editor.suspends.wrappedValue)
                 }
-                .pickerStyle(.radioGroup)
-                .horizontalRadioGroupLayout()
-                .labelsHidden()
-                .disabled(!editor.suspends.wrappedValue)
+                label("Condition:")
+                IDEExpressionField(text: $editor.conditionDraft, placeholder: "A boolean expression",
+                                   problem: editor.conditionProblem, onSubmit: editor.commitDrafts)
+                Divider()
+                label("Log:")
+                Toggle("“Breakpoint hit” message", isOn: editor.logMessage)
+                label("Evaluate and log:")
+                IDEExpressionField(text: $editor.logExpressionDraft, placeholder: "An expression, e.g. \"i=\" + i",
+                                   problem: editor.logExpressionProblem, onSubmit: editor.commitDrafts)
+                Divider()
+                Toggle("Remove once hit", isOn: editor.removeOnceHit)
+                HStack {
+                    Text("Disable until hit count:")
+                    TextField("", text: $editor.passCountDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 70)
+                        .onSubmit(editor.commitDrafts)
+                }
+                .help("Let this many hits pass, then stop once.")
             }
-            label("Condition:")
-            IDEExpressionField(text: $editor.conditionDraft, placeholder: "A boolean expression",
-                               problem: editor.conditionProblem, onSubmit: editor.commitDrafts)
-            Divider()
-            label("Log:")
-            Toggle("“Breakpoint hit” message", isOn: editor.logMessage)
-            label("Evaluate and log:")
-            IDEExpressionField(text: $editor.logExpressionDraft, placeholder: "An expression, e.g. \"i=\" + i",
-                               problem: editor.logExpressionProblem, onSubmit: editor.commitDrafts)
-            Divider()
-            Toggle("Remove once hit", isOn: editor.removeOnceHit)
-            HStack {
-                Text("Disable until hit count:")
-                TextField("", text: $editor.passCountDraft)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 70)
-                    .onSubmit(editor.commitDrafts)
-            }
-            .help("Let this many hits pass, then stop once.")
             HStack {
                 Spacer()
                 Button("Apply", action: editor.commitDrafts)
@@ -287,6 +292,10 @@ struct IDEBreakpointPropertiesForm: View {
                     editor.update { $0.kind = .exception(className: className, caught: caught, uncaught: value) }
                 }))
             }
+        case .swiftError:
+            Text("Stops where any Swift error is thrown.")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
         case .field(let className, let fieldName, let access, let modification):
             HStack {
                 Toggle("Field access", isOn: Binding(get: { access }, set: { value in

@@ -24,13 +24,18 @@ extension IDEWorkspace: IDEDebuggerHost {
         maven.cancelTasks()
     }
 
+    /// The files a line breakpoint can be put in: Java, Swift and JavaScript / TypeScript.
+    nonisolated static func supportsLineBreakpoints(_ url: URL) -> Bool {
+        ["java", "swift", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"].contains(url.pathExtension.lowercased())
+    }
+
     /// Redraws the breakpoint dots of every open Java, Swift or JavaScript / TypeScript file.
     func refreshBreakpointGutters() {
         for pane in workbench.panes {
             guard let url = pane.selectedDocument?.url,
                   let textView = editorHosts.peek(pane.id)?.textView else { continue }
             let ext = url.pathExtension.lowercased()
-            guard ["java", "swift", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"].contains(ext) else { continue }
+            guard Self.supportsLineBreakpoints(url) else { continue }
             Task { await refreshJavaTestDecorations(from: textView, fileURL: url, isJava: ext == "java") }
         }
     }

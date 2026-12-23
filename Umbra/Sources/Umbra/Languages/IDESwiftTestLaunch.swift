@@ -116,7 +116,7 @@ extension DAPDebugSession {
     /// XCTest, `swiftpm-testing-helper` for Swift Testing.
     func launchTests(
         framework: IDESwiftTestLaunch.Framework, filter: String, bundle: URL, productsDirectory: URL,
-        workingDirectory: URL, lineBreakpoints: [String: [Int]], userPath: String?, swift: String?
+        workingDirectory: URL, lineBreakpoints: [String: [DAPLineBreakpoint]], userPath: String?, swift: String?
     ) async {
         guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
             noteFailure("lldb-dap was not found.")

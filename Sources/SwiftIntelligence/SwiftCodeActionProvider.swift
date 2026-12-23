@@ -12,10 +12,15 @@ public struct SwiftCodeActionProvider: CodeActionProviding {
     /// its connection box; the default keeps the library server-free.
     private let sourceKitOffersCodeActions: @Sendable () -> Bool
 
+    /// Nil leaves out the quick fixes that need the project.
+    private let index: SwiftIndex?
+
     public init(
+        index: SwiftIndex? = nil,
         inspections: SwiftInspectionService? = nil,
         sourceKitOffersCodeActions: @escaping @Sendable () -> Bool = { false }
     ) {
+        self.index = index
         self.inspections = inspections
         self.sourceKitOffersCodeActions = sourceKitOffersCodeActions
     }
@@ -26,13 +31,24 @@ public struct SwiftCodeActionProvider: CodeActionProviding {
         diagnostics: [Diagnostic]
     ) async -> [CodeAction] {
         guard document.languageIdentifier == SwiftAnalysis.languageIdentifier else { return [] }
-        var actions = inspections?.codeActions(for: document, at: position) ?? []
+        var actions = await quickFixes(in: document, at: position, diagnostics: diagnostics)
+        actions += inspections?.codeActions(for: document, at: position) ?? []
         actions += refactorings(in: document, at: position)
         let edits = SwiftImportOrganizer.edits(in: document.text)
         if !edits.isEmpty {
             actions.append(CodeAction(title: "Organize Imports", kind: CodeAction.organizeImportsKind, edits: edits))
         }
         return actions
+    }
+
+    private func quickFixes(in document: Document, at position: TextPosition, diagnostics: [Diagnostic]) async -> [CodeAction] {
+        guard let index, let parsed = await SwiftAnalysis.parse(document: document) else { return [] }
+        if let url = document.url { await index.noteOpenDocument(url: url, text: parsed.text.source) }
+        return await SwiftQuickFixes(
+            index: index, parsed: parsed, url: document.url,
+            caret: parsed.text.byteOffset(utf16: position.utf16Offset), diagnostics: diagnostics,
+            compilerOffersStubs: sourceKitOffersCodeActions()
+        ).actions()
     }
 
     /// ⌥↩ refactorings at the caret or the selection. Each is computed, so one that does not apply is simply absent.

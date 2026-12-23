@@ -3,7 +3,7 @@ import Foundation
 import SwiftIntelligence
 import XCTest
 
-/// Ranks Swift member completion on the library sources. `SWIFT_QUALITY=1 swift test --filter
+/// Ranks Swift member completion on the library sources, or on `SWIFT_QUALITY_ROOT`. `SWIFT_QUALITY=1 swift test --filter
 /// SwiftCompletionQualityTests`. The expected name is the identifier the file already uses after a
 /// dot; the provider sees only its first character, then ``DefaultRanker`` orders the list.
 final class SwiftCompletionQualityTests: XCTestCase {
@@ -11,10 +11,11 @@ final class SwiftCompletionQualityTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["SWIFT_QUALITY"] == "1" else {
             throw XCTSkip("Set SWIFT_QUALITY=1 to score Swift completion ranking")
         }
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources")
+        let root = ProcessInfo.processInfo.environment["SWIFT_QUALITY_ROOT"].map { URL(fileURLWithPath: $0) }
+            ?? URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources")
         let index = SwiftIndex()
         await index.setRoot(root)
         let provider = SwiftCompletionProvider(index: index)

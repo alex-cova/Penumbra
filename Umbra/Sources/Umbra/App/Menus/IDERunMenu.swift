@@ -16,10 +16,10 @@ struct IDERunMenu: View {
     var body: some View {
         Button("Run Last Configuration", action: { workspace?.run.runLastRunConfiguration() })
             .menuShortcut(.runLastConfiguration, in: preset)
-            .disabled(workspace?.run.lastRunConfiguration == nil)
+            .disabled(!(workspace?.run.canRunLast ?? false))
         Button("Debug Last Configuration", action: { workspace?.run.debugLastConfiguration() })
             .menuShortcut(.debugLastConfiguration, in: preset)
-            .disabled(workspace?.run.lastRunConfiguration == nil)
+            .disabled(!(workspace?.run.canRunLast ?? false))
         Button("Run in Context", action: { workspace?.run.runInContext(debug: false) })
             .menuShortcut(.runInContext, in: preset)
         Button("Debug in Context", action: { workspace?.run.runInContext(debug: true) })
@@ -59,6 +59,8 @@ struct IDERunMenu: View {
             .disabled(workspace == nil)
         IDEMenuContributions(menu: .run, ref: ref)
         Divider()
+        Button("Attach to Process…", action: { workspace?.showAttachToProcess() })
+            .disabled(workspace == nil)
         Button("Edit Configurations…", action: { workspace?.run.editRunConfiguration() })
             .disabled(!(workspace?.run.canEditRunConfiguration ?? false))
         Button("Save Temporary Configuration", action: { workspace?.run.saveSelectedTemporaryRunConfiguration() })
@@ -123,6 +125,6 @@ struct IDERunMenu: View {
         Divider()
         Button("Stop", action: { workspace?.debugger.stop() })
             .menuShortcut(.debugStop, in: preset)
-            .disabled(!(workspace?.debugger.java.isActive ?? false))
+            .disabled(!(workspace?.debugger.java.isActive == true || workspace?.debugger.dap.isActive == true))
     }
 }

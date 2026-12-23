@@ -122,7 +122,7 @@ final class IDESwiftTestLaunchTests: XCTestCase {
             let session = DAPDebugSession()
             await session.launch(
                 adapterPath: adapter, program: URL(fileURLWithPath: helper), workingDirectory: root,
-                lineBreakpoints: [source.path: [line]],
+                lineBreakpoints: [source.path: [DAPLineBreakpoint(integerLiteral: line)]],
                 arguments: IDESwiftTestLaunch.swiftTestingArguments(filter: "ProbeTests.Probe/stops", bundle: bundle),
                 environment: IDESwiftTestLaunch.environment(
                     platformPath: platform, productsDirectory: URL(fileURLWithPath: directory))

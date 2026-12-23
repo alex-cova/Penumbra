@@ -22,7 +22,7 @@ final class IDEPreviewControllerTests: XCTestCase {
     private var host: FakeHost!
     private var previews: IDEPreviewController!
 
-    override func setUp() {
+    override func setUp() async throws {
         host = FakeHost()
         previews = IDEPreviewController()
         previews.attach(host: host)

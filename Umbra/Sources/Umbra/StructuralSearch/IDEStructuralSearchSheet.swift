@@ -15,8 +15,14 @@ struct IDEStructuralSearchSheet: View {
                     .font(IDEAppearance.Typography.sectionHeader)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Spacer()
+                Picker("Language", selection: $model.language) {
+                    ForEach(IDEStructuralSearchModel.Language.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("Language")
                 Menu("Templates") {
-                    ForEach(IDEStructuralSearchModel.templates) { template in
+                    ForEach(model.templatesForLanguage) { template in
                         Button(template.title) { model.apply(template) }
                     }
                 }
@@ -27,7 +33,9 @@ struct IDEStructuralSearchSheet: View {
             label("Search template", detail: model.kind.map { "reads as \($0)" })
             editor($model.pattern, height: 96, accessibility: "Search template")
                 .focused($patternFocused)
-            Text("Java with $name$ placeholders. A statement is $st$; and a parameter is $Type$ $name$.")
+            Text(model.language == .swift
+                ? "Swift with $name$ placeholders. A variable alone on a line with a count is any statements."
+                : "Java with $name$ placeholders. A statement is $st$; and a parameter is $Type$ $name$.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
 

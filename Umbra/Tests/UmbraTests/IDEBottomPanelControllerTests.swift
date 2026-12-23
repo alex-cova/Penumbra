@@ -34,7 +34,7 @@ final class IDEBottomPanelControllerTests: XCTestCase {
     private var terminal: IDETerminalController!
     private var tabs: IDEBottomPanelController!
 
-    override func setUp() {
+    override func setUp() async throws {
         panel = IDEBottomPanelModel()
         host = FakeHost()
         terminal = IDETerminalController(bottomPanel: panel)

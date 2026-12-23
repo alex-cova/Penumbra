@@ -9,11 +9,13 @@ struct IDERunConfigurationMenu: View {
 
     var body: some View {
         let configurations = workspace.run.runConfigurations
-        let selected = workspace.run.lastRunConfiguration
+        let programs = workspace.run.programs
+        let program = workspace.run.currentProgram
+        let selected = program == nil ? workspace.run.lastRunConfiguration : nil
         // Shown once a project has something to pick from, or a Java file could start one.
-        if !configurations.isEmpty || workspace.runEligibility.runFileCanRun {
+        if !configurations.isEmpty || !programs.isEmpty || workspace.runEligibility.runFileCanRun {
             Menu {
-                if configurations.isEmpty {
+                if configurations.isEmpty && programs.isEmpty {
                     Text("No saved configurations")
                 }
                 ForEach(JavaRunConfiguration.Kind.allCases, id: \.self) { kind in
@@ -30,7 +32,28 @@ struct IDERunConfigurationMenu: View {
                         ForEach(temporary, id: \.id) { row($0, selected: selected) }
                     }
                 }
+                if !programs.isEmpty {
+                    Section("Programs") {
+                        ForEach(programs, id: \.self) { entry in
+                            Button {
+                                workspace.run.pickProgram(entry.name, of: entry.providerID)
+                            } label: {
+                                if entry == program {
+                                    Label(entry.name, systemImage: "checkmark")
+                                } else {
+                                    Text(entry.name)
+                                }
+                            }
+                        }
+                    }
+                }
                 Divider()
+                if let program {
+                    Button("Run “\(program.name)”") { workspace.run.runCurrentProgram(mode: .run) }
+                    Button("Debug “\(program.name)”") { workspace.run.runCurrentProgram(mode: .debug) }
+                    Button("Edit Launch Settings…") { workspace.run.editCurrentProgramSettings() }
+                    Divider()
+                }
                 if let selected {
                     Button("Run “\(selected.displayName)”") { workspace.run.runRunConfiguration(selected.id) }
                     if selected.supportsDebugLaunch {
@@ -53,7 +76,7 @@ struct IDERunConfigurationMenu: View {
                             .font(.system(size: 10))
                             .foregroundStyle(IDEAppearance.ColorToken.error)
                     }
-                    Text(selected?.displayName ?? "Run")
+                    Text(program?.name ?? selected?.displayName ?? "Run")
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                         .opacity(selected?.isTemporary == true ? 0.7 : 1)

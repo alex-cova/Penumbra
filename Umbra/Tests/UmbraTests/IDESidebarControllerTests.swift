@@ -25,7 +25,7 @@ final class IDESidebarControllerTests: XCTestCase {
     private var host: FakeHost!
     private var sidebar: IDESidebarController!
 
-    override func setUp() {
+    override func setUp() async throws {
         host = FakeHost()
         sidebar = IDESidebarController()
         sidebar.attach(host: host)

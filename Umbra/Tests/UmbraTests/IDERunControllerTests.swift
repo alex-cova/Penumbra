@@ -23,9 +23,29 @@ final class IDERunControllerTests: XCTestCase, @unchecked Sendable {
         func canDebug(fileURL: URL?) -> Bool { true }
     }
 
+    private final class FakeProgramProvider: IDERunProvider {
+        let id = "fake"
+        let languageIdentifiers: Set<String> = ["swift"]
+        var programNames = ["App", "Tool"]
+        var started: [String] = []
+        var edited: [String] = []
+        var hasActiveWork: Bool { false }
+        func canRun(_ document: IDERunDocument) -> Bool { true }
+        func canDebug(fileURL: URL?) -> Bool { true }
+        func runHelp(fileURL: URL?) -> String { "" }
+        func debugHelp(fileURL: URL?, canRun: Bool) -> String { "" }
+        func run(_ document: IDERunDocument, mode: IDERunMode) {}
+        func runInContext(_ document: IDERunDocument, mode: IDERunMode) async -> Bool { false }
+        func rerun(_ session: IDERunSession) {}
+        func stop() {}
+        func runProgram(named name: String, mode: IDERunMode) { started.append("\(mode) \(name)") }
+        func editProgramSettings(_ program: String) { edited.append(program) }
+    }
+
     private final class FakeHost: FakeEditorWindow, IDERunControllerHost {
         let runs = IDERunSessions()
-        let runProviders = IDERunProviders([])
+        let programs = FakeProgramProvider()
+        lazy var runProviders = IDERunProviders([programs])
         let launching = FakeLaunching()
         var javaLaunching: any IDEJavaLaunching { launching }
         let runEligibility = IDERunEligibility()
@@ -41,6 +61,8 @@ final class IDERunControllerTests: XCTestCase, @unchecked Sendable {
             super.init(root: root)
         }
 
+        var availabilityRefreshes = 0
+        func refreshRunAvailability() { availabilityRefreshes += 1 }
         func activeRunDocument() -> IDERunDocument? { nil }
         func showBottomTab(_ tab: IDEBottomPanelTab) { shown.append(tab) }
         func deselectBottomTab(_ tab: IDEBottomPanelTab) { deselected.append(tab) }
@@ -50,20 +72,55 @@ final class IDERunControllerTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var host: FakeHost!
     private var run: IDERunController!
+    private var defaults: UserDefaults!
+    private let suite = "run-controller-tests-\(UUID().uuidString)"
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("run-controller-\(UUID().uuidString)")
         let project = directory.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        MainActor.assumeIsolated {
-            host = FakeHost(root: project, store: directory.appendingPathComponent("store.json"))
-            run = IDERunController()
-            run.attach(host: host)
-        }
+        host = FakeHost(root: project, store: directory.appendingPathComponent("store.json"))
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        run = IDERunController(defaults: defaults)
+        run.attach(host: host)
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testThePickedProgramIsWhatRunLastAndDebugLastStart() {
+        XCTAssertEqual(run.programs.map(\.name), ["App", "Tool"])
+        XCTAssertFalse(run.canRunLast)
+        run.pickProgram("Tool", of: "fake")
+        XCTAssertEqual(host.availabilityRefreshes, 1)
+        XCTAssertTrue(run.canRunLast)
+        run.runLastRunConfiguration()
+        run.debugLastConfiguration()
+        run.editCurrentProgramSettings()
+        XCTAssertEqual(host.programs.started, ["run Tool", "debug Tool"])
+        XCTAssertEqual(host.programs.edited, ["Tool"])
+    }
+
+    func testThePickedProgramIsKeptPerProjectAndGivesWayToAConfiguration() {
+        run.pickProgram("Tool", of: "fake")
+        let reopened = IDERunController(defaults: defaults)
+        reopened.attach(host: host)
+        reopened.refreshLastRunConfiguration()
+        XCTAssertEqual(reopened.currentProgram?.name, "Tool")
+
+        let saved = configuration("Main")
+        host.runConfigurationStore.save(saved, forProject: host.projectRootURL)
+        host.runConfigurationStore.select(saved.id, forProject: host.projectRootURL)
+        run.refreshLastRunConfiguration()
+        XCTAssertNil(run.currentProgram, "a configuration recorded later is what Run Last repeats")
+    }
+
+    func testAProgramThatNoLongerExistsIsNotCurrent() {
+        run.pickProgram("Tool", of: "fake")
+        host.programs.programNames = ["App"]
+        XCTAssertNil(run.currentProgram)
     }
 
     private func configuration(_ name: String) -> JavaRunConfiguration {

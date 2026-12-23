@@ -18,7 +18,7 @@ extension IDEWorkspace {
 
     /// Toggle Breakpoint (F3, ⌘F8 in the IntelliJ keymap) on the caret's line.
     func toggleBreakpointAtCaret() {
-        guard let url = workbench.activePane.selectedDocument?.url, url.pathExtension.lowercased() == "java" else { return }
+        guard let url = workbench.activePane.selectedDocument?.url, Self.supportsLineBreakpoints(url) else { return }
         let textView = host(for: workbench.activePaneID).textView
         let line = (textView.textLocation(at: textView.selectedRange.location)?.lineNumber ?? 0) + 1
         if let breakpoint = debugger.lineBreakpoint(at: line, file: url) {
@@ -53,10 +53,10 @@ extension IDEWorkspace {
 
     // MARK: - Editor context menu
 
-    /// The Java editor's debug items: Toggle Line Breakpoint always; while stopped, Evaluate
+    /// The editor's debug items: Toggle Line Breakpoint always; while stopped in Java, Evaluate
     /// Expression, Add to Watches, Run to Cursor and Smart Step Into.
     func editorContextMenuItems(context: EditorContextMenuContext, paneID: UUID, url: URL?) -> [NSMenuItem] {
-        guard let url, url.pathExtension.lowercased() == "java" else { return [] }
+        guard let url, Self.supportsLineBreakpoints(url) else { return [] }
         let textView = host(for: paneID).textView
         let location = context.location ?? textView.selectedRange.location
         let line = (textView.textLocation(at: location)?.lineNumber ?? 0) + 1
@@ -73,7 +73,8 @@ extension IDEWorkspace {
         }
         IDERunGutterMenu.showShortcut(IDEMenuShortcuts.shortcut(for: .toggleBreakpoint, in: preset), on: toggle)
         items.append(toggle)
-        guard debugger.isStopped else { return items }
+        // The rest drive the Java debugger.
+        guard debugger.isStopped, url.pathExtension.lowercased() == "java" else { return items }
 
         let selection = context.selectedRange ?? NSRange(location: location, length: 0)
         let expression: String? = {

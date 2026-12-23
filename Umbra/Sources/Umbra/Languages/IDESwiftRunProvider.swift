@@ -3,21 +3,34 @@ import JavaIntelligence
 import SubprocessKit
 import SwiftIntelligence
 
-/// Arguments and a working directory for one SwiftPM executable, used by Run, Debug and Profile.
-/// An empty arguments string and no directory leave the launch as `swift run --skip-build`.
+/// Arguments, a working directory and environment variables for one program, used by Run, Debug
+/// and Profile. All empty leaves a SwiftPM launch as `swift run --skip-build`.
 struct IDESwiftLaunchSettings: Equatable, Sendable {
     var arguments: String = ""
     var workingDirectory: String?
+    /// `NAME=value` pairs separated by spaces, quoted like arguments when a value has one.
+    var environment: String = ""
+
+    /// The variables added to the program's environment. A word without `=` is ignored.
+    var environmentVariables: [String: String] {
+        var variables: [String: String] = [:]
+        for word in JavaCommandLine.split(environment) {
+            guard let equals = word.firstIndex(of: "="), equals != word.startIndex else { continue }
+            variables[String(word[..<equals])] = String(word[word.index(after: equals)...])
+        }
+        return variables
+    }
 
     var programArguments: [String] { JavaCommandLine.split(arguments) }
 
-    /// Where both Swift run providers keep them: `[root#program: [arguments, directory]]`.
+    /// Where both Swift run providers keep them: `[root#program: [arguments, directory, environment]]`.
     static let defaultsKey = "umbra.swift.launchSettings"
 
     static func load(key: String, from defaults: UserDefaults) -> IDESwiftLaunchSettings {
         guard let entry = defaults.dictionary(forKey: defaultsKey)?[key] as? [String: String]
         else { return IDESwiftLaunchSettings() }
-        return IDESwiftLaunchSettings(arguments: entry["arguments"] ?? "", workingDirectory: entry["directory"])
+        return IDESwiftLaunchSettings(arguments: entry["arguments"] ?? "", workingDirectory: entry["directory"],
+                                      environment: entry["environment"] ?? "")
     }
 
     func save(key: String, to defaults: UserDefaults) {
@@ -25,6 +38,7 @@ struct IDESwiftLaunchSettings: Equatable, Sendable {
         var entry: [String: String] = [:]
         if !arguments.isEmpty { entry["arguments"] = arguments }
         if let workingDirectory, !workingDirectory.isEmpty { entry["directory"] = workingDirectory }
+        if !environment.isEmpty { entry["environment"] = environment }
         all[key] = entry.isEmpty ? nil : entry
         defaults.set(all, forKey: Self.defaultsKey)
     }
@@ -41,13 +55,16 @@ struct IDESwiftLaunchSettings: Equatable, Sendable {
         }
         let argumentsField = field(arguments, "Program arguments")
         let directoryField = field(workingDirectory ?? "", "Working directory (\(rootName) folder)")
+        let environmentField = field(environment, "NAME=value, space separated")
         let stack = NSStackView(views: [
             NSTextField(labelWithString: "Program arguments"), argumentsField,
-            NSTextField(labelWithString: "Working directory, absolute or inside the \(rootName)"), directoryField
+            NSTextField(labelWithString: "Working directory, absolute or inside the \(rootName)"), directoryField,
+            NSTextField(labelWithString: "Environment variables"), environmentField
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.frame = NSRect(x: 0, y: 0, width: 380, height: 104)
+        stack.frame = NSRect(x: 0, y: 0, width: 380, height: 156)
+        environmentField.widthAnchor.constraint(equalToConstant: 380).isActive = true
         argumentsField.widthAnchor.constraint(equalToConstant: 380).isActive = true
         directoryField.widthAnchor.constraint(equalToConstant: 380).isActive = true
         var alert = IDEAlert(
@@ -60,7 +77,8 @@ struct IDESwiftLaunchSettings: Equatable, Sendable {
         guard await alert.present(in: window) == 0 else { return nil }
         return IDESwiftLaunchSettings(
             arguments: argumentsField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
-            workingDirectory: directoryField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            workingDirectory: directoryField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+            environment: environmentField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 
@@ -134,6 +152,19 @@ final class IDESwiftRunProvider: IDERunProvider {
             workspace.reportRunProblem("This package has no program to configure.")
             return
         }
+        editProgramSettings(program)
+    }
+
+    // MARK: Programs of the run picker
+
+    var programNames: [String] { swiftPM.isActive ? swiftPM.manifest?.executableNames ?? [] : [] }
+
+    func runProgram(named name: String, mode: IDERunMode) {
+        if mode == .debug { debugExecutable(name) } else { runExecutable(name) }
+    }
+
+    func editProgramSettings(_ program: String) {
+        guard let workspace else { return }
         let current = launchSettings(for: program)
         Task {
             guard let edited = await current.prompt(program: program, rootName: "package", in: workspace.window) else { return }
@@ -161,8 +192,9 @@ final class IDESwiftRunProvider: IDERunProvider {
                 break
             }
         }
-        // A library's file runs the package's program when there is exactly one.
+        // A library's file runs the picked program, else the package's only one.
         let executables = manifest.executableNames
+        if let picked = workspace?.run.pickedProgram(of: id), executables.contains(picked) { return .executable(picked) }
         if executables.count == 1, let name = executables.first { return .executable(name) }
         if let first = executables.first, url == nil { return .executable(first) }
         return nil
@@ -332,6 +364,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             workspace.reportRunProblem("SwiftPM is busy; wait for it or stop it first.")
             return
         }
+        workspace.run.pickProgram(name, of: id)
         let build = IDESwiftPMInvocation(title: "swift build --product \(name)", arguments: ["build", "--product", name])
         swiftPM.run([build]) { [weak self] outcomes in
             guard let self, outcomes.first?.succeeded == true else { return }
@@ -365,7 +398,8 @@ final class IDESwiftRunProvider: IDERunProvider {
                     executable: URL(fileURLWithPath: swift),
                     arguments: launchArguments,
                     workingDirectory: directory,
-                    environment: environment ?? ProcessInfo.processInfo.environment,
+                    environment: (environment ?? ProcessInfo.processInfo.environment)
+                        .merging(settings.environmentVariables) { _, new in new },
                     displayCommand: "swift " + launchArguments.joined(separator: " ")
                 ))
             }
@@ -380,6 +414,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             workspace.reportRunProblem("SwiftPM is busy; wait for it or stop it first.")
             return
         }
+        workspace.run.pickProgram(name, of: id)
         workspace.debugger.reconfigureSessions()
         workspace.debugger.dap.beginLaunch(of: name)
         workspace.bottomTabs.show(.debug)
@@ -413,7 +448,8 @@ final class IDESwiftRunProvider: IDERunProvider {
                 }
                 await workspace.debugger.dap.launch(
                     adapterPath: adapter, program: binary, workingDirectory: settings.directory(package: root),
-                    lineBreakpoints: lines, arguments: settings.programArguments
+                    lineBreakpoints: lines, arguments: settings.programArguments,
+                    environment: settings.environmentVariables
                 )
             }
         }

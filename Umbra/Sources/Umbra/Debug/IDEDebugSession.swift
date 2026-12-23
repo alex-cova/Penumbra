@@ -57,7 +57,7 @@ protocol IDEDebugSession: AnyObject {
     func selectFrame(_ id: Int)
     func evaluate(_ expression: String) async -> String?
     /// Replaces the line breakpoints in each path. A path with an empty list clears that file.
-    func setLineBreakpoints(_ linesByPath: [String: [Int]]) async
+    func setLineBreakpoints(_ entriesByPath: [String: [DAPLineBreakpoint]]) async
 }
 
 enum IDEDebugSessionMapping {
@@ -138,9 +138,15 @@ final class JavaDebugSessionBridge: IDEDebugSession {
         }
     }
 
-    func setLineBreakpoints(_ linesByPath: [String: [Int]]) async {
-        let breakpoints = linesByPath.flatMap { path, lines in
-            lines.map { JavaBreakpoint(filePath: path, line: $0) }
+    func setLineBreakpoints(_ entriesByPath: [String: [DAPLineBreakpoint]]) async {
+        let breakpoints = entriesByPath.flatMap { path, entries in
+            entries.map { entry in
+                JavaBreakpoint(
+                    id: entry.id, filePath: path, line: entry.line, condition: entry.condition,
+                    suspendPolicy: entry.suspends ? .all : .none, logMessage: entry.logsHit,
+                    logExpression: entry.logExpression, removeOnceHit: entry.removeOnceHit,
+                    passCount: entry.hitCount)
+            }
         }
         await session.sync(breakpoints, muted: false)
     }

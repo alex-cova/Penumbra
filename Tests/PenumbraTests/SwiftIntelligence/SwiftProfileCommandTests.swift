@@ -15,6 +15,13 @@ final class SwiftProfileCommandTests: XCTestCase {
         ).contains("--time-limit"))
     }
 
+    func testVariablesArePassedToTheRecordedProgram() {
+        let arguments = SwiftProfileCommand.recordArguments(
+            trace: URL(fileURLWithPath: "/t.trace"), executable: URL(fileURLWithPath: "/app"),
+            environment: ["B": "two words", "A": "1"])
+        XCTAssertEqual(Array(arguments.suffix(7)), ["--env", "A=1", "--env", "B=two words", "--launch", "--", "/app"])
+    }
+
     func testExportAsksForTheTimeProfileTableOfTheFirstRun() {
         let arguments = SwiftProfileCommand.exportArguments(trace: URL(fileURLWithPath: "/t.trace"), output: URL(fileURLWithPath: "/o.xml"))
         XCTAssertEqual(arguments, ["xctrace", "export", "--input", "/t.trace", "--xpath", #"/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]"#, "--output", "/o.xml"])

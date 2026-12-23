@@ -21,7 +21,7 @@ final class IDETelemetryTests: XCTestCase {
         telemetry = makeTelemetry()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         if let store { try? FileManager.default.removeItem(at: store.directory) }
     }
 

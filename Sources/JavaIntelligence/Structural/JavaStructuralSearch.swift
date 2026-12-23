@@ -112,18 +112,23 @@ public enum JavaStructuralSearch {
 
     /// Every `.java` file under `roots` (a file root counts as itself), sorted.
     public static func javaFiles(under roots: [URL]) -> [URL] {
+        files(withExtension: "java", under: roots)
+    }
+
+    /// Every file with `fileExtension` under `roots`, sorted; the dialog's other languages use it too.
+    public static func files(withExtension fileExtension: String, under roots: [URL]) -> [URL] {
         var files: [URL] = []
         for root in roots {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) else { continue }
             if !isDirectory.boolValue {
-                if root.pathExtension == "java" { files.append(root.standardizedFileURL) }
+                if root.pathExtension == fileExtension { files.append(root.standardizedFileURL) }
                 continue
             }
             guard let walker = FileManager.default.enumerator(
                 at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
-            for case let url as URL in walker where url.pathExtension == "java" && !ExcludedSourceFolders.shared.contains(url.path) {
+            for case let url as URL in walker where url.pathExtension == fileExtension && !ExcludedSourceFolders.shared.contains(url.path) {
                 files.append(url.standardizedFileURL)
             }
         }

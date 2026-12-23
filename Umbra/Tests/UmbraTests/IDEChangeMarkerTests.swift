@@ -148,8 +148,8 @@ final class IDEChangeMarkerTests: XCTestCase, @unchecked Sendable {
             controller.cacheHead(relativePath: "src/File\(i).java", data: Data("x".utf8))
         }
         XCTAssertEqual(controller.headCacheEntryCount, IDEChangeMarkerController.maxHeadCacheEntries)
-        XCTAssertNil(controller.cachedHeadData(for: "src/File0.java"), "oldest entries go first")
-        XCTAssertNotNil(controller.cachedHeadData(for: "src/File\(IDEChangeMarkerController.maxHeadCacheEntries + 19).java"))
+        XCTAssertEqual(controller.cachedHeadData(for: "src/File0.java"), .none, "oldest entries go first")
+        XCTAssertNotEqual(controller.cachedHeadData(for: "src/File\(IDEChangeMarkerController.maxHeadCacheEntries + 19).java"), .none)
     }
 
     func testHeadCacheStaysWithinTheByteCap() {
@@ -161,7 +161,7 @@ final class IDEChangeMarkerTests: XCTestCase, @unchecked Sendable {
         }
         XCTAssertLessThanOrEqual(controller.headCacheByteCount, IDEChangeMarkerController.maxHeadCacheBytes)
         XCTAssertLessThanOrEqual(controller.headCacheEntryCount, IDEChangeMarkerController.maxHeadCacheEntries)
-        XCTAssertNil(controller.cachedHeadData(for: "src/Big0.java"), "byte pressure evicts the oldest first")
+        XCTAssertEqual(controller.cachedHeadData(for: "src/Big0.java"), .none, "byte pressure evicts the oldest first")
     }
 
     func testHeadCacheReplacesAnEntryWithoutDoubleCounting() {
@@ -187,8 +187,9 @@ final class IDEChangeMarkerTests: XCTestCase, @unchecked Sendable {
         let controller = IDEChangeMarkerController(defaults: defaults)
         let blob = Data(repeating: 0x61, count: IDEChangeMarkerController.maxHeadCacheBytes + 1)
         controller.cacheHead(relativePath: "src/Huge.java", data: blob)
-        XCTAssertNotNil(
+        XCTAssertEqual(
             controller.cachedHeadData(for: "src/Huge.java"),
+            .some(blob),
             "evicting the just-stored blob would re-read it from git on every refresh"
         )
         XCTAssertEqual(controller.headCacheEntryCount, 1)

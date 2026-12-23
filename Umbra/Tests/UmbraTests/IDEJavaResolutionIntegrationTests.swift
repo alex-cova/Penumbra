@@ -163,7 +163,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
             let batch = await JavaBatchInspector(index: workspace.javaSupport.javaIndex).inspect(url: main, options: options) { _ in source }
             print("BATCH \(batch.map(\.message))")
             let doc = try XCTUnwrap(workspace.diagnostics.openJavaDocuments().first)
-            print("DOCTEXT elided=\(doc.contentSnapshot.isElided) length=\(doc.text.count) full=\(JavaNavigationText.fullText(of: doc).count) lang=\(doc.languageIdentifier) dep=\(doc.isDependencySource)")
+            print("DOCTEXT elided=\(doc.contentSnapshot.isElided) length=\(doc.text.count) full=\(JavaNavigationText.fullText(of: doc).count) lang=\(doc.languageIdentifier ?? "nil") dep=\(doc.isDependencySource)")
         }
         assertNoFalsePositives(recorder)
         let pending = await workspace.javaSupport.inspectionService.isResolutionPending(for: main.standardizedFileURL)

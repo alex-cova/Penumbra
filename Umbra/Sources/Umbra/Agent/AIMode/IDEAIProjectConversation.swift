@@ -35,9 +35,7 @@ struct IDEAIProjectConversation: View {
                 let panel = IDEAgentPanel(agent: owner.agent, placement: .aiMode)
                     .environment(owner)
                     .environment(\.pinnedConversation, chat)
-                    .environment(\.showConversation) { other in
-                        viewer.aiMode.presentedThread = IDEAIProjectThreads.shared.address(of: other, in: owner.agentContext)
-                    }
+                    .environment(\.showConversation, IDEAgentShowConversationAction(viewer: viewer, owner: owner))
                     .frame(minWidth: 0, maxWidth: IDEAgentLayoutMetrics.readingColumn)
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
                 if owner.presentsBackgroundAgent {

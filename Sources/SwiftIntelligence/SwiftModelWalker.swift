@@ -877,6 +877,7 @@ public final class SwiftModelWalker {
             )
             pendingName = nil
         }
+        let payloads = payloadSources(in: children.map(\.node), subject: nil)
         var work: [Work] = []
         for (index, entry) in children.enumerated() {
             let child = entry.node
@@ -901,7 +902,8 @@ public final class SwiftModelWalker {
                     for identifier in identifiers {
                         addBinding(
                             name: identifier.text, nameBytes: identifier.byteRange, scopeStart: child.endByte,
-                            scopeEnd: scopeEnd, symbolKind: .local, typeName: nil, isConstant: true
+                            scopeEnd: scopeEnd, symbolKind: .local, typeName: nil,
+                            source: payloads[identifier.startByte], isConstant: true
                         )
                     }
                     continue
@@ -981,10 +983,12 @@ public final class SwiftModelWalker {
             hasPattern = true
             var names = boundIdentifiers(in: child)
             if names.isEmpty { names = patternIdentifiers(child) }
+            // `catch let error as Failure` states the type.
+            let cast = child.child(byFieldName: "name").flatMap { typeName(of: $0) }
             for name in names {
                 addBinding(
                     name: name.text, nameBytes: name.byteRange, scopeStart: child.endByte, scopeEnd: node.endByte,
-                    symbolKind: .local, typeName: nil, isConstant: true
+                    symbolKind: .local, typeName: cast, isConstant: true
                 )
             }
         }
@@ -997,11 +1001,17 @@ public final class SwiftModelWalker {
             guard child.type == "switch_pattern" else { return }
             var identifiers = boundIdentifiers(in: child)
             identifiers.append(contentsOf: letPatternIdentifiers(in: child))
+            let subject = node.parent?.child(byFieldName: "expr")
+            var sources: [Int: SwiftChain] = [:]
+            child.enumerateChildren { pattern, _ in
+                sources.merge(self.payloadSources(in: self.children(of: pattern), subject: subject)) { first, _ in first }
+            }
             var seen = Set<Int>()
             for identifier in identifiers where seen.insert(identifier.startByte).inserted {
                 addBinding(
                     name: identifier.text, nameBytes: identifier.byteRange, scopeStart: child.endByte,
-                    scopeEnd: node.endByte, symbolKind: .local, typeName: nil, isConstant: true
+                    scopeEnd: node.endByte, symbolKind: .local, typeName: nil,
+                    source: sources[identifier.startByte], isConstant: true
                 )
             }
         }
@@ -1009,6 +1019,51 @@ public final class SwiftModelWalker {
         inner.blockEnd = node.endByte
         inner.isLocal = true
         pushChildren(of: node, frame: inner, skipFields: [])
+    }
+
+    private func children(of node: SyntaxNode) -> [SyntaxNode] {
+        var result: [SyntaxNode] = []
+        node.enumerateChildren { child, _ in result.append(child) }
+        return result
+    }
+
+    /// What each name in an enum pattern binds, keyed by where the name starts. `nodes` are a
+    /// pattern's children (`.`, the case, `(`, one `pattern` per value, `)`); without a `subject`,
+    /// it is what follows the `=` after the pattern, as in `if case` and `guard case`.
+    private func payloadSources(in nodes: [SyntaxNode], subject: SyntaxNode?) -> [Int: SwiftChain] {
+        var result: [Int: SwiftChain] = [:]
+        var index = 0
+        while index + 2 < nodes.count {
+            guard nodes[index].type == ".", nodes[index + 1].type == "simple_identifier", nodes[index + 2].type == "("
+            else {
+                index += 1
+                continue
+            }
+            let name = nodes[index + 1].text
+            var bound: [Int] = []
+            var position = 0
+            var end = index + 3
+            while end < nodes.count, nodes[end].type != ")" {
+                if nodes[end].type == "pattern" {
+                    let identifiers = children(of: nodes[end]).filter { $0.type == "simple_identifier" }
+                    bound.append(identifiers.count == 1 ? identifiers[0].startByte : -1)
+                    position += 1
+                }
+                end += 1
+            }
+            var value = subject
+            if value == nil, let equals = nodes[end...].firstIndex(where: { $0.type == "=" }), equals + 1 < nodes.count {
+                value = nodes[equals + 1]
+            }
+            if let value {
+                let chain = makeChain(value)
+                for (place, start) in bound.enumerated() where start >= 0 {
+                    result[start] = SwiftChain(base: chain.base, steps: chain.steps + [.payload(of: name, at: place)])
+                }
+            }
+            index = end
+        }
+        return result
     }
 
     // MARK: Expressions
@@ -1103,7 +1158,9 @@ public final class SwiftModelWalker {
                 node = target
             case "call_expression":
                 guard let callee = node.namedChild(at: 0) else { return .unknown }
-                steps.append(.call(labels: argumentLabels(of: node)))
+                // `[Item]()` and `[Key: Value]()` parse as a call of a literal.
+                if let collection = collectionType(of: callee) { return finish(.instance(collection), steps) }
+                steps.append(isSubscript(node) ? .subscripted : .call(labels: argumentLabels(of: node)))
                 node = callee
             case "postfix_expression":
                 guard let target = node.child(byFieldName: "target") else { return .unknown }
@@ -1174,6 +1231,38 @@ public final class SwiftModelWalker {
 
     private func finish(_ base: SwiftChain.Base, _ steps: [SwiftChain.Step]) -> SwiftChain {
         SwiftChain(base: base, steps: steps.reversed())
+    }
+
+    private func collectionType(of literal: SyntaxNode) -> String? {
+        func typeWord(_ node: SyntaxNode?) -> String? {
+            guard let node, node.type == "simple_identifier", node.text.first?.isUppercase == true else { return nil }
+            return node.text
+        }
+        switch literal.type {
+        case "array_literal":
+            return typeWord(literal.child(byFieldName: "element")).map { "[\($0)]" }
+        case "dictionary_literal":
+            guard let key = typeWord(literal.child(byFieldName: "key")),
+                  let value = typeWord(literal.child(byFieldName: "value")) else { return nil }
+            return "[\(key): \(value)]"
+        default:
+            return nil
+        }
+    }
+
+    /// `values[0]` is a call expression whose arguments are written in square brackets.
+    private func isSubscript(_ call: SyntaxNode) -> Bool {
+        var found = false
+        call.enumerateChildren { suffix, _ in
+            guard suffix.type == "call_suffix" else { return }
+            suffix.enumerateChildren { list, _ in
+                guard list.type == "value_arguments" else { return }
+                var first: String?
+                list.enumerateChildren { item, _ in if first == nil { first = item.type } }
+                found = first == "["
+            }
+        }
+        return found
     }
 
     private func argumentLabels(of call: SyntaxNode) -> [String] {

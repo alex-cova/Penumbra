@@ -144,7 +144,7 @@ final class HexWorkspaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(short.contains { $0.text == "not enough bytes" })
         session.selectAll()
         XCTAssertNotNil(session.selectionLengthText())
-        let hashed = try await session.hashSelection()
+        let hashed = await session.hashSelection()
         let hashes = try XCTUnwrap(hashed)
         XCTAssertEqual(hashes.md5.count, 32)
         XCTAssertEqual(hashes.sha1.count, 40)

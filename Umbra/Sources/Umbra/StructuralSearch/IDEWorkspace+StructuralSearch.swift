@@ -1,6 +1,7 @@
 import EditorIntelligence
 import Foundation
 import JavaIntelligence
+import SwiftIntelligence
 
 /// Search Structurally and Replace Structurally: the parts that need the window's project and editors. The dialog's
 /// state is `IDEStructuralSearchModel`, the matching is `JavaStructuralSearch`.
@@ -9,6 +10,12 @@ extension IDEWorkspace {
     func showStructuralSearch(replace: Bool = false) {
         let model = structuralSearch
         model.isReplacing = replace
+        // The file in front decides the language; anything else leaves the last choice.
+        switch workbench.activePane.selectedDocument?.url?.pathExtension {
+        case "swift": model.language = .swift
+        case "java": model.language = .java
+        default: break
+        }
         let textView = host(for: workbench.activePaneID).textView
         let range = textView.selectedRange
         if range.length > 0, range.length <= 2_000, let selected = textView.text(in: range),
@@ -25,19 +32,22 @@ extension IDEWorkspace {
         focusActiveEditor()
     }
 
-    /// The `.java` files the scope names, as the Explorer sees the project: what git ignores is left out.
-    private func structuralSearchFiles(scope: IDEStructuralSearchModel.Scope) async -> [URL] {
+    /// The files of the dialog's language that the scope names, as the Explorer sees the project: what git ignores is left out.
+    private func structuralSearchFiles(
+        scope: IDEStructuralSearchModel.Scope, language: IDEStructuralSearchModel.Language
+    ) async -> [URL] {
+        let fileExtension = language.fileExtension
         switch scope {
         case .currentFile:
             return workbench.activePane.selectedDocument?.url.map { [$0.standardizedFileURL] } ?? []
         case .openFiles:
-            return workbench.allDocuments().compactMap(\.url).filter { $0.pathExtension == "java" }.map(\.standardizedFileURL)
+            return workbench.allDocuments().compactMap(\.url).filter { $0.pathExtension == fileExtension }.map(\.standardizedFileURL)
         case .project:
             guard let root = project.rootURL?.standardizedFileURL else { return [] }
             let visible = await IDEGitVisibleFiles.relativePaths(under: root)
             return await Task.detached(priority: .userInitiated) {
-                let skipped: Set<String> = ["build", "target", "out", "node_modules", ".gradle"]
-                return JavaStructuralSearch.javaFiles(under: [root]).filter { url in
+                let skipped: Set<String> = ["build", "target", "out", "node_modules", ".gradle", ".build", "DerivedData", "Pods"]
+                return JavaStructuralSearch.files(withExtension: fileExtension, under: [root]).filter { url in
                     let prefix = root.path + "/"
                     guard url.path.hasPrefix(prefix) else { return true }
                     let relative = String(url.path.dropFirst(prefix.count))
@@ -48,14 +58,47 @@ extension IDEWorkspace {
         }
     }
 
-    private func structuralMatches(model: IDEStructuralSearchModel) async throws -> JavaStructuralSearch.Result {
+    /// A match of either language, as the Usages tab and the preview need it.
+    private struct StructuralFound {
+        var locations: [Location]
+        var count: Int
+        var files: Int
+        var filesSearched: Int
+        var isTruncated: Bool
+        var plan: @Sendable () async throws -> WorkspaceEditPlan
+    }
+
+    private func structuralMatches(model: IDEStructuralSearchModel) async throws -> StructuralFound {
+        let language = model.language
         let query = model.query
+        let swiftQuery = model.swiftQuery
         let unsaved = unsavedBuffers()
-        let files = await structuralSearchFiles(scope: model.scope)
+        let text: @Sendable (URL) async -> String? = { unsaved[$0.standardizedFileURL.path] }
+        let files = await structuralSearchFiles(scope: model.scope, language: language)
         guard !files.isEmpty else {
-            throw JavaStructuralError.invalidPattern(project.rootURL == nil && model.scope == .project ? "Open a folder to search its files." : "There are no Java files to search.")
+            throw JavaStructuralError.invalidPattern(project.rootURL == nil && model.scope == .project
+                ? "Open a folder to search its files." : "There are no \(language.rawValue) files to search.")
         }
-        return try await JavaStructuralSearch.search(query, in: files, textProvider: { unsaved[$0.standardizedFileURL.path] })
+        switch language {
+        case .java:
+            let result = try await JavaStructuralSearch.search(query, in: files, textProvider: text)
+            return StructuralFound(
+                locations: result.matches.map {
+                    Self.structuralLocation(url: $0.url, line: $0.line, column: $0.column, range: $0.utf16Range, lineText: $0.lineText)
+                },
+                count: result.matches.count, files: Set(result.matches.map(\.url)).count,
+                filesSearched: result.filesSearched, isTruncated: result.isTruncated,
+                plan: { try await JavaStructuralSearch.replacementPlan(for: result.matches, query: query, textProvider: text) })
+        case .swift:
+            let result = try await SwiftStructuralSearch.search(swiftQuery, in: files, textProvider: text)
+            return StructuralFound(
+                locations: result.matches.map {
+                    Self.structuralLocation(url: $0.url, line: $0.line, column: $0.column, range: $0.utf16Range, lineText: $0.lineText)
+                },
+                count: result.matches.count, files: Set(result.matches.map(\.url)).count,
+                filesSearched: result.filesSearched, isTruncated: result.isTruncated,
+                plan: { try await SwiftStructuralSearch.replacementPlan(for: result.matches, query: swiftQuery, textProvider: text) })
+        }
     }
 
     /// Runs the search and lists the matches in the Usages tab.
@@ -68,14 +111,13 @@ extension IDEWorkspace {
             do {
                 let result = try await structuralMatches(model: model)
                 guard !Task.isCancelled else { return }
-                let files = Set(result.matches.map(\.url)).count
-                if result.matches.isEmpty {
+                if result.count == 0 {
                     model.finish("No matches in \(result.filesSearched) file\(result.filesSearched == 1 ? "" : "s").")
                     return
                 }
-                usages.show(result.matches.map(Self.structuralLocation))
+                usages.show(result.locations)
                 bottomTabs.show(.usages)
-                model.finish("\(result.matches.count) match\(result.matches.count == 1 ? "" : "es") in \(files) file\(files == 1 ? "" : "s")"
+                model.finish("\(result.count) match\(result.count == 1 ? "" : "es") in \(result.files) file\(result.files == 1 ? "" : "s")"
                     + (result.isTruncated ? " (stopped at the limit)" : "") + ".")
                 dismissStructuralSearch()
             } catch {
@@ -89,17 +131,14 @@ extension IDEWorkspace {
         let model = structuralSearch
         guard model.canReplace else { return }
         model.begin("Preparing the replacement…")
-        let unsaved = unsavedBuffers()
         model.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let result = try await structuralMatches(model: model)
                 guard !Task.isCancelled else { return }
-                let plan = try await JavaStructuralSearch.replacementPlan(
-                    for: result.matches, query: model.query, textProvider: { unsaved[$0.standardizedFileURL.path] }
-                )
+                let plan = try await result.plan()
                 guard !plan.entries.isEmpty else {
-                    model.finish(result.matches.isEmpty ? "No matches to replace." : "The replacement changes nothing.")
+                    model.finish(result.count == 0 ? "No matches to replace." : "The replacement changes nothing.")
                     return
                 }
                 model.finish("")
@@ -116,19 +155,17 @@ extension IDEWorkspace {
         }
     }
 
-    private static func structuralLocation(for match: JavaStructuralMatch) -> Location {
-        let start = TextPosition(line: match.line, column: match.column, utf16Offset: match.utf16Range.location)
-        let end = TextPosition(
-            line: match.line, column: match.column + match.utf16Range.length, utf16Offset: match.utf16Range.location + match.utf16Range.length
-        )
-        let lineLength = (match.lineText as NSString).length
-        let shown = max(0, min(match.utf16Range.length, lineLength - match.column))
+    private static func structuralLocation(url: URL, line: Int, column: Int, range: NSRange, lineText: String) -> Location {
+        let start = TextPosition(line: line, column: column, utf16Offset: range.location)
+        let end = TextPosition(line: line, column: column + range.length, utf16Offset: range.location + range.length)
+        let lineLength = (lineText as NSString).length
+        let shown = max(0, min(range.length, lineLength - column))
         return Location(
-            documentID: DocumentID(), url: match.url, range: EditorIntelligence.TextRange(start: start, end: end),
-            displayName: "\(match.url.lastPathComponent):\(match.line + 1)",
+            documentID: DocumentID(), url: url, range: EditorIntelligence.TextRange(start: start, end: end),
+            displayName: "\(url.lastPathComponent):\(line + 1)",
             usage: Location.UsageInfo(
-                kindLabel: "match", isAmbiguous: false, lineText: match.lineText,
-                matchRange: NSRange(location: min(match.column, lineLength), length: shown), line: match.line
+                kindLabel: "match", isAmbiguous: false, lineText: lineText,
+                matchRange: NSRange(location: min(column, lineLength), length: shown), line: line
             )
         )
     }
