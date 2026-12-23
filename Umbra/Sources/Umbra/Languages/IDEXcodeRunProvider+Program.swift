@@ -40,6 +40,21 @@ extension IDEXcodeRunProvider {
             workspace.reportRunProblem("This project has no program to configure.")
             return
         }
+        editProgramSettings(program)
+    }
+
+    // MARK: Programs of the run picker
+
+    var programNames: [String] {
+        xcode.model?.targets.filter { $0.kind == .application || $0.kind == .commandLineTool }.map(\.name) ?? []
+    }
+
+    func runProgram(named name: String, mode: IDERunMode) {
+        if mode == .debug { debugProgram(name) } else { runProgram(name) }
+    }
+
+    func editProgramSettings(_ program: String) {
+        guard let workspace else { return }
         let current = launchSettings(for: program)
         Task {
             guard let edited = await current.prompt(program: program, rootName: "project", in: workspace.window) else { return }
@@ -49,11 +64,10 @@ extension IDEXcodeRunProvider {
 
     // MARK: Building
 
-    /// The Swift menu's explicit scheme, else the one named like the target, else the first.
-    private func programScheme(for target: String) async -> String? {
-        if let selectedScheme { return selectedScheme }
-        let schemes = await schemes()
-        return schemes.first { $0 == target } ?? schemes.first
+    /// The Swift menu's explicit scheme, else the one that runs `target`.
+    func programScheme(for target: String) async -> String? {
+        IDEXcodeScheme.forProgram(
+            target, picked: selectedScheme, listed: await schemes(), files: xcode.model?.schemes ?? [])
     }
 
     /// Trust, a scheme, a Debug build and the product of `target`. Problems are reported here.
@@ -97,6 +111,7 @@ extension IDEXcodeRunProvider {
     // MARK: Run
 
     func runProgram(_ target: String) {
+        workspace?.run.pickProgram(target, of: id)
         buildDebug(target, failed: { _ in }, built: { [weak self] product in
             self?.startProgram(target, product: product)
         })
@@ -113,6 +128,7 @@ extension IDEXcodeRunProvider {
         let settings = launchSettings(for: target)
         let environment = (xcode.launchEnvironment ?? ProcessInfo.processInfo.environment)
             .merging(dyldEnvironment(for: product)) { _, new in new }
+            .merging(settings.environmentVariables) { _, new in new }
         let arguments = settings.programArguments
         _ = workspace.runs.start(IDERunRequest(
             id: configurationID, title: target, providerID: id, payload: ProgramPayload(target: target),
@@ -147,6 +163,7 @@ extension IDEXcodeRunProvider {
             workspace?.reportRunProblem("Xcode is busy; wait for it or stop it first.")
             return
         }
+        workspace?.run.pickProgram(target, of: id)
         beginDebugging(target)
         buildDebug(target, failed: { [weak self] message in
             self?.workspace?.debugger.dap.noteFailure(message)
@@ -160,6 +177,7 @@ extension IDEXcodeRunProvider {
             let lines = workspace.debugger.enabledLineBreakpointsByPath()
             let userPath = self.lldbDAPPath
             let environment = self.dyldEnvironment(for: product)
+                .merging(settings.environmentVariables) { _, new in new }
             Task {
                 guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
                     workspace.debugger.dap.noteFailure("lldb-dap was not found.")

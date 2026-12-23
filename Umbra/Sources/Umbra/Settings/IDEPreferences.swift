@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 import EditorIntelligence
 import JavaIntelligence
+import SwiftIntelligence
 import Observation
 import Penumbra
 import SwiftUI
@@ -40,6 +41,7 @@ public final class IDEPreferences {
         static let flattenJavaPackages = "com.umbra.editor.flattenJavaPackages"
         static let vimMode = "com.umbra.editor.vimMode"
         static let javaPostfix = "com.umbra.editor.javaPostfix"
+        static let swiftPostfix = "com.umbra.editor.swiftPostfix"
         static let commandCompletion = "com.umbra.editor.commandCompletion"
         static let inlineCompletionEnabled = "com.umbra.editor.inlineCompletionEnabled"
         static let inlineCompletionModel = "com.umbra.editor.inlineCompletionModel"
@@ -103,6 +105,7 @@ public final class IDEPreferences {
         static let inlayHintsWorkspaceOverrides = "com.umbra.editor.inlayHintsWorkspaceOverrides"
         static let inlayHintsEnabled = "com.umbra.editor.inlayHintsEnabled"
         static let lspInlayHintsEnabled = "com.umbra.editor.lspInlayHintsEnabled"
+        static let swiftInlayTypeHints = "com.umbra.editor.swiftInlayTypeHints"
         static let lspCodeLensEnabled = "com.umbra.editor.lspCodeLensEnabled"
         static let jdkConfigurationHintsEnabled = "com.umbra.editor.jdkConfigurationHintsEnabled"
         static let javaInlayChainTypes = "com.umbra.editor.javaInlayChainTypes"
@@ -112,6 +115,9 @@ public final class IDEPreferences {
         static let javaInlayVariableTypes = "com.umbra.editor.javaInlayVariableTypes"
         static let javaInlayLambdaTypes = "com.umbra.editor.javaInlayLambdaTypes"
         static let javaCodeVisionUsages = "com.umbra.editor.javaCodeVisionUsages"
+        // The spelling ``IDELanguageEditorPreferences`` reads for a language other than Java.
+        static let swiftCodeVisionUsages = "com.umbra.editor.swift.codeVisionUsages"
+        static let swiftCodeVisionImplementations = "com.umbra.editor.swift.codeVisionImplementations"
         static let javaCoverageShowsInEditor = "com.umbra.editor.javaCoverageShowsInEditor"
         static let javaCoverageIncludesTests = "com.umbra.editor.javaCoverageIncludesTests"
         static let javaCoveragePackageFilter = "com.umbra.editor.javaCoveragePackageFilter"
@@ -377,6 +383,26 @@ public final class IDEPreferences {
     }
     var inlineCompletionAcceptKey: InlineAcceptKey {
         didSet { UserDefaults.standard.set(inlineCompletionAcceptKey.rawValue, forKey: Keys.inlineCompletionAcceptKey) }
+    }
+
+    /// Swift's postfix templates, expanded with the same key as Java's.
+    var swiftPostfix: Bool {
+        didSet { UserDefaults.standard.set(swiftPostfix, forKey: Keys.swiftPostfix) }
+    }
+
+    nonisolated static func currentSwiftPostfixEnabled() -> Bool {
+        UserDefaults.standard.object(forKey: Keys.swiftPostfix) as? Bool ?? true
+    }
+
+    /// The words the expansion key recognizes, across languages: the provider for the file's
+    /// language answers, and a word it has no template for is typed as usual.
+    var postfixExpansionSettings: PostfixExpansionSettings {
+        var settings = javaPostfix.expansionSettings
+        guard swiftPostfix else { return settings }
+        if !settings.isEnabled { settings.templateKeys = [] }
+        settings.isEnabled = true
+        settings.templateKeys.formUnion(SwiftPostfixTemplates.keys)
+        return settings
     }
 
     /// Postfix templates, the key that expands one, and user-written templates.
@@ -904,8 +930,23 @@ public final class IDEPreferences {
     }
 
     /// Whether any code vision label is on, which is when the editor makes room above declarations.
+    var swiftCodeVisionUsages: Bool {
+        didSet { UserDefaults.standard.set(swiftCodeVisionUsages, forKey: Keys.swiftCodeVisionUsages) }
+    }
+
+    var swiftCodeVisionImplementations: Bool {
+        didSet { UserDefaults.standard.set(swiftCodeVisionImplementations, forKey: Keys.swiftCodeVisionImplementations) }
+    }
+
+    nonisolated static func currentSwiftCodeVisionOptions() -> SwiftCodeVisionOptions {
+        let defaults = UserDefaults.standard
+        return SwiftCodeVisionOptions(
+            usages: defaults.bool(forKey: Keys.swiftCodeVisionUsages),
+            implementations: defaults.bool(forKey: Keys.swiftCodeVisionImplementations))
+    }
+
     var areCodeVisionLensesEnabled: Bool {
-        javaCodeVisionUsages || javaCodeVisionImplementations
+        javaCodeVisionUsages || javaCodeVisionImplementations || swiftCodeVisionUsages || swiftCodeVisionImplementations
     }
 
     /// The labels the Java provider produces, read from the defaults at call time (it is an actor).
@@ -938,6 +979,16 @@ public final class IDEPreferences {
         didSet { UserDefaults.standard.set(lspInlayHintsEnabled, forKey: Keys.lspInlayHintsEnabled) }
     }
 
+    /// SourceKit-LSP's inferred types in Swift files. Language Server Hints has to be on too.
+    var swiftInlayTypeHints: Bool {
+        didSet { UserDefaults.standard.set(swiftInlayTypeHints, forKey: Keys.swiftInlayTypeHints) }
+    }
+
+    /// Whether a language other than Java shows the hints its server sends.
+    func showsServerInlayHints(language: String?) -> Bool {
+        lspInlayHintsEnabled && (language != "swift" || swiftInlayTypeHints)
+    }
+
     /// The code lenses a language server supplies (reference counts, run and debug links), above declarations.
     /// Off by default: each lens reserves a row above its line.
     var lspCodeLensEnabled: Bool {
@@ -963,6 +1014,7 @@ public final class IDEPreferences {
     func restoreInlayHintDefaults() {
         inlayHintsEnabled = true
         lspInlayHintsEnabled = true
+        swiftInlayTypeHints = true
         lspCodeLensEnabled = false
         jdkConfigurationHintsEnabled = true
         javaInlayHints = true
@@ -973,6 +1025,9 @@ public final class IDEPreferences {
         javaInlayExclusions = ""
         javaCodeVisionUsages = false
         javaCodeVisionImplementations = false
+        swiftCodeVisionUsages = false
+        swiftPostfix = true
+        swiftCodeVisionImplementations = false
         inlayHintsUseEditorFont = false
         inlayHintsSizeAdjustment = 0
         inlayHintsBackgroundOpacity = 1
@@ -1523,6 +1578,7 @@ public final class IDEPreferences {
         inlayHintsWorkspaceOverrides = defaults.dictionary(forKey: Keys.inlayHintsWorkspaceOverrides) as? [String: Bool] ?? [:]
         inlayHintsEnabled = defaults.object(forKey: Keys.inlayHintsEnabled) as? Bool ?? true
         lspInlayHintsEnabled = defaults.object(forKey: Keys.lspInlayHintsEnabled) as? Bool ?? true
+        swiftInlayTypeHints = defaults.object(forKey: Keys.swiftInlayTypeHints) as? Bool ?? true
         lspCodeLensEnabled = defaults.bool(forKey: Keys.lspCodeLensEnabled)
         jdkConfigurationHintsEnabled = defaults.object(forKey: Keys.jdkConfigurationHintsEnabled) as? Bool ?? true
         javaInlayChainTypes = defaults.bool(forKey: Keys.javaInlayChainTypes)
@@ -1551,6 +1607,9 @@ public final class IDEPreferences {
         javaProfileAllocationRate = defaults.object(forKey: Keys.javaProfileAllocationRate) as? Int ?? 0
         javaProfileWaitThreshold = defaults.object(forKey: Keys.javaProfileWaitThreshold) as? Int ?? 0
         javaCodeVisionImplementations = defaults.bool(forKey: Keys.javaCodeVisionImplementations)
+        swiftCodeVisionUsages = defaults.bool(forKey: Keys.swiftCodeVisionUsages)
+        swiftPostfix = defaults.object(forKey: Keys.swiftPostfix) as? Bool ?? true
+        swiftCodeVisionImplementations = defaults.bool(forKey: Keys.swiftCodeVisionImplementations)
         inlayHintsUseEditorFont = defaults.bool(forKey: Keys.inlayHintsUseEditorFont)
         inlayHintsSizeAdjustment = min(max(defaults.integer(forKey: Keys.inlayHintsSizeAdjustment), -2), 3)
         inlayHintsBackgroundOpacity = defaults.object(forKey: Keys.inlayHintsBackgroundOpacity) as? Double ?? 1
@@ -1795,10 +1854,10 @@ public final class IDEPreferences {
     func apply(to controller: EditorIntelligenceController) {
         controller.showsDocumentationOnMouseHover = showsDocumentationOnHover
         controller.tooltipDelay = TimeInterval(tooltipDelayMilliseconds) / 1000
-        controller.codeVisionConfiguration = "\(javaCodeVisionUsages)|\(javaCodeVisionImplementations)|\(lspCodeLensEnabled)"
+        controller.codeVisionConfiguration = "\(javaCodeVisionUsages)|\(javaCodeVisionImplementations)|\(swiftCodeVisionUsages)|\(swiftCodeVisionImplementations)|\(lspCodeLensEnabled)"
         controller.appliesRefactoringsInPlace = inPlaceRefactoring
         controller.confirmsInlineVariable = confirmsInlineVariable
-        controller.postfixExpansionSettings = javaPostfix.expansionSettings
+        controller.postfixExpansionSettings = postfixExpansionSettings
         controller.commandCompletionSettings = commandCompletion
         var inline = InlineCompletionSettings()
         inline.isEnabled = inlineCompletionEnabled

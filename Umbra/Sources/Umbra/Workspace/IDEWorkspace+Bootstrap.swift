@@ -582,7 +582,7 @@ extension IDEWorkspace {
         }
         let visible = preferences.inlayHintsOverride(for: project.rootURL) ?? preferences.inlayHintsEnabled
         controller.inlayHintsEnabled = visible && supported
-            && (language == "java" ? preferences.areInlayHintsEnabled : preferences.lspInlayHintsEnabled)
+            && (language == "java" ? preferences.areInlayHintsEnabled : preferences.showsServerInlayHints(language: language))
         let configuration = IDEJDKConfigurationCodeVision.supports(document?.url, in: javaSupport.jdk.projectRoot)
         // Lenses from a language server, for any language but Java (whose own labels are native).
         let lensesSupported = languages.services(for: language).contains { service in

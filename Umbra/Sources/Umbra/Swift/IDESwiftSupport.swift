@@ -10,6 +10,7 @@ final class IDESwiftSupport {
     let completion: SwiftCompletionProvider
     let hover: SwiftHoverProvider
     let navigation: SwiftNavigationProvider
+    let codeVision: SwiftCodeVisionProvider
     let diagnostics: SwiftDiagnosticProvider
     let refactoring: SwiftRefactoringProvider
     let inspections: SwiftInspectionService
@@ -55,9 +56,10 @@ final class IDESwiftSupport {
         let trust = IDESwiftToolTrust()
         toolTrust = trust
         lint = IDESwiftLintService(trustedRoot: { await trust.trustedRoot(for: $0) })
-        completion = SwiftCompletionProvider(index: index)
+        completion = SwiftCompletionProvider(index: index) { IDEPreferences.currentSwiftPostfixEnabled() }
         hover = SwiftHoverProvider(index: index)
         navigation = SwiftNavigationProvider(index: index)
+        codeVision = SwiftCodeVisionProvider(index: index) { IDEPreferences.currentSwiftCodeVisionOptions() }
         diagnostics = SwiftDiagnosticProvider()
         // The options are asked for on every analysis, per file, so a profile change needs no plumbing into the service.
         let resolver = inspectionResolver
@@ -108,12 +110,13 @@ final class IDESwiftSupport {
                 signatureHelp: signatureHelp,
                 codeActions: IDESwiftLintCodeActionProvider(
                     base: SwiftCodeActionProvider(
-                        inspections: inspections, sourceKitOffersCodeActions: sourceKitOffersCodeActions),
+                        index: index, inspections: inspections, sourceKitOffersCodeActions: sourceKitOffersCodeActions),
                     lint: lint),
                 rename: rename,
                 refactoring: refactoring,
                 codeGeneration: codeGeneration,
                 breadcrumbs: structure,
+                codeVision: codeVision,
                 semanticTokens: semanticTokens,
                 lineMarkers: lineMarkers,
                 structure: structure,

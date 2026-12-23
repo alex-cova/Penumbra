@@ -205,7 +205,8 @@ extension IDESwiftRunProvider {
                 session.start(IDEProcessLaunch(
                     executable: xcrun,
                     arguments: SwiftProfileCommand.recordArguments(
-                        trace: trace, executable: binary, arguments: settings.programArguments
+                        trace: trace, executable: binary, arguments: settings.programArguments,
+                        environment: settings.environmentVariables
                     ),
                     workingDirectory: settings.directory(package: root), environment: environment,
                     displayCommand: "xctrace record --template '\(SwiftProfileCommand.template)' --launch -- \(binary.lastPathComponent)"

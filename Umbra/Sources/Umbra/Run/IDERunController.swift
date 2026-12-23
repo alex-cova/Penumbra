@@ -29,9 +29,17 @@ protocol IDERunControllerHost: IDEProjectRoot, IDEEditorAccess {
     func activeRunDocument() -> IDERunDocument?
     var runConfigurationStore: JavaRunConfigurationCatalog { get }
     var debugger: IDEDebuggerController { get }
+    /// Asks again whether the Run button applies to the active file.
+    func refreshRunAvailability()
     func showBottomTab(_ tab: IDEBottomPanelTab)
     func deselectBottomTab(_ tab: IDEBottomPanelTab)
     func isBottomTabSelected(_ tab: IDEBottomPanelTab) -> Bool
+}
+
+/// A program of a Swift package or Xcode project, as the run picker names it.
+struct IDEPickedProgram: Hashable, Sendable {
+    let providerID: String
+    let name: String
 }
 
 /// The window's side of Run: the Run tab, the temporary and saved configurations and the Edit
@@ -52,6 +60,16 @@ final class IDERunController {
     /// picker shows while set.
     var gradleRunTaskPrompt: IDEGradleRunTaskPrompt?
 
+    /// The program picked in the toolbar, kept per project on this Mac. It gives way to a run
+    /// configuration selected or recorded after it.
+    private(set) var pickedProgram: IDEPickedProgram?
+    @ObservationIgnored private let defaults: UserDefaults
+    static let pickedProgramKey = "umbra.run.pickedProgram"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
     func attach(host: any IDERunControllerHost) {
         self.host = host
     }
@@ -66,6 +84,62 @@ final class IDERunController {
             return editor.configurations.first { $0.id == id }
         }
         set { runConfigurationsEditor = newValue.map { makeRunConfigurationsEditor(highlighting: $0) } }
+    }
+
+    // MARK: - Programs
+
+    /// Every program a run provider offers.
+    var programs: [IDEPickedProgram] {
+        host?.runProviders.providers.flatMap { provider in
+            provider.programNames.map { IDEPickedProgram(providerID: provider.id, name: $0) }
+        } ?? []
+    }
+
+    /// The picked program, while its project still has it.
+    var currentProgram: IDEPickedProgram? {
+        pickedProgram.flatMap { programs.contains($0) ? $0 : nil }
+    }
+
+    func pickedProgram(of providerID: String) -> String? {
+        pickedProgram?.providerID == providerID ? pickedProgram?.name : nil
+    }
+
+    func pickProgram(_ name: String, of providerID: String) {
+        let program = IDEPickedProgram(providerID: providerID, name: name)
+        let changed = program != pickedProgram
+        setPickedProgram(program)
+        if changed { host?.refreshRunAvailability() }
+    }
+
+    func runCurrentProgram(mode: IDERunMode) {
+        guard let program = currentProgram else { return }
+        host?.runProviders.provider(id: program.providerID)?.runProgram(named: program.name, mode: mode)
+    }
+
+    func editCurrentProgramSettings() {
+        guard let program = currentProgram else { return }
+        host?.runProviders.provider(id: program.providerID)?.editProgramSettings(program.name)
+    }
+
+    private func setPickedProgram(_ program: IDEPickedProgram?) {
+        pickedProgram = program
+        guard let root = host?.projectRootURL?.standardizedFileURL.path else { return }
+        var all = defaults.dictionary(forKey: Self.pickedProgramKey) ?? [:]
+        all[root] = program.map {
+            [$0.providerID, $0.name, lastRunConfiguration?.id.uuidString ?? ""]
+        }
+        defaults.set(all, forKey: Self.pickedProgramKey)
+    }
+
+    private func loadPickedProgram() {
+        guard let root = host?.projectRootURL?.standardizedFileURL.path,
+              let stored = defaults.dictionary(forKey: Self.pickedProgramKey)?[root] as? [String], stored.count == 3,
+              stored[2] == (lastRunConfiguration?.id.uuidString ?? "")
+        else {
+            pickedProgram = nil
+            return
+        }
+        pickedProgram = IDEPickedProgram(providerID: stored[0], name: stored[1])
     }
 
     // MARK: - The Run tab
@@ -155,14 +229,18 @@ final class IDERunController {
         gradleRunTaskPrompt = nil
     }
 
-    /// Reruns the last launched configuration, whatever file is active.
+    var canRunLast: Bool { currentProgram != nil || lastRunConfiguration != nil }
+
+    /// Reruns the picked program or the last launched configuration, whatever file is active.
     func runLastRunConfiguration() {
+        if currentProgram != nil { return runCurrentProgram(mode: .run) }
         guard let lastRunConfiguration else { return }
         host?.javaLaunching.launch(lastRunConfiguration)
     }
 
     /// Debug the last run configuration, else the active file's (Run ▸ Debug).
     func debugLastConfiguration() {
+        if currentProgram != nil { return runCurrentProgram(mode: .debug) }
         guard let host, var configuration = lastRunConfiguration ?? host.javaLaunching.activeRunConfiguration() else { return }
         configuration.launchMode = .debug
         host.javaLaunching.debugLaunch(configuration, skippingBeforeLaunch: false)
@@ -187,11 +265,13 @@ final class IDERunController {
         guard let host else { return }
         lastRunConfiguration = host.runConfigurationStore.last(forProject: host.projectRootURL)
         runConfigurations = host.runConfigurationStore.configurations(forProject: host.projectRootURL)
+        loadPickedProgram()
     }
 
     /// Makes `id` the selected configuration without running it.
     func selectRunConfiguration(_ id: UUID) {
         guard let host else { return }
+        setPickedProgram(nil)
         host.runConfigurationStore.select(id, forProject: host.projectRootURL)
         refreshLastRunConfiguration()
     }
@@ -199,6 +279,7 @@ final class IDERunController {
     /// Runs the configuration `id` from the picker, selecting it.
     func runRunConfiguration(_ id: UUID) {
         guard let configuration = runConfigurations.first(where: { $0.id == id }) else { return }
+        setPickedProgram(nil)
         host?.javaLaunching.launch(configuration)
     }
 

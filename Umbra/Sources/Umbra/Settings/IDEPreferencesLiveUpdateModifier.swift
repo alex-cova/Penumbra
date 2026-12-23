@@ -89,6 +89,7 @@ struct IDEPreferencesLiveUpdateModifier: ViewModifier {
         view
             .onChange(of: preferences.inlayHintsEnabled) { applyLivePreferences() }
             .onChange(of: preferences.lspInlayHintsEnabled) { applyLivePreferences() }
+            .onChange(of: preferences.swiftInlayTypeHints) { applyLivePreferences() }
             .onChange(of: preferences.lspCodeLensEnabled) { applyLivePreferences() }
             .onChange(of: preferences.jdkConfigurationHintsEnabled) { applyLivePreferences() }
             .onChange(of: preferences.javaInlayHints) { applyLivePreferences() }
@@ -112,6 +113,9 @@ struct IDEPreferencesLiveUpdateModifier: ViewModifier {
             .onChange(of: preferences.inlayHintsDistinguishTypes) { applyLivePreferences() }
             .onChange(of: preferences.javaCodeVisionUsages) { applyLivePreferences() }
             .onChange(of: preferences.javaCodeVisionImplementations) { applyLivePreferences() }
+            .onChange(of: preferences.swiftCodeVisionUsages) { applyLivePreferences() }
+            .onChange(of: preferences.swiftPostfix) { applyLivePreferences() }
+            .onChange(of: preferences.swiftCodeVisionImplementations) { applyLivePreferences() }
             .onChange(of: preferences.maximumStickyLines) { applyLivePreferences() }
             .onChange(of: preferences.stickyLinesDisabledLanguages) { applyLivePreferences() }
             .onChange(of: preferences.showsDocumentationOnHover) { applyLivePreferences() }

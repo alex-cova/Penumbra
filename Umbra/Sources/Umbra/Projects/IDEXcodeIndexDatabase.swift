@@ -72,35 +72,51 @@ enum IDEXcodeIndexDatabase {
         guard let xcodebuild = IDEXcodeProjectSystem.resolveXcodebuild(environment: environment) else {
             return .unavailable("xcodebuild was not found.")
         }
-        var request = SubprocessRequest(
-            executable: xcodebuild,
-            arguments: ["-project", project.path, "-alltargets", "-showBuildSettingsForIndex", "-json", "-skipPackageUpdates"]
-        )
-        request.workingDirectory = root
-        request.environment = environment
-        request.processGroup = true
-        request.killGroupOnExit = true
-        request.timeout = nil
-        request.stderrCapture = .bounded(head: 2_048, tail: 2_048)
-        let result: SubprocessResult
-        do {
-            result = try await SubprocessRunner.run(request)
-        } catch {
-            return .failed("xcodebuild failed to start.")
+        // Index settings are asked for one project at a time; a workspace's are put together.
+        var projects = IDEXcodeProjectModel.workspaceProjects(in: root)
+        if projects.isEmpty { projects = [project] }
+        var settings: [String: Any] = [:]
+        var failure: Outcome?
+        for project in projects {
+            var request = SubprocessRequest(
+                executable: xcodebuild,
+                arguments: ["-project", project.path, "-alltargets", "-showBuildSettingsForIndex", "-json", "-skipPackageUpdates"]
+            )
+            request.workingDirectory = root
+            request.environment = environment
+            request.processGroup = true
+            request.killGroupOnExit = true
+            request.timeout = nil
+            request.stderrCapture = .bounded(head: 2_048, tail: 2_048)
+            let result: SubprocessResult
+            do {
+                result = try await SubprocessRunner.run(request)
+            } catch {
+                return .failed("xcodebuild failed to start.")
+            }
+            if result.cancelled || Task.isCancelled { return .failed("Cancelled.") }
+            if result.exit.succeeded {
+                guard let parsed = (try? JSONSerialization.jsonObject(with: result.stdout.data)) as? [String: Any] else {
+                    failure = .failed("xcodebuild did not print index settings.")
+                    continue
+                }
+                settings.merge(parsed) { first, _ in first }
+            } else {
+                let detail = result.stderr.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                failure = .failed(
+                    "xcodebuild exited with status \(result.exit.status). \(detail)".trimmingCharacters(in: .whitespaces))
+            }
         }
-        if result.cancelled || Task.isCancelled { return .failed("Cancelled.") }
-        guard result.exit.succeeded else {
-            let detail = result.stderr.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return .failed("xcodebuild exited with status \(result.exit.status). \(detail)".trimmingCharacters(in: .whitespaces))
-        }
+        if settings.isEmpty, let failure { return failure }
+        let output = (try? JSONSerialization.data(withJSONObject: settings)) ?? Data()
 
-        let model = try? IDEXcodeProjectModel.load(projectURL: project)
+        let model = try? IDEXcodeProjectModel.load(root: root)
         let targetOrder = (model?.targets ?? []).sorted { ($0.kind == .test ? 1 : 0) < ($1.kind == .test ? 1 : 0) }.map(\.name)
         let folder = directory(for: root, caches: caches)
         let database: IDEXcodeIndexSettings.Database
         do {
             database = try IDEXcodeIndexSettings.database(
-                from: result.stdout.data, projectRoot: root, responseFileDirectory: folder, targetOrder: targetOrder
+                from: output, projectRoot: root, responseFileDirectory: folder, targetOrder: targetOrder
             )
         } catch IDEXcodeIndexSettings.Failure.noSwiftFiles {
             return .unavailable("The project has no Swift sources.")

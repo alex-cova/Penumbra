@@ -150,6 +150,7 @@ final class SwiftInspectionWalker: SyntaxVisitor {
         checkIdenticalOperands(node)
         checkCountIsZero(node)
         checkFirstWhereNil(node)
+        checkStoredClosureCycle(node)
         return .visitChildren
     }
 
@@ -162,6 +163,9 @@ final class SwiftInspectionWalker: SyntaxVisitor {
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
         checkLeftoverPrint(node)
         checkExplicitInit(node)
+        checkBlockingCall(node)
+        checkRetainingCall(node)
+        checkUnstableIdentity(node)
         return .visitChildren
     }
 
@@ -206,6 +210,8 @@ final class SwiftInspectionWalker: SyntaxVisitor {
         checkUnusedPrivate(variable: node)
         checkDelegateNotWeak(node)
         checkRedundantOptionalInitialization(node)
+        checkSwiftUIState(node)
+        checkUnstableIdentity(node)
         checkMemberNameCase(variable: node)
         return .visitChildren
     }

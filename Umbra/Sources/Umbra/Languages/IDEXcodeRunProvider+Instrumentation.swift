@@ -151,10 +151,10 @@ extension IDEXcodeRunProvider {
             workspace.reportRunProblem("Xcode is busy; wait for it or stop it first.")
             return
         }
-        let scheme = selectedScheme ?? target
         Task { [weak self] in
             guard let self else { return }
             guard await self.xcode.ensureTrusted() else { return }
+            let scheme = await self.programScheme(for: target) ?? target
             self.buildProduct(scheme: scheme, target: target) { [weak self] binary in
                 guard let binary else {
                     self?.workspace?.reportRunProblem("The Release build did not produce a program to profile.")
@@ -189,13 +189,13 @@ extension IDEXcodeRunProvider {
         let build = IDEXcodeInvocation(
             title: "xcodebuild \(action) -scheme \(scheme)",
             arguments: XcodeTestCommand.buildArguments(
-                project: model.projectURL, scheme: scheme, configuration: configuration,
+                project: model.projectURL, workspace: model.workspaceURL, scheme: scheme, configuration: configuration,
                 derivedDataPath: derivedData, destination: destination, action: action)
         )
         let settings = IDEXcodeInvocation(
             title: "xcodebuild -showBuildSettings -scheme \(scheme)",
             arguments: XcodeTestCommand.showBuildSettingsArguments(
-                project: model.projectURL, scheme: scheme, configuration: configuration,
+                project: model.projectURL, workspace: model.workspaceURL, scheme: scheme, configuration: configuration,
                 derivedDataPath: derivedData, destination: destination,
                 action: action == "build" ? nil : action),
             collectsDiagnostics: false
@@ -232,10 +232,13 @@ extension IDEXcodeRunProvider {
                     self?.workspace?.openSwiftProfile(trace: trace, title: "Profile: \(name)", root: root)
                     IDESwiftRunProvider.pruneProfiles(in: IDESwiftRunProvider.profileFolder(for: root), keeping: folder.lastPathComponent)
                 }
+                let settings = self?.launchSettings(for: name) ?? IDESwiftLaunchSettings()
                 session.start(IDEProcessLaunch(
                     executable: xcrun,
-                    arguments: SwiftProfileCommand.recordArguments(trace: trace, executable: binary),
-                    workingDirectory: root, environment: environment,
+                    arguments: SwiftProfileCommand.recordArguments(
+                        trace: trace, executable: binary, arguments: settings.programArguments,
+                        environment: settings.environmentVariables),
+                    workingDirectory: settings.directory(package: root), environment: environment,
                     displayCommand: "xctrace record --template '\(SwiftProfileCommand.template)' --launch -- \(binary.lastPathComponent)"
                 ))
             }

@@ -13,12 +13,12 @@ public enum XcodeTestCommand {
     /// [-only-testing <target>[/<class>[/<method>]]]…`, as the plan fixed it. Nothing is written
     /// into the project: the build and the bundle both live in the cache.
     public static func testArguments(
-        project: URL? = nil, scheme: String, destination: String? = nil,
+        project: URL? = nil, workspace: URL? = nil, scheme: String, destination: String? = nil,
         derivedDataPath: URL? = nil, resultBundlePath: URL? = nil,
         tests: [String] = [], coverage: Bool = false
     ) -> [String] {
         var arguments = ["test"]
-        if let project { arguments += ["-project", project.path] }
+        arguments += containerArguments(project: project, workspace: workspace)
         arguments += ["-scheme", scheme]
         if let destination { arguments += ["-destination", destination] }
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
@@ -28,10 +28,17 @@ public enum XcodeTestCommand {
         return arguments
     }
 
+    /// `-workspace` when there is one (it brings in its other projects), else `-project`.
+    public static func containerArguments(project: URL?, workspace: URL?) -> [String] {
+        if let workspace { return ["-workspace", workspace.path] }
+        if let project { return ["-project", project.path] }
+        return []
+    }
+
     /// The schemes `xcodebuild -list -json` knows, in its order.
     public static func schemes(from output: Data) -> [String] {
         guard let json = try? JSONSerialization.jsonObject(with: output) as? [String: Any],
-              let project = json["project"] as? [String: Any],
+              let project = (json["workspace"] ?? json["project"]) as? [String: Any],
               let schemes = project["schemes"] as? [String] else { return [] }
         return schemes
     }
@@ -40,11 +47,11 @@ public enum XcodeTestCommand {
     /// -derivedDataPath <cache> build`: a build into the cache, Release for Profile and Debug for
     /// Run and Debug. `action` is `build-for-testing` when the test bundle is wanted.
     public static func buildArguments(
-        project: URL? = nil, scheme: String, configuration: String = "Release",
+        project: URL? = nil, workspace: URL? = nil, scheme: String, configuration: String = "Release",
         derivedDataPath: URL? = nil, destination: String? = nil, action: String = "build"
     ) -> [String] {
         var arguments = [action]
-        if let project { arguments += ["-project", project.path] }
+        arguments += containerArguments(project: project, workspace: workspace)
         arguments += ["-scheme", scheme, "-configuration", configuration]
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
         if let destination { arguments += ["-destination", destination] }
@@ -57,11 +64,11 @@ public enum XcodeTestCommand {
     /// for Profile. The configuration and cache must match the build, or the settings answer
     /// with the default location.
     public static func showBuildSettingsArguments(
-        project: URL? = nil, scheme: String, configuration: String = "Release",
+        project: URL? = nil, workspace: URL? = nil, scheme: String, configuration: String = "Release",
         derivedDataPath: URL? = nil, destination: String? = nil, action: String? = nil
     ) -> [String] {
         var arguments: [String] = []
-        if let project { arguments += ["-project", project.path] }
+        arguments += containerArguments(project: project, workspace: workspace)
         arguments += ["-scheme", scheme, "-configuration", configuration]
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
         if let destination { arguments += ["-destination", destination] }

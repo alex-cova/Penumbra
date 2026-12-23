@@ -155,6 +155,12 @@ protocol IDERunProvider: AnyObject {
     /// The gutter's Run with Coverage or Profile item for one ``IDERunnableLocation``.
     func run(_ document: IDERunDocument, location: IDERunnableLocation, instrumentation: JavaRunInstrumentation)
 
+    /// The programs the run picker offers besides the run configurations (a Swift package's or
+    /// Xcode project's executables).
+    var programNames: [String] { get }
+    func runProgram(named name: String, mode: IDERunMode)
+    func editProgramSettings(_ program: String)
+
     /// Something this provider started that is not a Run-tab session is still going (a Gradle task).
     var hasActiveWork: Bool { get }
     /// Stop: cancels what is starting or going.
@@ -165,6 +171,9 @@ protocol IDERunProvider: AnyObject {
 
 extension IDERunProvider {
     func projectTasksDidFinish(_ report: IDEProjectTaskReport) {}
+    var programNames: [String] { [] }
+    func runProgram(named name: String, mode: IDERunMode) {}
+    func editProgramSettings(_ program: String) {}
     func runnableLocations(in document: IDERunDocument) async -> [IDERunnableLocation] { [] }
     func run(_ document: IDERunDocument, location: IDERunnableLocation, mode: IDERunMode) {
         run(document, mode: mode)

@@ -16,10 +16,10 @@ struct IDERunMenu: View {
     var body: some View {
         Button("Run Last Configuration", action: { workspace?.run.runLastRunConfiguration() })
             .menuShortcut(.runLastConfiguration, in: preset)
-            .disabled(workspace?.run.lastRunConfiguration == nil)
+            .disabled(!(workspace?.run.canRunLast ?? false))
         Button("Debug Last Configuration", action: { workspace?.run.debugLastConfiguration() })
             .menuShortcut(.debugLastConfiguration, in: preset)
-            .disabled(workspace?.run.lastRunConfiguration == nil)
+            .disabled(!(workspace?.run.canRunLast ?? false))
         Button("Run in Context", action: { workspace?.run.runInContext(debug: false) })
             .menuShortcut(.runInContext, in: preset)
         Button("Debug in Context", action: { workspace?.run.runInContext(debug: true) })

@@ -118,6 +118,33 @@ final class DAPBreakpointOptionsTests: XCTestCase {
         XCTAssertTrue(program.isRunning)
     }
 
+    /// Launch Settings' variables reach the program, and what it inherited stays.
+    func testEnvironmentVariablesAreAddedToTheLaunchedProgram() async throws {
+        let adapter = try await requireAdapter()
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("umbra-dap-env-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("main.swift")
+        try """
+        import Foundation
+        let values = ProcessInfo.processInfo.environment
+        print("added=\\(values["UMBRA_ADDED"] ?? "no") home=\\(values["HOME"] != nil)")
+        """.write(to: source, atomically: true, encoding: .utf8)
+        let binary = root.appendingPathComponent("env")
+        try await LLDBDAPSpike.compileExecutable(source: source, binary: binary)
+        let settings = IDESwiftLaunchSettings(environment: "UMBRA_ADDED='two words' broken =x")
+
+        let session = DAPDebugSession()
+        defer { session.stop() }
+        await session.launch(
+            adapterPath: adapter, program: binary, workingDirectory: root, lineBreakpoints: [:],
+            environment: settings.environmentVariables)
+        try await wait("the end of the program", session) { $0.state == .terminated }
+        try await wait("its output", session) { Self.log($0).contains("added=") }
+        XCTAssertTrue(Self.log(session).contains("added=two words home=true"), Self.log(session))
+    }
+
     private func requireAdapter() async throws -> String {
         guard ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP"] == "1" else {
             throw XCTSkip("Set UMBRA_LLDB_DAP=1 to run the lldb-dap session")

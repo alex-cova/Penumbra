@@ -134,8 +134,8 @@ final class IDESwiftUIPreviewController {
             // A file in several targets (an app and its extension): the first that is not a test.
             if let name = model.targets(containing: url).first {
                 return IDESwiftUIPreviewPackage(
-                    root: model.projectURL.deletingLastPathComponent(), target: name,
-                    buildSystem: .xcode(project: model.projectURL.path)
+                    root: model.project(of: name).deletingLastPathComponent(), target: name,
+                    buildSystem: .xcode(project: model.project(of: name).path)
                 )
             }
         }

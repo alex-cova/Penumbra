@@ -27,8 +27,23 @@ final class IDEXcodeRunProvider: IDERunProvider {
     /// One identity per program, so a rerun takes over the tab of the last run of it.
     var configurationIDs: [String: UUID] = [:]
 
-    /// The Swift menu's explicit choice; else `scheme()` picks the test target's scheme.
-    var selectedScheme: String?
+    /// The Swift menu's explicit choice, kept per folder on this Mac; else the scheme that runs or
+    /// tests the target is picked.
+    var selectedScheme: String? {
+        get {
+            guard let key = schemeKey else { return nil }
+            return (defaults.dictionary(forKey: Self.schemesKey) as? [String: String])?[key]
+        }
+        set {
+            guard let key = schemeKey else { return }
+            var all = defaults.dictionary(forKey: Self.schemesKey) ?? [:]
+            all[key] = newValue
+            defaults.set(all, forKey: Self.schemesKey)
+        }
+    }
+
+    static let schemesKey = "umbra.xcode.scheme"
+    private var schemeKey: String? { xcode.rootURL?.standardizedFileURL.path }
     /// The passing run's result bundle, kept for the coverage step. Cleared when a new run starts.
     private(set) var lastResultBundle: URL?
     /// Sortable run IDs double as bundle names, so pruning keeps the newest ten.
@@ -69,7 +84,10 @@ final class IDEXcodeRunProvider: IDERunProvider {
         guard let root = xcode.rootURL else { return nil }
         let environment = xcode.launchEnvironment
         guard let xcodebuild = IDEXcodeProjectSystem.resolveXcodebuild(environment: environment) else { return nil }
-        var request = SubprocessRequest(executable: xcodebuild, arguments: ["-list", "-json"])
+        let container = xcode.model.map {
+            XcodeTestCommand.containerArguments(project: $0.projectURL, workspace: $0.workspaceURL)
+        } ?? []
+        var request = SubprocessRequest(executable: xcodebuild, arguments: ["-list", "-json"] + container)
         request.workingDirectory = root
         request.environment = environment ?? ProcessInfo.processInfo.environment
         request.timeout = .seconds(60)
@@ -81,13 +99,13 @@ final class IDEXcodeRunProvider: IDERunProvider {
         }
     }
 
-    /// The scheme tests run with: the Swift menu's explicit choice, else the scheme named like a
-    /// test target, else the first listed scheme.
-    private func scheme() async -> String? {
-        if let selectedScheme { return selectedScheme }
-        let schemes = await schemes()
-        let testTargets = Set(xcode.model?.targets.filter { $0.kind == .test }.map(\.name) ?? [])
-        return schemes.first { testTargets.contains($0) } ?? schemes.first
+    /// The scheme tests run with: the one that tests the target `filters` name, else any test
+    /// target.
+    private func scheme(testing filters: [String]) async -> String? {
+        var targets = Set(filters.compactMap { $0.split(separator: "/").first.map(String.init) })
+        if targets.isEmpty { targets = Set(xcode.model?.targets.filter { $0.kind == .test }.map(\.name) ?? []) }
+        return IDEXcodeScheme.forTests(
+            of: targets, picked: selectedScheme, listed: await schemes(), files: xcode.model?.schemes ?? [])
     }
 
     // MARK: Availability
@@ -106,6 +124,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
         if let url, let target = model.targets(containing: url).first(where: programs.contains) {
             return .program(target: target)
         }
+        if let picked = workspace?.run.pickedProgram(of: id), programs.contains(picked) { return .program(target: picked) }
         if programs.count == 1 { return .program(target: programs[0]) }
         return nil
     }
@@ -319,7 +338,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
     /// The run itself. Rerun goes through here so Rerun Failed never replaces the explicit run
     /// that Rerun repeats.
     private func startRun(title: String, filters: [String], coverage: Bool) {
-        guard let workspace, let root = xcode.rootURL, let project = xcode.model?.projectURL else { return }
+        guard let workspace, let root = xcode.rootURL, let model = xcode.model else { return }
         if xcode.isRunningTasks {
             workspace.reportRunProblem("Xcode is busy; wait for it or stop it first.")
             return
@@ -332,7 +351,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
         Task { [weak self] in
             guard let self, let workspace = self.workspace else { return }
             guard await self.xcode.ensureTrusted() else { return }
-            guard let scheme = await self.scheme() else {
+            guard let scheme = await self.scheme(testing: filters) else {
                 workspace.reportRunProblem("This project has no scheme to test.")
                 return
             }
@@ -344,7 +363,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
                 title: "xcodebuild test -scheme \(scheme)" + (coverage ? " -enableCodeCoverage YES" : "")
                     + " " + filters.joined(separator: " "),
                 arguments: XcodeTestCommand.testArguments(
-                    project: project, scheme: scheme, destination: "platform=macOS",
+                    project: model.projectURL, workspace: model.workspaceURL, scheme: scheme, destination: "platform=macOS",
                     derivedDataPath: derivedData, resultBundlePath: bundle,
                     tests: filters, coverage: coverage)
             )

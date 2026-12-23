@@ -42,7 +42,11 @@ struct TieredCompletionProvider: CompletionProvider {
                 continuation.yield(CompletionUpdate(items: fast, isFinished: false))
                 let semantic = await items(from: highest, context: context)
                 if Task.isCancelled { return }
-                continuation.yield(CompletionUpdate(items: semantic, isFinished: true))
+                // The top tier's list replaces the ones below, except their templates: a server
+                // offers none, and `expr.if` must not vanish when it answers.
+                let offered = Set(semantic.filter { $0.kind == .snippet }.map(\.label))
+                let templates = fast.filter { $0.kind == .snippet && !offered.contains($0.label) }
+                continuation.yield(CompletionUpdate(items: semantic + templates, isFinished: true))
             }
             continuation.onTermination = { _ in task.cancel() }
         }
