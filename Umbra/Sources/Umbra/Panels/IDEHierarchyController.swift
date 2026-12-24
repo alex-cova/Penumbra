@@ -12,6 +12,8 @@ protocol IDEHierarchyHost: IDEEditorAccess {
     @discardableResult
     func openNavigationLocation(_ location: Location) -> Bool
     func showBottomTab(_ tab: IDEBottomPanelTab)
+    /// Shows `tab` with the keyboard in it.
+    func showAndFocusBottomTab(_ tab: IDEBottomPanelTab)
     func deselectBottomTab(_ tab: IDEBottomPanelTab)
     func isBottomTabAvailable(_ tab: IDEBottomPanelTab) -> Bool
 }
@@ -75,7 +77,7 @@ final class IDEHierarchyController {
         guard let textView else { return true }
         let source = textView.text
         let offset = textView.selectedRange.location
-        Task { [weak self] in
+        Task { [weak self, weak textView] in
             let root = await provider.rootItem(source: source, fileURL: url, utf16Offset: offset)
             guard let self else { return }
             if let root {
@@ -83,9 +85,18 @@ final class IDEHierarchyController {
             } else {
                 self.typeHierarchy.show(message: kind == .method ? "No method at the caret" : "No type at the caret")
             }
-            self.host?.showBottomTab(.typeHierarchy)
+            self.reveal(.typeHierarchy, movesKeyboard: textView?.selectedRange.location == offset)
         }
         return true
+    }
+
+    /// The tree takes the keyboard unless the user went on in the editor while it was being resolved.
+    private func reveal(_ tab: IDEBottomPanelTab, movesKeyboard: Bool) {
+        if movesKeyboard {
+            host?.showAndFocusBottomTab(tab)
+        } else {
+            host?.showBottomTab(tab)
+        }
     }
 
     private func typeHierarchyProvider(kind: IDETypeHierarchyStore.Kind, language: String?) -> (any TypeHierarchyProviding)? {
@@ -154,7 +165,7 @@ final class IDEHierarchyController {
         guard let textView else { return true }
         let source = textView.text
         let offset = textView.selectedRange.location
-        Task { [weak self] in
+        Task { [weak self, weak textView] in
             let root = await provider.rootItem(source: source, fileURL: url, utf16Offset: offset)
             guard let self else { return }
             if let root {
@@ -162,7 +173,7 @@ final class IDEHierarchyController {
             } else {
                 self.callHierarchy.show(message: "No method or field at the caret")
             }
-            self.host?.showBottomTab(.callHierarchy)
+            self.reveal(.callHierarchy, movesKeyboard: textView?.selectedRange.location == offset)
         }
         return true
     }

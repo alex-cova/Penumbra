@@ -54,6 +54,6 @@ extension IDEWorkspace {
         let lastOffset = range.length > 0 ? max(range.location, NSMaxRange(range) - 1) : range.location
         let last = textView.textLocation(at: lastOffset)?.lineNumber ?? first
         gitStatus.showLineHistory(path: url.path, startLine: first + 1, endLine: max(first, last) + 1)
-        bottomTabs.show(.sourceControl)
+        bottomTabs.showAndFocus(.sourceControl)
     }
 }

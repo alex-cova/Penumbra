@@ -9,11 +9,13 @@ final class IDEHierarchyControllerTests: XCTestCase {
         var activeLanguageIdentifier: String? = "plain"
         let languages = LanguageServiceRegistry(services: [])
         var shown: [IDEBottomPanelTab] = []
+        var focused: [IDEBottomPanelTab] = []
         var deselected: [IDEBottomPanelTab] = []
         weak var controller: IDEHierarchyController?
 
         func openNavigationLocation(_ location: Location) -> Bool { true }
         func showBottomTab(_ tab: IDEBottomPanelTab) { shown.append(tab) }
+        func showAndFocusBottomTab(_ tab: IDEBottomPanelTab) { focused.append(tab) }
         func deselectBottomTab(_ tab: IDEBottomPanelTab) { deselected.append(tab) }
         func isBottomTabAvailable(_ tab: IDEBottomPanelTab) -> Bool {
             guard let controller else { return false }

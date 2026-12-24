@@ -95,6 +95,8 @@ struct IDEUsagesPanel: View {
                 }
                 .focusable()
                 .focused($isListFocused)
+                // On the list, not the tab: while the first search runs there is nothing to focus.
+                .ideBottomTabFocus(on: $isListFocused)
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleListKey(press, flat: flat)
                 }
@@ -105,7 +107,6 @@ struct IDEUsagesPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .ideBottomTabFocus(on: $isListFocused)
     }
 
     private func handleListKey(_ press: KeyPress, flat: [Location]) -> KeyPress.Result {

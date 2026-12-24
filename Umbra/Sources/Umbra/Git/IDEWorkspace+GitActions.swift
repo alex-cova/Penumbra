@@ -34,7 +34,7 @@ extension IDEWorkspace {
             return
         }
         gitStatus.showFileHistory(path: url.path)
-        bottomTabs.show(.sourceControl)
+        bottomTabs.showAndFocus(.sourceControl)
     }
 
     /// Whether the active file shows the blame column (drives the menu title).

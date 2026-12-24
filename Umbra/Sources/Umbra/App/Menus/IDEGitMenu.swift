@@ -82,7 +82,7 @@ struct IDEGitMenu: View {
         }
         .disabled(!(workspace?.gitStatus.isRepository ?? false))
         Divider()
-        Button("Show Source Control", action: { workspace?.showSourceControl() })
+        Button("Show Source Control", action: { workspace?.sidebar.showAndFocusSidebarTab(.changes) })
             .disabled(!(workspace?.gitStatus.isRepository ?? false))
         IDEMenuContributions(menu: .git, ref: ref)
     }

@@ -36,6 +36,10 @@ extension IDEWorkspace: IDEBottomPanelHost {
         bottomTabs.show(tab)
     }
 
+    func showAndFocusBottomTab(_ tab: IDEBottomPanelTab) {
+        bottomTabs.showAndFocus(tab)
+    }
+
     // MARK: - Closing tabs that are window state
 
     func closeUsages() {

@@ -116,7 +116,7 @@ extension IDEWorkspace {
                     return
                 }
                 usages.show(result.locations)
-                bottomTabs.show(.usages)
+                bottomTabs.showAndFocus(.usages)
                 model.finish("\(result.count) match\(result.count == 1 ? "" : "es") in \(result.files) file\(result.files == 1 ? "" : "s")"
                     + (result.isTruncated ? " (stopped at the limit)" : "") + ".")
                 dismissStructuralSearch()

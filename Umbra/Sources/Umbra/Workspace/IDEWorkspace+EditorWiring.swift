@@ -35,7 +35,7 @@ extension IDEWorkspace {
                 return
             }
             self.usages.beginSearch(cancel: cancel)
-            self.bottomTabs.show(.usages)
+            self.bottomTabs.showAndFocus(.usages)
         }
         host.intelligenceController?.onNavigationSearchFinished = { [weak self] kind in
             guard kind == .references else {
