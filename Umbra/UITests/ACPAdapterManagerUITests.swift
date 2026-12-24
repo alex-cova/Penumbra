@@ -212,10 +212,13 @@ final class ACPAdapterManagerUITests: XCTestCase {
         ui.sendMessage("umbra-fixture:edit")
         XCTAssertTrue(ui.text(containing: "wrote note.txt").waitForExistence(timeout: 30))
         // The card's file list starts closed.
-        let files = ui.wait(ACPUIID.changes, timeout: 15).disclosureTriangles.firstMatch
+        let card = ui.wait(ACPUIID.changes, timeout: 15)
+        let files = card.disclosureTriangles.firstMatch
         XCTAssertTrue(files.waitForExistence(timeout: 5), "the changes card has no Files disclosure")
-        // The element spans the label too, and only the triangle at its leading edge opens the list.
-        files.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 6, dy: 0)).click()
+        // Only the triangle opens the list, and the element's frame starts well left of it, over the
+        // pane divider. The triangle lines up with the leading edge of the card's first button.
+        let triangle = card.buttons["Review Changes"].frame.minX + 5 - files.frame.minX
+        files.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: triangle, dy: 0)).click()
         let change = ui.wait(ACPUIID.change("note.txt"), timeout: 15)
         XCTAssertEqual(change.label, "Show changes in note.txt")
         change.click()
