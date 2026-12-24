@@ -175,6 +175,56 @@ struct LiveConnectionLossTests {
         await session.disconnect()
     }
 
+    @Test(arguments: Server.allCases)
+    func aCommitCutShortIsNotReportedAsCancelledOrFailed(_ server: Server) async throws {
+        for isTyped in [true, false] {
+            var login = try SQLURLs.parse(try #require(environment[server.rawValue]))
+            let relay = try FreezableRelay(to: login.port)
+            defer { relay.stop() }
+            login.port = relay.port
+            let session = try await SQLSession.connect(login: login, readOnly: false)
+            await session.setCancelDeliveryLimit(.milliseconds(300))
+            try await session.beginTransaction()
+            relay.freeze()
+            let commit = Task {
+                if isTyped { _ = try await session.query("COMMIT") } else { try await session.endTransaction(commit: true) }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            await session.cancelRunning()
+            let error = await failure { try await commit.value }
+            #expect(error as? DatabaseError == .commitUnconfirmed, "got \(String(describing: error))")
+            await session.disconnect()
+        }
+    }
+
+    /// Two connections that wait for each other: the server ends one whole transaction, and what
+    /// its owner runs next must not commit on its own.
+    @Test func aMySQLDeadlockOnlyAllowsARollback() async throws {
+        let first = try await connect(.mysql), second = try await connect(.mysql)
+        _ = try await first.query("DROP TABLE IF EXISTS loss_probe_lock")
+        _ = try await first.query("CREATE TABLE loss_probe_lock (id INT PRIMARY KEY, n INT) ENGINE=InnoDB")
+        _ = try await first.query("INSERT INTO loss_probe_lock VALUES (1, 0), (2, 0)")
+        try await first.beginTransaction()
+        try await second.beginTransaction()
+        _ = try await first.query("UPDATE loss_probe_lock SET n = 1 WHERE id = 1")
+        _ = try await second.query("UPDATE loss_probe_lock SET n = 1 WHERE id = 2")
+        let waiting = Task { try await first.query("UPDATE loss_probe_lock SET n = 1 WHERE id = 2") }
+        try await Task.sleep(for: .milliseconds(200))
+        let secondError = await failure { try await second.query("UPDATE loss_probe_lock SET n = 1 WHERE id = 1") }
+        let firstError = await failure { try await waiting.value }
+        #expect((firstError == nil) != (secondError == nil), "exactly one is the victim")
+        let victim = firstError == nil ? second : first, other = firstError == nil ? first : second
+        #expect(await victim.transactionState() == .aborted)
+        await #expect(throws: DatabaseError.self) { try await victim.query("INSERT INTO loss_probe_lock VALUES (3, 0)") }
+        await #expect(throws: DatabaseError.self) { try await victim.endTransaction(commit: true) }
+        try await victim.endTransaction(commit: false)
+        #expect(await victim.transactionState() == .none)
+        try await other.endTransaction(commit: true)
+        _ = try await first.query("DROP TABLE loss_probe_lock")
+        await first.disconnect()
+        await second.disconnect()
+    }
+
     /// MySQL undoes the statement that failed and keeps the transaction (PostgreSQL does not).
     @Test func aFailedMySQLStatementKeepsTheTransaction() async throws {
         let session = try await connect(.mysql)

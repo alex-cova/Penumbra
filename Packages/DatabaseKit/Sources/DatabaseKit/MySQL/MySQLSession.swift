@@ -227,6 +227,9 @@ public actor MySQLSession {
                     )
                 }
             } catch {
+                if isConnectionLost, ["COMMIT", "END"].contains(SQLShaping.firstKeyword(in: trimmed) ?? "") {
+                    throw DatabaseError.commitUnconfirmed
+                }
                 if cancelRequested || error is CancellationError {
                     var summary = ExecutionSummary()
                     summary.columns = await store.columns

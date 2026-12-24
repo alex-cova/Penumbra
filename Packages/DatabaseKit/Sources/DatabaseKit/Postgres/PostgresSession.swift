@@ -227,6 +227,9 @@ public actor PostgresSession {
                     try await self.execute(query, into: store, isWrapped: isWrapped, start: start)
                 }
             } catch {
+                if isConnectionLost, ["COMMIT", "END"].contains(SQLShaping.firstKeyword(in: trimmed) ?? "") {
+                    throw DatabaseError.commitUnconfirmed
+                }
                 if cancelRequested || error is CancellationError {
                     // A cancelled statement is an outcome, not a failure.
                     var summary = ExecutionSummary()
