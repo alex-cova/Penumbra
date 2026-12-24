@@ -139,6 +139,9 @@ extension IDEWorkspace {
         configureBlame()
         changeMarkers.onChangeClicked = { [weak self] textView, click in self?.showChangePopover(click, in: textView) }
         inspections.onChange = { [weak self] in self?.javaInspectionPreferencesChanged() }
+        inspections.onSaveFailure = { [weak self] error in
+            self?.notifications.post("Couldn't save the project's inspection profile", detail: error.localizedDescription, severity: .error)
+        }
         gitStatus.codeAnalysisProvider = { [weak self] files in await self?.analyzeForCommit(files) }
         applyLaunchConfiguration()
         configureDiskSync()

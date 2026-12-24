@@ -17,6 +17,8 @@ final class IDEWorkspaceInspections {
     @ObservationIgnored let store: IDEInspectionProfiles
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored var onChange: (() -> Void)?
+    /// The project's profile file could not be written or removed.
+    @ObservationIgnored var onSaveFailure: ((Error) -> Void)?
 
     /// A rule the Settings pane should show (from "Edit inspection settings" on ⌥↩ or a result).
     var focusedRuleCode: String?
@@ -110,7 +112,7 @@ final class IDEWorkspaceInspections {
         case .project:
             guard let root else { return }
             projectProfile = profile
-            try? IDEInspectionProfiles.writeProjectProfile(profile, root: root)
+            writeProjectProfile(profile, root: root)
         case .global:
             store.save(profile)
         }
@@ -123,9 +125,17 @@ final class IDEWorkspaceInspections {
         var profile = store.profile(named: name ?? store.selectedName) ?? store.defaultProfile
         profile.name = "Project"
         projectProfile = profile
-        try? IDEInspectionProfiles.writeProjectProfile(profile, root: root)
+        writeProjectProfile(profile, root: root)
         setPrefersGlobal(false)
         onChange?()
+    }
+
+    private func writeProjectProfile(_ profile: JavaInspectionProfile, root: URL) {
+        do {
+            try IDEInspectionProfiles.writeProjectProfile(profile, root: root)
+        } catch {
+            onSaveFailure?(error)
+        }
     }
 
     /// Saves the project's profile as a global one.
@@ -139,7 +149,14 @@ final class IDEWorkspaceInspections {
     /// Removes the project's profile file; the window goes back to the global profile.
     func removeProjectProfile() {
         guard let root, projectProfile != nil else { return }
-        try? FileManager.default.removeItem(at: IDEInspectionProfiles.projectFileURL(root: root))
+        do {
+            try FileManager.default.removeItem(at: IDEInspectionProfiles.projectFileURL(root: root))
+        } catch CocoaError.fileNoSuchFile {
+            // Already gone, which is what was asked for.
+        } catch {
+            onSaveFailure?(error)
+            return
+        }
         projectProfile = nil
         setPrefersGlobal(false)
         onChange?()

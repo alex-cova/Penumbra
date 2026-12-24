@@ -156,6 +156,23 @@ final class IDEInspectionProfilesTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(inspections.activeSource, .global("Default"))
     }
 
+    func testAFailedSaveOfTheProjectFileIsReported() throws {
+        let root = directory.appendingPathComponent("blocked")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // A file where the profile's folder has to go.
+        try Data().write(to: IDEInspectionProfiles.projectFileURL(root: root).deletingLastPathComponent())
+        let inspections = IDEWorkspaceInspections(store: makeStore(), defaults: suite)
+        var failures = 0
+        inspections.onSaveFailure = { _ in failures += 1 }
+        inspections.setRoot(root)
+
+        inspections.copyToProject()
+        XCTAssertEqual(failures, 1)
+        inspections.edit { $0.setEnabled(false, for: .systemOutErr) }
+        XCTAssertEqual(failures, 2)
+        XCTAssertFalse(inspections.activeProfile.isEnabled(.systemOutErr), "the choice still holds in this window")
+    }
+
     func testProjectFileIsReadableAndStableOnDisk() throws {
         let root = directory.appendingPathComponent("p2")
         var profile = JavaInspectionProfile.standard(name: "Project")
