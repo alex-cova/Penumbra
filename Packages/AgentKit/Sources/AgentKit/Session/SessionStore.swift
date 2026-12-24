@@ -107,6 +107,7 @@ public struct SessionSummary: Sendable, Equatable, Identifiable {
 /// file contents, so they stay on this Mac, readable by the user alone.
 public struct SessionStore: Sendable {
     public let directory: URL
+    private let summaries = SessionSummaryCache()
 
     public init(directory: URL) {
         self.directory = directory
@@ -214,6 +215,9 @@ public struct SessionStore: Sendable {
         let url = file(snapshot.id, in: snapshot.projectRoot)
         try encoder.encode(snapshot).write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        // A host lists its history after every save, so the file just written need not be read back.
+        // One this build could not read is left to `list` to skip.
+        summaries.set(snapshot.version <= SessionSnapshot.currentVersion ? Self.summary(of: snapshot) : nil, for: url)
     }
 
     /// `nil` when the file is missing, unreadable, or from a newer version this build can't read.
@@ -222,7 +226,8 @@ public struct SessionStore: Sendable {
         return decode(data)
     }
 
-    /// Newest first. A file that can't be read is skipped, not fatal.
+    /// Newest first. A file that can't be read is skipped, not fatal. Conversations can be large and
+    /// a host lists them after every save, so only files written since the last listing are read.
     public func list(projectRoot: String) -> [SessionSummary] {
         let folder = projectDirectory(for: projectRoot)
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
@@ -265,15 +270,25 @@ public struct SessionStore: Sendable {
     }
 
     private func summary(at url: URL) -> SessionSummary? {
-        guard let data = try? Data(contentsOf: url), let snapshot = decode(data) else { return nil }
-        return SessionSummary(
-            id: snapshot.id, title: snapshot.title, updatedAt: snapshot.updatedAt,
+        summaries.summary(for: url) {
+            guard let data = try? Data(contentsOf: url), let snapshot = decode(data) else { return nil }
+            return Self.summary(of: snapshot)
+        }
+    }
+
+    /// What `list` shows for `snapshot`. The date is kept to the second, as the file keeps it.
+    private static func summary(of snapshot: SessionSnapshot) -> SessionSummary {
+        SessionSummary(
+            id: snapshot.id, title: snapshot.title,
+            updatedAt: Date(timeIntervalSince1970: snapshot.updatedAt.timeIntervalSince1970.rounded(.down)),
             messageCount: snapshot.items.reduce(into: 0) { count, item in if item.isUserTurn { count += 1 } },
-            cost: Self.cost(in: snapshot.host), projectRoot: snapshot.projectRoot)
+            cost: cost(in: snapshot.host), projectRoot: snapshot.projectRoot)
     }
 
     public func delete(_ id: UUID, projectRoot: String) {
-        try? FileManager.default.removeItem(at: file(id, in: projectRoot))
+        let url = file(id, in: projectRoot)
+        try? FileManager.default.removeItem(at: url)
+        summaries.set(nil, for: url)
         deleteImages(sessionID: id, projectRoot: projectRoot)
     }
 
