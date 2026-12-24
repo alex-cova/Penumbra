@@ -40,7 +40,7 @@ final class DeletionScenarioTests: XCTestCase {
 
     func testBackspaceOnASelectedOpenerLeavesItsCloser() {
         let pairs: (TextView) -> Void = {
-            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")")]
+            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
             $0.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
         }
         assertScenario("f«(»)", "f|)", configure: pairs) { $0.deleteBackward() }
@@ -55,14 +55,14 @@ final class DeletionScenarioTests: XCTestCase {
 
     func testBackspaceBetweenPairsAtEveryCaretDeletesBothHalves() {
         assertScenario("a(|)\nb(|)\nc|", "a|\nb|\n|", configure: {
-            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")")]
+            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
             $0.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
         }) { $0.deleteBackward() }
     }
 
     func testAnInnerPairAtSeveralCaretsIsDeletedOnce() {
         assertScenario("(|(|))", "|)", configure: {
-            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")")]
+            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
             $0.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
         }) { $0.deleteBackward() }
     }

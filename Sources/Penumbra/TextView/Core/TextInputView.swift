@@ -878,6 +878,7 @@ final class TextInputView: EditorView {
         }
         set {
             if newValue != stringView.string {
+                forgetPositionsInReplacedText()
                 stringView.string = newValue
                 lineManager.rebuild()
                 if let oldSelectedRange = selection {
@@ -1107,6 +1108,13 @@ final class TextInputView: EditorView {
     var lineEndings: LineEnding = .lf
     var defaultLineEndings: LineEnding = .lf
     private(set) var isRestoringPreviouslyDeletedText = false
+    /// Whether the change being asked about is a character the user typed. Pasted text, text an input
+    /// method is still composing and a host's own edits are not: they go in as they are, without
+    /// closing a pair, skipping a closer or closing a tag.
+    private(set) var isInsertingTypedText = false
+    /// The carets the last keystroke at several carets left behind. The next one joins its undo step
+    /// only if the carets are still there.
+    private var caretsAfterMultiCaretTyping: SelectionSet?
 
     // MARK: - Private
     var languageMode: InternalLanguageMode = PlainTextInternalLanguageMode() {
@@ -1643,7 +1651,11 @@ final class TextInputView: EditorView {
                 }
                 return
             }
-            let clipboardLines = string.components(separatedBy: lineEndings.symbol)
+            var clipboardLines = prepareTextForInsertion(string).components(separatedBy: lineEndings.symbol)
+            if clipboardLines.count == selections.count + 1, clipboardLines.last?.isEmpty == true {
+                // Whole lines copied elsewhere end with a line break that is not a line of its own.
+                clipboardLines.removeLast()
+            }
             if clipboardLines.count == selections.count {
                 // Clipboard has exactly one line per caret — likely a block-copy. Distribute one
                 // line per caret in top-to-bottom order rather than pasting the whole clipboard
@@ -1663,8 +1675,16 @@ final class TextInputView: EditorView {
                                                         tabWidth: indentStrategy.tabLength, lineBreak: lineEndings.symbol,
                                                         isFollowedByText: !next.isEmpty && !Self.containsLineBreak(next))
             }
-            replace(selectedTextRange, withText: preparedText)
+            replaceAsOwnUndoStep((selectedTextRange as? IndexedRange)?.range ?? NSRange(location: 0, length: 0), withText: preparedText)
         }
+    }
+
+    /// Like ``replace(_:withText:)``, but undone on its own: neither the typing before it nor the typing after
+    /// it belongs to the same step.
+    func replaceAsOwnUndoStep(_ range: NSRange, withText text: String) {
+        timedUndoManager.endUndoGrouping()
+        replace(IndexedRange(range), withText: text)
+        timedUndoManager.endUndoGrouping()
     }
 
     /// Re-indent multi-line pastes to the caret's line (off by default; Umbra turns it on).
@@ -1688,9 +1708,9 @@ final class TextInputView: EditorView {
         } else if multiSelectionController.hasMultipleSelections {
             copyAllSelections()
             insertTextAtAllSelections("")
-        } else if let selectedTextRange = selectedTextRange, let text = text(in: selectedTextRange) {
+        } else if let selection, let text = text(in: selection) {
             EditorPasteboard.general.string = text
-            replace(selectedTextRange, withText: "")
+            replaceAsOwnUndoStep(selection, withText: "")
         }
     }
 
@@ -1810,6 +1830,13 @@ final class TextInputView: EditorView {
                 NSRange(location: prefix, length: newLength - prefix - suffix))
     }
 
+    /// Drops what refers to places in text that is about to be replaced as a whole.
+    private func forgetPositionsInReplacedText() {
+        endComposition()
+        snippetSession = nil
+        multiSelectionController.clearHistory()
+    }
+
     func setState(_ state: TextViewState, addUndoAction: Bool = false) {
         if !inlayHints.isEmpty { inlayHints = [] }
         if !supplementaryInlayHints.isEmpty { supplementaryInlayHints = [] }
@@ -1817,6 +1844,7 @@ final class TextInputView: EditorView {
         if layoutManager.hasLineBackgrounds { layoutManager.lineBackgrounds = [] }
         layoutManager.clearGutterAnnotations()
         layoutManager.clearGutterChanges()
+        forgetPositionsInReplacedText()
         syntaxParseGeneration += 1
         let parseGeneration = syntaxParseGeneration
         syntaxParsePolicy = state.parsePolicy
@@ -3629,6 +3657,9 @@ extension TextInputView {
 extension TextInputView {
     func insertText(_ text: String) {
         let preparedText = prepareTextForInsertion(text)
+        let wasInsertingTypedText = isInsertingTypedText
+        isInsertingTypedText = imeMarkedRange == nil
+        defer { isInsertingTypedText = wasInsertingTypedText }
         let traceEnabled = EditorPerformanceTrace.shared.isEnabled
         let insertStart = traceEnabled ? DispatchTime.now().uptimeNanoseconds : 0
         KeystrokeBudgetMetrics.observerPending = traceEnabled
@@ -3795,7 +3826,11 @@ extension TextInputView {
         } else {
             range = currentSelection
         }
-        replace(IndexedRange(range), withText: "")
+        if currentSelection.length > 0 {
+            replaceAsOwnUndoStep(range, withText: "")
+        } else {
+            replace(IndexedRange(range), withText: "")
+        }
     }
 
     /// ⌥⌫ and ⌥⌦ at every caret. As in every other delete, a selection is removed as it is.
@@ -3847,6 +3882,7 @@ extension TextInputView {
             oldLinePosition = lineManager.linePosition(at: oldSelectedRange.location)
         }
         let textEditHelper = TextEditHelper(stringView: stringView, lineManager: lineManager, lineEndings: lineEndings)
+        multiSelectionController.clearHistory()
         let application = textEditHelper.apply(batchReplaceSet)
         if !inlayHints.isEmpty { inlayHints = [] }
         if !supplementaryInlayHints.isEmpty { supplementaryInlayHints = [] }
@@ -3922,8 +3958,12 @@ extension TextInputView {
             timedUndoManager.beginUndoGrouping()
             timedUndoManager.setActionName(L10n.Undo.ActionName.replaceAll)
         }
+        let selectionsAfterUndo = multiSelectionController.current
         timedUndoManager.registerUndo(withTarget: self) { textInputView in
             textInputView.replaceText(in: BatchReplaceSet(replacements: inverseReplacements))
+            if !selectionsAfterUndo.ranges.isEmpty {
+                textInputView.applySelections(selectionsAfterUndo, notifyDelegate: true)
+            }
         }
         timedUndoManager.notePayloadBytes(Self.undoPayloadBytes(for: inverseReplacements))
         if !isNestedInUndoOrRedo {
@@ -4375,6 +4415,13 @@ extension TextInputView {
         if selectionsAfterUndo == nil, selectedRangeAfterUndo == nil, multiSelectionController.hasMultipleSelections {
             selectionsAfterUndo = multiSelectionController.current
         }
+        if caretsAfterMultiCaretTyping != nil {
+            // Back to one caret: what is typed there is not part of the step typed at all of them.
+            caretsAfterMultiCaretTyping = nil
+            if !timedUndoManager.isUndoing, !timedUndoManager.isRedoing {
+                timedUndoManager.endUndoGrouping()
+            }
+        }
         timedUndoManager.beginUndoGrouping()
         timedUndoManager.setActionName(actionName)
         timedUndoManager.registerUndo(withTarget: self) { textInputView in
@@ -4435,13 +4482,14 @@ extension TextInputView {
                 return
             }
             applyMultiCaretInsertions(plans, at: editRanges, originalSelections: originalSelections)
+            caretsAfterMultiCaretTyping = multiSelectionController.current
             return
         }
         guard editRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: text) }) else {
             return
         }
         imeMarkedRange = nil
-        timedUndoManager.beginIsolatedUndoGrouping()
+        beginMultiCaretUndoGrouping(joiningTyping: isInsertingTypedText)
         let primaryIndex = multiSelectionController.primaryIndex
         let coalescing = beginCoalescedUndo(restore: originalSelections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
@@ -4450,14 +4498,29 @@ extension TextInputView {
             appendCaret(at: range.location + text.utf16.count, afterEditChangingLengthBy: text.utf16.count - range.length, to: &newSelections)
         }
         endCoalescedUndo(started: coalescing)
-        timedUndoManager.endUndoGrouping()
+        if !isInsertingTypedText {
+            timedUndoManager.endUndoGrouping()
+        }
         // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
+        if isInsertingTypedText {
+            caretsAfterMultiCaretTyping = multiSelectionController.current
+        }
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.delegate?.textInputViewDidChangeSelection(self)
+        }
+    }
+
+    /// Typing and deleting single characters at several carets group like they do at one: until a pause, or
+    /// until the carets are somewhere else.
+    private func beginMultiCaretUndoGrouping(joiningTyping: Bool) {
+        if joiningTyping, let caretsAfterMultiCaretTyping, caretsAfterMultiCaretTyping == multiSelectionController.current {
+            timedUndoManager.beginUndoGrouping()
+        } else {
+            timedUndoManager.beginIsolatedUndoGrouping()
         }
     }
 
@@ -4517,7 +4580,7 @@ extension TextInputView {
         let primaryIndex = multiSelectionController.primaryIndex
         let edits = plans.contains { $0.replacement != nil }
         if edits {
-            timedUndoManager.beginIsolatedUndoGrouping()
+            beginMultiCaretUndoGrouping(joiningTyping: true)
         }
         let coalescing = edits && beginCoalescedUndo(restore: originalSelections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
@@ -4533,7 +4596,6 @@ extension TextInputView {
         }
         if edits {
             endCoalescedUndo(started: coalescing)
-            timedUndoManager.endUndoGrouping()
         }
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
@@ -4622,8 +4684,11 @@ extension TextInputView {
     private func deleteBackwardAtAllSelections() {
         let selections = multiSelectionController.selections.sorted { $0.location > $1.location }
         var deleteOperations: [(deleteRange: NSRange, caretLocation: Int)] = []
+        // As at one caret: single characters group with the typing around them, larger deletes do not.
+        var deletesSingleCharacters = true
         for selection in selections {
             if selection.length > 0 {
+                deletesSingleCharacters = false
                 deleteOperations.append((selection, selection.location))
                 continue
             }
@@ -4631,11 +4696,13 @@ extension TextInputView {
                 continue
             }
             if let unindent = backspaceUnindentRange(forCaretAt: selection.location) {
+                deletesSingleCharacters = deletesSingleCharacters && unindent.length == 1
                 deleteOperations.append((unindent, unindent.location))
                 continue
             }
             let characterRange = stringView.rangeOfComposedCharacterSequence(at: selection.location - 1)
             let deleteRange = NSRange(location: characterRange.location, length: selection.location - characterRange.location)
+            deletesSingleCharacters = deletesSingleCharacters && deleteRange.length == 1
             deleteOperations.append((includingTrailingPairComponent(deleteRange), deleteRange.location))
         }
         guard !deleteOperations.isEmpty else {
@@ -4653,7 +4720,7 @@ extension TextInputView {
         guard deleteOperations.allSatisfy({ shouldChangeText(in: $0.deleteRange, replacementText: "") }) else {
             return
         }
-        timedUndoManager.beginIsolatedUndoGrouping()
+        beginMultiCaretUndoGrouping(joiningTyping: deletesSingleCharacters)
         let primaryIndex = multiSelectionController.primaryIndex
         let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
@@ -4671,9 +4738,14 @@ extension TextInputView {
             newSelections.appendFinal(selection)
         }
         endCoalescedUndo(started: coalescing)
-        timedUndoManager.endUndoGrouping()
+        if !deletesSingleCharacters {
+            timedUndoManager.endUndoGrouping()
+        }
         // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
+        if deletesSingleCharacters {
+            caretsAfterMultiCaretTyping = multiSelectionController.current
+        }
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }

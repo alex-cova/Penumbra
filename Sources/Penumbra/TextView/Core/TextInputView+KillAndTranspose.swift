@@ -31,7 +31,7 @@ extension TextInputView {
         if isMultiCursorActive {
             replaceRangesAtAllSelections(ranges.map { ($0, "") })
         } else {
-            replace(IndexedRange(ranges[0]), withText: "")
+            replaceAsOwnUndoStep(ranges[0], withText: "")
         }
         Self.lastKill = (ObjectIdentifier(self), selectedRanges, stringView.length)
     }
@@ -51,7 +51,7 @@ extension TextInputView {
         if isMultiCursorActive {
             insertTextAtAllSelections(text)
         } else if let selection {
-            replace(IndexedRange(selection), withText: text)
+            replaceAsOwnUndoStep(selection, withText: text)
         }
     }
 
