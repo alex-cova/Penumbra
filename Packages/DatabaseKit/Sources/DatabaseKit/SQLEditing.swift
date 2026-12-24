@@ -314,10 +314,11 @@ extension SQLSession {
         let statements = try updates.map { try SQLEditStatements.update($0, target: target) }
         let nested = await transactionState().isOpen
         let savepoint = "umbra_submit"
-        func control(_ sql: String) async throws {
+        @Sendable func control(_ sql: String) async throws {
             let store = ResultStore(columns: [])
             defer { Task { await store.close() } }
-            _ = try await execute(sql, parameters: [], into: store)
+            let summary = try await execute(sql, parameters: [], into: store)
+            if summary.wasCancelled { throw CancellationError() }
         }
         if nested { try await control("SAVEPOINT \(savepoint)") } else { try await beginTransaction() }
         var result = SQLMutationResult(rowsAffected: 0, leftTransactionOpen: nested, insertedRowIDs: [:])
@@ -333,6 +334,8 @@ extension SQLSession {
                     throw SQLiteMutationFailure(index: index, message: error.localizedDescription, code: error.code)
                 }
                 await store.close()
+                // A cancelled update has no row count, which must not read as "someone changed it".
+                guard !summary.wasCancelled else { throw CancellationError() }
                 guard summary.affectedRows == 1 else {
                     let query = try SQLEditStatements.current(updates[index], target: target)
                     let current = try await self.query(query.sql, parameters: query.parameters)
@@ -344,12 +347,16 @@ extension SQLSession {
             try Task.checkCancellation()
             if nested { try await control("RELEASE SAVEPOINT \(savepoint)") } else { try await endTransaction(commit: true) }
         } catch {
-            if nested {
-                try? await control("ROLLBACK TO SAVEPOINT \(savepoint)")
-                try? await control("RELEASE SAVEPOINT \(savepoint)")
-            } else {
-                try? await endTransaction(commit: false)
-            }
+            // Unstructured on purpose: a cancelled submit still has to be undone, and in the
+            // cancelled task these statements would be cancelled as they start.
+            await Task {
+                if nested {
+                    try? await control("ROLLBACK TO SAVEPOINT \(savepoint)")
+                    try? await control("RELEASE SAVEPOINT \(savepoint)")
+                } else {
+                    try? await endTransaction(commit: false)
+                }
+            }.value
             throw error
         }
         return result

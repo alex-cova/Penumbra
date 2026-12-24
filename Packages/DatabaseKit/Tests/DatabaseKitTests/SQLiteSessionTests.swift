@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 
 @testable import DatabaseKit
@@ -386,6 +387,29 @@ struct SQLiteCancellationAndConcurrencyTests {
             _ = await task.value
             session.interrupt()  // after close: must be a harmless no-op
         }
+    }
+
+    /// `sqlite3_interrupt` alone is forgotten here: the engine resets it on the first step.
+    @Test func aCancelBeforeTheFirstStepStillStopsTheStatement() throws {
+        var db: OpaquePointer?
+        #expect(sqlite3_open(":memory:", &db) == SQLITE_OK)
+        let handle = SQLiteHandle(try #require(db))
+        defer { handle.close() }
+        // Long enough to notice, short enough to end when the request is lost.
+        let sql = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000000) SELECT count(*) FROM c"
+        func step() -> Int32 {
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            sqlite3_prepare_v2(db, sql, -1, &statement, nil)
+            return sqlite3_step(statement)
+        }
+        handle.interrupt()  // nothing is running: dropped
+        handle.beginWork()
+        #expect(step() == SQLITE_ROW)
+        handle.interrupt()
+        #expect(step() == SQLITE_INTERRUPT)
+        handle.endWork()
+        #expect(step() == SQLITE_ROW, "the next statement is not the one that was cancelled")
     }
 
     @Test func aLockHeldByAnotherConnectionIsReportedNotHung() async throws {

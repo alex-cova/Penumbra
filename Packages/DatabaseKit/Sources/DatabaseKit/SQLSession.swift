@@ -203,6 +203,21 @@ public final class SQLSession: SQLExecuting, @unchecked Sendable {
         sqlite?.cancelRunning()  // nonisolated: works while the statement holds the session's queue
     }
 
+    /// The connection that runs statements ended without `disconnect()`. The session cannot be
+    /// used again; connect a new one. SQLite has no connection to lose.
+    public var isConnectionLost: Bool {
+        get async {
+            if let postgresConsole { return await postgresConsole.isConnectionLost }
+            if let mysqlConsole { return await mysqlConsole.isConnectionLost }
+            return false
+        }
+    }
+
+    func setCancelDeliveryLimit(_ limit: Duration) async {
+        await postgresConsole?.setCancelDeliveryLimit(limit)
+        await mysqlConsole?.setCancelDeliveryLimit(limit)
+    }
+
     /// The SQLite session, for maintenance and attach (nil for every other engine).
     public var sqliteSession: SQLiteSession? { sqlite }
 
@@ -682,7 +697,9 @@ public final class SQLSession: SQLExecuting, @unchecked Sendable {
             try Task.checkCancellation()
             guard let login = mysqlLogin, mysqlConsole != nil else { throw DatabaseError.notConnected }
             let session: MySQLSession
-            if let existing = mysqlMetadata {
+            // Reads need nothing from the old connection, so a server that dropped it while the
+            // explorer sat idle is simply asked again on a new one.
+            if let existing = mysqlMetadata, await !existing.isConnectionLost {
                 session = existing
             } else {
                 session = try await MySQLSession.connect(login: login, readOnly: true)
@@ -712,7 +729,9 @@ public final class SQLSession: SQLExecuting, @unchecked Sendable {
             try Task.checkCancellation()
             guard let login = postgresLogin, postgresConsole != nil else { throw DatabaseError.notConnected }
             let session: PostgresSession
-            if let existing = postgresMetadata {
+            // Reads need nothing from the old connection, so a server that dropped it while the
+            // explorer sat idle is simply asked again on a new one.
+            if let existing = postgresMetadata, await !existing.isConnectionLost {
                 session = existing
             } else {
                 session = try await PostgresSession.connect(login: login, readOnly: true)
