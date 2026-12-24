@@ -76,7 +76,7 @@ struct IDEStoreFile<Contents: Codable> {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             if isDamaged {
                 if FileManager.default.fileExists(atPath: url.path) {
-                    try FileManager.default.moveItem(at: url, to: unusedCopyURL())
+                    try FileManager.default.moveItem(at: url, to: IDEDamagedFile.unusedCopyURL(for: url))
                 }
                 isDamaged = false
             }
@@ -91,8 +91,11 @@ struct IDEStoreFile<Contents: Codable> {
             return false
         }
     }
+}
 
-    private func unusedCopyURL() -> URL {
+/// Where a file of user data that cannot be read is kept: beside itself, as `<name>.damaged.json`.
+enum IDEDamagedFile {
+    static func unusedCopyURL(for url: URL) -> URL {
         let folder = url.deletingLastPathComponent()
         let name = url.deletingPathExtension().lastPathComponent + ".damaged"
         var copy = folder.appendingPathComponent(name + ".json")
@@ -109,12 +112,17 @@ struct IDEStoreFile<Contents: Codable> {
 enum IDEStoreFileReport {
     typealias Handler = (_ title: String, _ detail: String) -> Void
 
-    /// On the next main-actor turn: stores are read while views are being built.
+    /// On a later main-actor turn: stores are read while views are being built, and at launch before
+    /// there is a window to tell.
     static let postNotification: @Sendable (_ title: String, _ detail: String) -> Void = { title, detail in
         Task { @MainActor in
-            IDEWindowRegistry.shared.workspaces.first?.notifications.post(
-                title, detail: detail, category: .general, severity: .error
-            )
+            for _ in 0 ..< 60 {
+                if let workspace = IDEWindowRegistry.shared.workspaces.first {
+                    workspace.notifications.post(title, detail: detail, category: .general, severity: .error)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
         }
     }
 }

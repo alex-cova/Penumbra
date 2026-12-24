@@ -342,8 +342,14 @@ struct IDEWindowSession: Codable {
 /// - `last-window.json`: the single window older versions kept; read once when `windows.json` does
 ///   not exist yet, and left untouched so a downgrade still finds its session.
 /// - `session.json`: the pre-split file, likewise left untouched.
+///
+/// A file that is there but cannot be read is set aside as `<name>.damaged.json` before anything is
+/// written in its place: `windows.json` holds the text of unsaved untitled tabs. One window entry that
+/// does not decode costs that window, not the others.
 struct IDESessionFiles {
     let directory: URL
+    /// Told when a file was set aside.
+    var report: @Sendable (_ title: String, _ detail: String) -> Void = IDEStoreFileReport.postNotification
 
     /// Application Support, with the old `session.json` migrated on first use.
     static let standard: IDESessionFiles = {
@@ -394,8 +400,8 @@ struct IDESessionFiles {
     var windowsURL: URL { directory.appendingPathComponent("windows.json") }
 
     /// Nil when the file is missing or unreadable, so callers fall back to defaults.
-    func loadApp() -> IDEAppSessionRecord? { read(IDEAppSessionRecord.self, at: appURL) }
-    func loadWindow() -> IDEWindowSession? { read(IDEWindowSession.self, at: windowURL) }
+    func loadApp() -> IDEAppSessionRecord? { try? read(IDEAppSessionRecord.self, at: appURL) }
+    func loadWindow() -> IDEWindowSession? { try? read(IDEWindowSession.self, at: windowURL) }
 
     /// Each save replaces its file atomically, so a failed write leaves the previous file as it
     /// was, and throws ``IDESessionWriteError`` so the caller can say so.
@@ -405,11 +411,19 @@ struct IDESessionFiles {
     /// Every stored window, most recently key first. Without a `windows.json` the old single window
     /// is the only one. Entries that have no `windowID` get one, and the file is written then, so
     /// the id a window adopts is the id the file already holds.
-    func loadWindows() -> [IDEWindowSession] {
+    func loadWindows() -> [IDEWindowSession] { (try? storedWindows()) ?? [] }
+
+    /// Throws when the file is there and could not be read just now (no permission, no file
+    /// descriptors left): writing one window over it would drop the others.
+    private func storedWindows() throws -> [IDEWindowSession] {
         var windows: [IDEWindowSession]
         var needsWrite = false
-        if let stored = read([IDEWindowSession].self, at: windowsURL) {
-            windows = stored
+        if let stored = try read([Lossy<IDEWindowSession>].self, at: windowsURL) {
+            windows = stored.compactMap(\.value)
+            if windows.count != stored.count {
+                setAside(windowsURL, keepingOriginal: true)
+                needsWrite = true
+            }
         } else if let legacy = loadWindow() {
             windows = [legacy]
             needsWrite = true
@@ -433,7 +447,7 @@ struct IDESessionFiles {
         guard let id = session.windowID else {
             return
         }
-        var windows = loadWindows()
+        var windows = try storedWindows()
         if let index = windows.firstIndex(where: { $0.windowID == id }) {
             windows[index] = session
         } else {
@@ -444,7 +458,7 @@ struct IDESessionFiles {
 
     /// Drops a window's entry; writes nothing when it has none.
     func removeWindow(id: UUID) throws {
-        let windows = loadWindows()
+        let windows = try storedWindows()
         guard windows.contains(where: { $0.windowID == id }) else {
             return
         }
@@ -457,7 +471,7 @@ struct IDESessionFiles {
     func migrateLegacySessionIfNeeded() {
         let fileManager = FileManager.default
         guard !fileManager.fileExists(atPath: appURL.path),
-              let legacy = read(IDELegacySession.self, at: legacyURL) else { return }
+              let legacy = try? read(IDELegacySession.self, at: legacyURL) else { return }
         let (app, window) = legacy.split()
         // A failed migration is tried again at the next launch: `app.json` is still missing.
         try? saveApp(app)
@@ -466,11 +480,42 @@ struct IDESessionFiles {
         }
     }
 
-    private func read<T: Decodable>(_ type: T.Type, at url: URL) -> T? {
-        guard let data = try? Data(contentsOf: url) else {
-            return nil
+    /// Nil when there is no file, or none that decodes.
+    private func read<T: Decodable>(_ type: T.Type, at url: URL) throws -> T? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw IDESessionWriteError(url: url, stage: .writing, underlying: error)
         }
-        return try? JSONDecoder().decode(type, from: data)
+        if let value = try? JSONDecoder().decode(type, from: data) { return value }
+        // The next save would replace it, and with it whatever could still be rescued.
+        if url == windowsURL || url == appURL { setAside(url, keepingOriginal: false) }
+        return nil
+    }
+
+    private func setAside(_ url: URL, keepingOriginal: Bool) {
+        let copy = IDEDamagedFile.unusedCopyURL(for: url)
+        do {
+            if keepingOriginal {
+                try FileManager.default.copyItem(at: url, to: copy)
+            } else {
+                try FileManager.default.moveItem(at: url, to: copy)
+            }
+        } catch {
+            return
+        }
+        report("Part of the Last Session Could Not Be Read", "\(url.path) is damaged. A copy is kept at \(copy.path).")
+    }
+
+    /// Decodes to nil instead of failing the list it is in.
+    private struct Lossy<Value: Decodable>: Decodable {
+        let value: Value?
+
+        init(from decoder: Decoder) throws {
+            value = try? Value(from: decoder)
+        }
     }
 
     /// Encodes and replaces `url` atomically (a temporary file renamed over it), so an interrupted
