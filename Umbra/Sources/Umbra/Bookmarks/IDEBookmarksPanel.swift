@@ -188,7 +188,7 @@ private struct IDEBookmarkListSection: View {
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.top, IDEAppearance.Spacing.sm)
         .padding(.bottom, IDEAppearance.Spacing.xxs)
-        .background(isDropTarget ? IDEAppearance.ColorToken.selection : Color.clear)
+        .background(IDERowFill(isSelected: isDropTarget))
         .contentShape(Rectangle())
         .dropDestination(for: String.self) { identifiers, _ in
             var moved = false
@@ -236,7 +236,7 @@ private struct IDEBookmarkRow: View {
                     .truncationMode(.tail)
                 Text("\(bookmark.fileName):\(bookmark.line)")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -247,7 +247,7 @@ private struct IDEBookmarkRow: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: IDEAppearance.IconSize.badgeText, weight: .bold))
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .frame(width: 14, height: 14)
                         .contentShape(Rectangle())
                 }
@@ -259,7 +259,7 @@ private struct IDEBookmarkRow: View {
         .padding(.leading, IDEAppearance.Spacing.sm + IDEAppearance.Spacing.md)
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.tight)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { workspace.openBookmark(bookmark) }
         .onTapGesture { onSelect?() }

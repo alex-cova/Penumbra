@@ -143,9 +143,9 @@ struct IDEMCPServerSettingsSection: View {
         case .stopped:
             IDEAppearance.ColorToken.muted
         case .running:
-            .green
+            IDEAppearance.ColorToken.success
         case .failed:
-            .red
+            IDEAppearance.ColorToken.error
         }
     }
 

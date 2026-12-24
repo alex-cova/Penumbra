@@ -289,7 +289,7 @@ struct IDELocalHistoryPanel: View {
         return HStack(spacing: IDEAppearance.Spacing.sm) {
             Image(systemName: IDELocalHistoryPresentation.symbol(for: event.source, label: event.label))
                 .font(.system(size: IDEAppearance.IconSize.toolbarGlyph))
-                .foregroundStyle(event.source.isAgent ? Color.teal : IDEAppearance.ColorToken.muted)
+                .foregroundStyle(event.source.isAgent ? Color.teal : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.hairline) {
                 Text(IDELocalHistoryPresentation.title(for: event.source, label: event.label))
@@ -299,7 +299,7 @@ struct IDELocalHistoryPanel: View {
                     .truncationMode(.tail)
                 Text(showsPath ? event.path : IDELocalHistoryPresentation.time(event.time))
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -307,12 +307,12 @@ struct IDELocalHistoryPanel: View {
             if showsPath {
                 Text(IDELocalHistoryPresentation.time(event.time))
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             }
         }
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
-        .background(isSelected ? IDEAppearance.ColorToken.controlHover : .clear)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { workspace.localHistoryOpenDiff(event, against: .current) }
         .onTapGesture {

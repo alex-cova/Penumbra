@@ -22,7 +22,7 @@ struct IDEPreferencesSidebarRow: View {
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .frame(height: 30)
             .background(
-                isSelected ? IDEAppearance.ColorToken.tabActive : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear),
+                isSelected ? IDEAppearance.ColorToken.frameFill : (isHovering ? IDEAppearance.ColorToken.hoverWash : .clear),
                 in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous)
             )
             .contentShape(Rectangle())

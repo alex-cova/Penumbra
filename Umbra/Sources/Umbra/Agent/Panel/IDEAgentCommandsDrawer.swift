@@ -244,7 +244,7 @@ struct IDEAgentCommandsDrawer: View {
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .frame(height: Self.rowHeight)
-            .background(item.id == selected?.id ? IDEAppearance.ColorToken.selection : Color.clear)
+            .background(IDERowFill(isSelected: item.id == selected?.id))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

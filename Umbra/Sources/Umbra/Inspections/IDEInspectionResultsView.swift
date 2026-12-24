@@ -245,13 +245,13 @@ private struct IDEInspectionResultRow<Menu: View>: View {
             }
             Text(node.title)
                 .font(node.kind == .problem ? IDEAppearance.Typography.body : IDEAppearance.Typography.sidebarHeader)
-                .foregroundStyle(node.isExcluded || node.isResolved ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.foreground)
+                .foregroundStyle(node.isExcluded || node.isResolved ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
                 .strikethrough(node.isExcluded || node.isResolved)
                 .lineLimit(1)
             if let subtitle = node.subtitle, node.kind != .problem {
                 Text(subtitle)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
                     .truncationMode(.head)
             }
@@ -259,17 +259,17 @@ private struct IDEInspectionResultRow<Menu: View>: View {
             if node.kind == .problem {
                 Text(node.subtitle ?? "")
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             } else {
                 Text("\(node.count)")
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             }
         }
         .padding(.leading, IDEAppearance.Spacing.md + CGFloat(depth) * 14)
         .padding(.trailing, IDEAppearance.Spacing.md)
         .padding(.vertical, 3)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onActivate)

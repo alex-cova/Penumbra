@@ -322,7 +322,7 @@ struct IDEBrowserActTool: AgentTool {
         let action = try parse(arguments)
         let revealed = await MainActor.run { access.revealForWatching() }
         guard revealed else {
-            throw ToolError("The Browser tab is not showing, so the user could not watch. Ask them to switch to AI mode ▸ Code ▸ Browser (⌃⌘I), then try again.")
+            throw ToolError("The Browser tab is not showing, so the user could not watch. Ask them to open View ▸ AI Mode ▸ Code ▸ Browser, then try again.")
         }
         let include = try arguments.optionalBool("snapshot") ?? true
         let body = try await perform(action, includeSnapshot: include)

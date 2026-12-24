@@ -147,7 +147,7 @@ private struct IDESpringEndpointRow: View {
                     .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).lineLimit(1)
             }
             Spacer(minLength: IDEAppearance.Spacing.xs)
-            if hasProblems { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(IDEAppearance.ColorToken.gitModified).accessibilityHidden(true) }
+            if hasProblems { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(IDEAppearance.ColorToken.warning).accessibilityHidden(true) }
             if endpoint.certainty.isConditional { badge("conditional") }
             if endpoint.certainty.isInactive { badge("inactive") }
             if !endpoint.confidence.isExact { badge("partial") }

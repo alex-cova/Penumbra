@@ -141,7 +141,7 @@ struct IDEAgentPermissionsSection: View {
     private static func tint(_ kind: PermissionRules.Kind) -> Color {
         switch kind {
         case .allow:
-            IDEAppearance.ColorToken.gitAdded
+            IDEAppearance.ColorToken.success
         case .ask:
             IDEAppearance.ColorToken.muted
         case .deny:

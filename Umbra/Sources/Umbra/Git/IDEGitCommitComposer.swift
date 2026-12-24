@@ -172,7 +172,7 @@ struct IDEGitCommitComposer: View {
     private static func color(for length: IDEGitCommitMessageParts.SubjectLength) -> Color {
         switch length {
         case .fine: IDEAppearance.ColorToken.muted
-        case .long: IDEAppearance.ColorToken.gitModified
+        case .long: IDEAppearance.ColorToken.warning
         case .tooLong: IDEAppearance.ColorToken.error
         }
     }

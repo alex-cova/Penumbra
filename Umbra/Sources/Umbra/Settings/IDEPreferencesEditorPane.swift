@@ -704,7 +704,7 @@ struct IDEPreferencesEditorPane: View {
         }
         .padding(IDEAppearance.Spacing.sm)
         .background(
-            isSelected ? IDEAppearance.ColorToken.controlHover : IDEAppearance.ColorToken.card,
+            isSelected ? IDEAppearance.ColorToken.frameFill : IDEAppearance.ColorToken.card,
             in: .rect(cornerRadius: IDEAppearance.Radius.card)
         )
     }

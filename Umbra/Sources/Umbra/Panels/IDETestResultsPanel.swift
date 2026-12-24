@@ -553,8 +553,8 @@ struct IDETestResultsPanel: View {
 
     private func color(for status: IDETestCaseResult.Status) -> Color {
         switch status {
-        case .passed: return .green
-        case .failed, .aborted: return .red
+        case .passed: return IDEAppearance.ColorToken.success
+        case .failed, .aborted: return IDEAppearance.ColorToken.error
         case .skipped: return IDEAppearance.ColorToken.muted
         }
     }
@@ -587,7 +587,7 @@ private struct IDETestResultsTreeRow<StatusIcon: View, Duration: View, Menu: Vie
         HStack(spacing: IDEAppearance.Spacing.xs) {
             if row.canDisclose {
                 IDEDisclosureChevron(isExpanded: row.isExpanded)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             } else {
                 Spacer().frame(width: 12)
             }
@@ -602,7 +602,7 @@ private struct IDETestResultsTreeRow<StatusIcon: View, Duration: View, Menu: Vie
         .padding(.leading, CGFloat(row.depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.tight)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onActivate)

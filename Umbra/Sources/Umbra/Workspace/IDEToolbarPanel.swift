@@ -11,13 +11,26 @@ struct IDEToolbarPanel: View {
 
     var body: some View {
         let _ = IDEBodyDiagnostics.note("IDEToolbarPanel")
-        if workspace.mode.isAIMode {
-            IDEAIToolbarRow()
-        } else if workspace.mode.isTerminalMode {
-            IDETerminalModeToolbarRow()
-        } else {
-            IDEToolbarEditorRow()
+        Group {
+            if workspace.mode.isAIMode {
+                IDEAIToolbarRow()
+            } else if workspace.mode.isTerminalMode {
+                IDETerminalModeToolbarRow()
+            } else {
+                IDEToolbarEditorRow()
+            }
         }
+        .modifier(IDEInactiveWindowDimming())
+    }
+}
+
+/// The titlebar's contents step back while another window is in front, as a system titlebar's do. The row
+/// draws its own title and buttons, so AppKit greys only the traffic lights beside them.
+private struct IDEInactiveWindowDimming: ViewModifier {
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    func body(content: Content) -> some View {
+        content.opacity(controlActiveState == .inactive ? IDEAppearance.Opacity.dimmed : 1)
     }
 }
 

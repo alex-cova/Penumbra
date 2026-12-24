@@ -227,8 +227,8 @@ struct IDEGitCommitInspector: View {
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Spacer()
                 if hash != nil {
-                    Text("+\(added)").foregroundStyle(Color(red: 0.25, green: 0.72, blue: 0.4))
-                    Text("−\(removed)").foregroundStyle(Color(red: 0.9, green: 0.35, blue: 0.35))
+                    Text("+\(added)").foregroundStyle(IDEAppearance.ColorToken.gitAdded)
+                    Text("−\(removed)").foregroundStyle(IDEAppearance.ColorToken.error)
                 }
             }
             .font(IDEAppearance.Typography.caption)
@@ -245,22 +245,22 @@ struct IDEGitCommitInspector: View {
         return HStack(spacing: IDEAppearance.Spacing.sm) {
             Text(String(file.status))
                 .font(IDEAppearance.Typography.monoSmall)
-                .foregroundStyle(statusColor(file.status))
+                .foregroundStyle(IDEGitLetterTint.tint(forLetter: String(file.status)).color(isSelected: selected))
                 .frame(width: 14)
             Text(name).font(IDEAppearance.Typography.body).lineLimit(1)
             if !directory.isEmpty {
-                Text(directory).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
+                Text(directory).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: selected))
                     .lineLimit(1).truncationMode(.head)
             }
             Spacer(minLength: 0)
-            if let additions { Text("+\(additions)").foregroundStyle(Color(red: 0.25, green: 0.72, blue: 0.4)) }
-            if let deletions { Text("−\(deletions)").foregroundStyle(Color(red: 0.9, green: 0.35, blue: 0.35)) }
+            if let additions { Text("+\(additions)").foregroundStyle(IDEAppearance.ColorToken.row(\.gitAdded, isSelected: selected)) }
+            if let deletions { Text("−\(deletions)").foregroundStyle(IDEAppearance.ColorToken.row(\.error, isSelected: selected)) }
             if hash != nil, additions == nil, deletions == nil { Text("binary").foregroundStyle(IDEAppearance.ColorToken.muted) }
         }
         .font(IDEAppearance.Typography.caption)
         .padding(.horizontal, IDEAppearance.Spacing.xs)
         .frame(height: 24)
-        .background(selected ? IDEAppearance.ColorToken.selection : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .background { IDERowFill(isSelected: selected).clipShape(.rect(cornerRadius: IDEAppearance.Radius.selection)) }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { openInTab(file) }
         .onTapGesture { model.selectedFile = selected ? nil : file.path }
@@ -273,15 +273,6 @@ struct IDEGitCommitInspector: View {
         .accessibilityValue([additions.map { "\($0) added" }, deletions.map { "\($0) removed" }].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .ideRowActions(openName: "Open Diff in a Tab", select: { model.selectedFile = selected ? nil : file.path }, open: { openInTab(file) })
-    }
-
-    private func statusColor(_ status: Character) -> Color {
-        switch status {
-        case "A": Color(red: 0.25, green: 0.72, blue: 0.4)
-        case "D": Color(red: 0.9, green: 0.35, blue: 0.35)
-        case "R", "C": Color(red: 0.4, green: 0.6, blue: 0.95)
-        default: Color(red: 0.85, green: 0.65, blue: 0.2)
-        }
     }
 
     private struct DiffSelection {

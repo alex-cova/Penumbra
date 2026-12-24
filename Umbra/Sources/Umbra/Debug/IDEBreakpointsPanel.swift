@@ -332,7 +332,7 @@ private struct IDEBreakpointRow: View {
             Button(action: onToggle) {
                 Image(systemName: symbol)
                     .font(.system(size: 9))
-                    .foregroundStyle(breakpoint.isEnabled && !isMuted ? color : IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(breakpoint.isEnabled && !isMuted ? color : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(width: 14, height: IDEAppearance.Spacing.iconButton - 6)
                     .contentShape(Rectangle())
             }
@@ -342,12 +342,12 @@ private struct IDEBreakpointRow: View {
 
             Text(breakpoint.isLineBreakpoint ? "Line \(breakpoint.line)" : breakpoint.title)
                 .font(IDEAppearance.Typography.body)
-                .foregroundStyle(breakpoint.isEnabled ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted)
+                .foregroundStyle(breakpoint.isEnabled ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .lineLimit(1)
             if let condition = breakpoint.activeCondition {
                 Text(condition)
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -358,7 +358,7 @@ private struct IDEBreakpointRow: View {
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .frame(width: 14, height: 14)
                         .contentShape(Rectangle())
                 }
@@ -370,7 +370,7 @@ private struct IDEBreakpointRow: View {
         .padding(.leading, IDEAppearance.Spacing.sm + IDEAppearance.Spacing.md)
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, 3)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onOpen)
         .onTapGesture(perform: onSelect)
@@ -401,7 +401,7 @@ private struct IDEBreakpointRow: View {
     }
 
     private var color: Color {
-        breakpoint.suspendPolicy == .none ? .orange : IDEAppearance.ColorToken.error
+        breakpoint.suspendPolicy == .none ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.error
     }
 }
 

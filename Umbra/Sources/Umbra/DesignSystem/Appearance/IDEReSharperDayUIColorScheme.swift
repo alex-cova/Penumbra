@@ -14,8 +14,11 @@ enum IDEReSharperDayUIColorScheme {
         static let blue11: UInt32 = 0xD4E2FF
         static let green4: UInt32 = 0x208A3C
         static let green5: UInt32 = 0x369650
-        static let red4: UInt32 = 0xDB3B4B
-        static let yellow2: UInt32 = 0xC27D04
+        /// Rider's blue4, green4, red4 and yellow2, darkened just enough to be text: 4.5:1 on the panel.
+        static let textBlue: UInt32 = 0x316BDD
+        static let textGreen: UInt32 = 0x1E8238
+        static let textRed: UInt32 = 0xCE3746
+        static let textYellow: UInt32 = 0x9D6503
         static let yellow4: UInt32 = 0xFFAF0F
         static let windowsPopupBorder: UInt32 = 0xB9BDC9
         static let blackTint12: UInt32 = 0x00000012
@@ -38,6 +41,8 @@ enum IDEReSharperDayUIColorScheme {
             tabActive: Palette.gray14,
             tabHover: Palette.gray12,
             controlHover: IDEUIColorTint.composite(Palette.blackTint12, over: editor),
+            panelFill: 0xE4E4E4,
+            frameFill: Palette.gray14,
             border: Palette.gray12,
             accent: Palette.blue4,
             run: Palette.green4,
@@ -46,17 +51,17 @@ enum IDEReSharperDayUIColorScheme {
             muted: 0x6E6E6E,
             selectionAccent: Palette.blue11,
             selectionOpacity: 1,
-            error: Palette.red4,
+            error: Palette.textRed,
             success: 0x1D7D36,
             warning: 0x9A5D00,
-            gitModified: Palette.blue4,
-            gitAdded: Palette.green4,
+            gitModified: Palette.textBlue,
+            gitAdded: Palette.textGreen,
             gitUntracked: 0x2A7F42,
             gitConflict: 0x9A5D00,
             gitIgnoredOpacity: 0.55,
-            sourceRoot: Palette.blue4,
-            testSourceRoot: Palette.green4,
-            resourcesFolder: Palette.yellow2
+            sourceRoot: Palette.textBlue,
+            testSourceRoot: Palette.textGreen,
+            resourcesFolder: Palette.textYellow
         )
     }()
 }

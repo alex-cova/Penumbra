@@ -333,7 +333,7 @@ private struct FindInFilesMaskField: View {
         }
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
-        .background(IDEAppearance.ColorToken.tabActive)
+        .background(IDEAppearance.ColorToken.panelFill)
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
     }
 }
@@ -411,7 +411,7 @@ private struct FindInFilesHitRow: View {
             HStack(alignment: .top, spacing: IDEAppearance.Spacing.xs) {
                 Image(systemName: IDEFileIcon.systemName(forFilename: hit.url.lastPathComponent))
                     .font(.system(size: IDEAppearance.IconSize.rowGlyph))
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(width: 14)
                     .padding(.top, IDEAppearance.Spacing.xxs)
 
@@ -422,14 +422,14 @@ private struct FindInFilesHitRow: View {
                         .lineLimit(1)
                     Text(hit.preview.trimmingCharacters(in: .whitespaces))
                         .font(IDEAppearance.Typography.monoSmall)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .lineLimit(1)
                 }
             }
             .padding(.horizontal, IDEAppearance.Spacing.md)
             .padding(.vertical, IDEAppearance.Spacing.tight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
+            .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

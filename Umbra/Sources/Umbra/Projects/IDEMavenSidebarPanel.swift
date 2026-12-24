@@ -364,7 +364,7 @@ private struct IDEMavenTreeRow: View {
         HStack(spacing: 4) {
             if row.canDisclose {
                 IDEDisclosureChevron(isExpanded: row.isExpanded, size: 8)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             } else {
                 Image(systemName: "circle")
                     .font(.system(size: 8, weight: .semibold))
@@ -391,7 +391,7 @@ private struct IDEMavenTreeRow: View {
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .frame(height: 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onActivate)
         .onTapGesture(count: 1, perform: onSelect)

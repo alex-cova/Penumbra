@@ -19,13 +19,14 @@ struct IDEEmptyState: View {
                 ProgressView().controlSize(.small)
             } else if let symbol {
                 Image(systemName: symbol)
-                    .font(.title3)
+                    .font(.system(size: IDEAppearance.IconSize.emptyStateGlyph))
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .accessibilityHidden(true)
             }
             if let title {
                 Text(title)
                     .font(IDEAppearance.Typography.body)
+                    .multilineTextAlignment(.center)
                     .foregroundStyle(message == nil ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.foreground)
             }
             if let message {
@@ -33,6 +34,8 @@ struct IDEEmptyState: View {
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .multilineTextAlignment(.center)
+                    // A readable measure: in a wide bottom panel one line would run its whole width.
+                    .frame(maxWidth: IDEAppearance.Spacing.emptyStateMaxWidth)
             }
             if isLoading, let onCancel {
                 Button("Cancel", action: onCancel)

@@ -117,7 +117,7 @@ struct IDEAgentFollowingScrollView<Content: View>: View {
         return Button(action: action) {
             Label(label, systemImage: "arrow.down")
                 .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(attention == nil ? IDEAppearance.ColorToken.foreground : Color.orange)
+                .foregroundStyle(attention == nil ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.warning)
                 .padding(.horizontal, IDEAppearance.Spacing.sm)
                 .padding(.vertical, IDEAppearance.Spacing.xs)
                 .background(IDEAppearance.ColorToken.panel, in: Capsule())

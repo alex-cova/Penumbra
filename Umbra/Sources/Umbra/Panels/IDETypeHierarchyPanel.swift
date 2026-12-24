@@ -365,13 +365,13 @@ private struct IDETypeHierarchyRowView: View {
                     .opacity(row.canExpand ? 1 : 0)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(IDEAppearance.ColorToken.muted)
+            .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             .disabled(!row.canExpand)
             .accessibilityLabel(row.isExpanded ? "Collapse" : "Expand")
 
             Image(systemName: kindSymbol)
                 .font(.system(size: IDEAppearance.IconSize.rowGlyph))
-                .foregroundStyle((row.node.origin == .project) ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.muted)
+                .foregroundStyle((row.node.origin == .project) ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .frame(width: 14)
             Text(row.node.name)
                 .font(IDEAppearance.Typography.body)
@@ -380,13 +380,13 @@ private struct IDETypeHierarchyRowView: View {
             if !row.node.detail.isEmpty {
                 Text(row.node.detail)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
             }
             if let badge {
                 Text(badge)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .padding(.horizontal, IDEAppearance.Spacing.xs)
                     .background(IDEAppearance.ColorToken.tabInactive, in: RoundedRectangle(cornerRadius: 3))
             }
@@ -397,7 +397,7 @@ private struct IDETypeHierarchyRowView: View {
         }
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.vertical, IDEAppearance.Spacing.xxs)
-        .background(isSelected ? IDEAppearance.ColorToken.tabActive : Color.clear)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onOpen)
         .onTapGesture(perform: onSelect)

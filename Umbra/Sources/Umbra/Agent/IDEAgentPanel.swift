@@ -174,7 +174,7 @@ struct IDEAgentPanel: View {
                     .padding(.trailing, IDEAppearance.Spacing.xs)
             }
             if placement != .aiMode {
-                IDEIconButton(systemImage: "square.and.pencil", help: "New Chat (⌥⌘T)", isDisabled: chat.entryCount == 0 && !chat.isRunning) {
+                IDEIconButton(systemImage: "square.and.pencil", help: IDEMenuShortcuts.label("New Chat", key: IDEMenuShortcuts.displayString(for: .newAgentChat)), isDisabled: chat.entryCount == 0 && !chat.isRunning) {
                     agent.newConversation()
                 }
                 .contextMenu {

@@ -141,9 +141,9 @@ struct IDESpringBeanInspector: View {
 
     private func statusColor(_ s: SpringBeanInspection.Dependency.Status) -> Color {
         switch s {
-        case .verified: IDEAppearance.ColorToken.gitAdded
+        case .verified: IDEAppearance.ColorToken.success
         case .conditional: IDEAppearance.ColorToken.muted
-        case .ambiguous: IDEAppearance.ColorToken.gitModified
+        case .ambiguous: IDEAppearance.ColorToken.warning
         case .unresolved: IDEAppearance.ColorToken.error
         }
     }

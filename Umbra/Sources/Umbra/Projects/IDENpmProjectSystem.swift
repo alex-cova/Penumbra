@@ -851,7 +851,7 @@ private struct IDENpmScriptRow: View {
                 if !task.summary.isEmpty {
                     Text(task.summary)
                         .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .lineLimit(1)
                 }
             }
@@ -860,7 +860,7 @@ private struct IDENpmScriptRow: View {
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(background)
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onRun)
@@ -874,11 +874,6 @@ private struct IDENpmScriptRow: View {
         .accessibilityLabel(task.name)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .ideRowActions(openName: "Run", select: onSelect, open: onRun)
-    }
-
-    private var background: Color {
-        if isSelected { return IDEAppearance.ColorToken.selection }
-        return isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear
     }
 }
 

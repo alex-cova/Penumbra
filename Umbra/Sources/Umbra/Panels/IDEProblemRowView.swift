@@ -33,16 +33,16 @@ struct IDEProblemRowView: View {
                 Spacer(minLength: 8)
                 Text(origin)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 Text("\(row.diagnostic.range.start.line + 1):\(row.diagnostic.range.start.column + 1)")
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(minWidth: 44, alignment: .trailing)
             }
             .padding(.leading, IDEAppearance.Spacing.xl)
             .padding(.trailing, IDEAppearance.Spacing.md)
             .padding(.vertical, IDEAppearance.Spacing.tight)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
+            .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -54,7 +54,7 @@ struct IDEProblemRowView: View {
                         .font(IDEAppearance.Typography.caption)
                         .padding(.horizontal, IDEAppearance.Spacing.snug)
                         .padding(.vertical, IDEAppearance.Spacing.xxs)
-                        .background(IDEAppearance.ColorToken.card, in: Capsule())
+                        .background(IDEAppearance.ColorToken.panelFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)

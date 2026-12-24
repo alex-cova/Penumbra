@@ -11,6 +11,9 @@ struct IDEChromeTabItem<Leading: View, Trailing: View>: View {
     /// The strip belongs to a pane without focus: the selected tab's fill and bar soften, while
     /// the title and icon keep their full contrast.
     var isDimmed = false
+    /// The editor's own tab bar, where the selected tab takes the editor's colour. Everywhere else the strip
+    /// sits on a panel, and in a light scheme that colour is the panel's own.
+    var isOnEditorBar = false
     var accessibilityLabel: String?
     let onSelect: () -> Void
     @ViewBuilder let leading: () -> Leading
@@ -25,10 +28,10 @@ struct IDEChromeTabItem<Leading: View, Trailing: View>: View {
                 leading()
                     .frame(width: 12)
 
-                Text(title)
-                    .foregroundStyle(isSelected || isShown ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted)
-                    .lineLimit(1)
-                    .font(IDEAppearance.Typography.tabLabel.weight(isSelected ? .medium : .regular))
+                IDETabTitle(
+                    title, isSelected: isSelected,
+                    color: isSelected || isShown ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted
+                )
 
                 trailing()
             }
@@ -63,10 +66,38 @@ struct IDEChromeTabItem<Leading: View, Trailing: View>: View {
     }
 
     private var backgroundColor: Color {
-        if isSelected { return isDimmed ? IDEAppearance.ColorToken.tabActiveInactivePane : IDEAppearance.ColorToken.tabActive }
-        if isShown { return IDEAppearance.ColorToken.tabActive.opacity(0.5) }
+        let fill = isOnEditorBar ? IDEAppearance.ColorToken.tabActive : IDEAppearance.ColorToken.panelFill
+        if isSelected { return isDimmed ? fill.opacity(0.5) : fill }
+        if isShown { return fill.opacity(0.5) }
         if isHovering { return IDEAppearance.ColorToken.tabHover }
         return IDEAppearance.ColorToken.tabInactive
+    }
+}
+
+/// A tab's title, medium while selected. It always takes the medium width, so selecting a tab does not
+/// push the tabs after it sideways.
+struct IDETabTitle: View {
+    let title: String
+    let isSelected: Bool
+    let color: Color
+
+    init(_ title: String, isSelected: Bool, color: Color) {
+        self.title = title
+        self.isSelected = isSelected
+        self.color = color
+    }
+
+    var body: some View {
+        Text(title)
+            .font(IDEAppearance.Typography.tabLabel.weight(.medium))
+            .lineLimit(1)
+            .hidden()
+            .overlay(alignment: .leading) {
+                Text(title)
+                    .font(IDEAppearance.Typography.tabLabel.weight(isSelected ? .medium : .regular))
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+            }
     }
 }
 

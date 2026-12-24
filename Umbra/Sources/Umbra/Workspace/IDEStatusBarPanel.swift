@@ -16,16 +16,12 @@ struct IDEStatusBarPanel: View {
             problemsStatus
             if workspace.hasOpenDocuments {
                 IDEStatusPositionLabel()
-                Text("·")
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                IDEStatusSeparator()
             }
             moduleItems(.trailing)
             if workspace.hasOpenDocuments {
                 syntaxPicker
-                Text("·")
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                IDEStatusSeparator()
                 encodingPicker
                 lineEndingPicker
             }
@@ -60,6 +56,7 @@ struct IDEStatusBarPanel: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .modifier(IDEStatusItemHover())
         } else {
             label
                 .fixedSize()
@@ -98,15 +95,14 @@ struct IDEStatusBarPanel: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .modifier(IDEStatusItemHover())
             .help("Change the file encoding")
             .accessibilityLabel("File encoding \(current.displayName)")
         } else {
             label
                 .fixedSize()
         }
-        Text("·")
-            .font(IDEAppearance.Typography.monoSmall)
-            .foregroundStyle(IDEAppearance.ColorToken.muted)
+        IDEStatusSeparator()
     }
 
     /// Error and warning totals; clicking opens the Problems tab. Hidden while there is nothing to
@@ -131,16 +127,15 @@ struct IDEStatusBarPanel: View {
                         Text("\(warnings)")
                     }
                 }
-                .font(IDEAppearance.Typography.monoSmall)
+                .font(IDEAppearance.Typography.monoSmall.monospacedDigit())
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             .buttonStyle(.borderless)
+            .modifier(IDEStatusItemHover())
             .help("Show Problems")
             .accessibilityLabel("\(errors) errors, \(warnings) warnings")
             .accessibilityHint("Show Problems")
-            Text("·")
-                .font(IDEAppearance.Typography.monoSmall)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            IDEStatusSeparator()
         }
     }
 
@@ -149,10 +144,11 @@ struct IDEStatusBarPanel: View {
     @ViewBuilder
     private func moduleItems(_ placement: IDEStatusItem.Placement) -> some View {
         ForEach(workspace.statusItems(placement)) { item in
+            // What an item does not style itself, it takes from the bar.
             item.content
-            Text("·")
                 .font(IDEAppearance.Typography.monoSmall)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
+            IDEStatusSeparator()
         }
     }
 
@@ -175,6 +171,7 @@ struct IDEStatusBarPanel: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+        .modifier(IDEStatusItemHover())
         .help("Line ending for new line breaks")
         .accessibilityLabel("Line ending \(current.statusTitle)")
     }
@@ -190,8 +187,33 @@ private extension LineEnding {
     }
 }
 
-/// "N selected · Ln 12 · Col 4". The only part of the status bar that follows the caret, in a view
-/// of its own so a caret move re-evaluates this and not the bar around it.
+/// The dot between two items. One view, so every gap in the bar is the same.
+private struct IDEStatusSeparator: View {
+    var body: some View {
+        Text("·")
+            .font(IDEAppearance.Typography.monoSmall)
+            .foregroundStyle(IDEAppearance.ColorToken.muted)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A tint behind a status item that can be clicked, like the breadcrumb's segments across the bar. It is
+/// drawn past the item's edges and takes no room, so the items keep their spacing.
+private struct IDEStatusItemHover: ViewModifier {
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection, style: .continuous)
+                    .fill(isHovering ? IDEAppearance.ColorToken.hoverWash : Color.clear)
+                    .padding(.horizontal, -IDEAppearance.Spacing.tight)
+                    .padding(.vertical, -IDEAppearance.Spacing.xxs)
+            }
+            .onHover { isHovering = $0 }
+    }
+}
+
 /// Vim mode's mode (`NORMAL`, `INSERT`…) and, after it, the `:` command line or the keys of an
 /// unfinished command. Reads the shared status itself so a keystroke re-evaluates only this label.
 private struct IDEVimStatusLabel: View {
@@ -213,9 +235,7 @@ private struct IDEVimStatusLabel: View {
                         .truncationMode(.head)
                         .frame(maxWidth: 360, alignment: .leading)
                 }
-                Text("·")
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                IDEStatusSeparator()
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Vim \(label.lowercased()) mode")
@@ -223,6 +243,8 @@ private struct IDEVimStatusLabel: View {
     }
 }
 
+/// "N selected · Ln 12 · Col 4". The only part of the status bar that follows the caret, in a view
+/// of its own so a caret move re-evaluates this and not the bar around it.
 private struct IDEStatusPositionLabel: View {
     @Environment(IDEWorkspace.self) private var workspace
 
@@ -231,14 +253,16 @@ private struct IDEStatusPositionLabel: View {
         let position = workspace.position
         HStack(spacing: IDEAppearance.Spacing.sm) {
             if position.selectionLength > 0 {
-                Text("\(position.selectionLength) selected  ·")
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                Text("\(position.selectionLength) selected")
+                IDEStatusSeparator()
             }
-            Text("Ln \(position.line)  ·  Col \(position.column)")
-                .font(IDEAppearance.Typography.monoSmall)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            Text("Ln \(position.line)")
+            IDEStatusSeparator()
+            Text("Col \(position.column)")
         }
+        // Digits of one width, so the items beside it hold still while the caret moves.
+        .font(IDEAppearance.Typography.monoSmall.monospacedDigit())
+        .foregroundStyle(IDEAppearance.ColorToken.muted)
     }
 }
 
@@ -331,7 +355,7 @@ private struct IDEStatusBarBreadcrumbSegment: View {
                     .padding(.horizontal, IDEAppearance.Spacing.tight)
                     .background(
                         RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection)
-                            .fill(isMenuOpen || isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear)
+                            .fill(isMenuOpen || isHovering ? IDEAppearance.ColorToken.hoverWash : Color.clear)
                     )
             }
             .buttonStyle(.plain)

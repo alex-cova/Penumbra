@@ -539,7 +539,7 @@ private struct IDEProfilerComparisonTable: View {
     private func change(_ value: Double) -> some View {
         Text(abs(value) < 0.05 ? "–" : String(format: "%+.1f", value))
             .font(IDEAppearance.Typography.monoSmall)
-            .foregroundStyle(abs(value) < 0.05 ? IDEAppearance.ColorToken.muted : (value > 0 ? Color.red : Color.green))
+            .foregroundStyle(abs(value) < 0.05 ? IDEAppearance.ColorToken.muted : (value > 0 ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.success))
     }
 }
 
@@ -835,12 +835,12 @@ private struct IDEProfilerTreeNodeView: View {
                 // The share leads the row, as in IntelliJ, so the eye can run down one column.
                 Text(IDEProfilerCallTreeFormat.percentText(share))
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEProfilerCallTreeFormat.isHot(share) ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.foreground)
+                    .foregroundStyle(IDEProfilerCallTreeFormat.isHot(share) ? IDEAppearance.ColorToken.row(\.error, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
                     .frame(width: Self.numberWidth, alignment: .trailing)
             }
             if row.canDisclose {
                 IDEDisclosureChevron(isExpanded: row.isExpanded, size: 10, width: 12)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             } else {
                 Spacer().frame(width: 12)
             }
@@ -850,7 +850,7 @@ private struct IDEProfilerTreeNodeView: View {
             if !row.isExpanded, comparison == nil, let hint = IDEProfilerCallTreeFormat.libraryCallsText(libraryCalls) {
                 Text(hint)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.accent)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -859,14 +859,14 @@ private struct IDEProfilerTreeNodeView: View {
             } else if own > 0 {
                 Text("self " + IDEProfilerCallTreeFormat.percentText(session.percent(own, of: denominator)))
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             }
         }
         .help(line > 0 ? "line \(line)" : "")
         .padding(.leading, CGFloat(row.depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.tight)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onActivate)
@@ -923,7 +923,7 @@ extension IDEProfilerTreeNodeView {
             Text(String(format: "%.1f%%", before * 100))
             Text(String(format: "%.1f%%", now * 100))
             Text(abs(change) < 0.05 ? "–" : String(format: "%+.1f", change))
-                .foregroundStyle(abs(change) < 0.05 ? IDEAppearance.ColorToken.muted : (change > 0 ? Color.red : Color.green))
+                .foregroundStyle(abs(change) < 0.05 ? IDEAppearance.ColorToken.muted : (change > 0 ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.success))
         }
         .font(IDEAppearance.Typography.monoSmall)
         .frame(width: Self.numberWidth, alignment: .trailing)

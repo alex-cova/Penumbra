@@ -121,13 +121,13 @@ struct IDEGitStashPanel: View {
                 Text(stash.title).lineLimit(1).truncationMode(.tail)
                 Text([stash.ref, stash.branch, stash.date.formatted(Self.dateStyle)].compactMap { $0 }.joined(separator: " · "))
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             }
             .font(IDEAppearance.Typography.caption)
             .padding(.horizontal, IDEAppearance.Spacing.md)
             .padding(.vertical, IDEAppearance.Spacing.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+            .background(IDERowFill(isSelected: isSelected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -201,7 +201,7 @@ struct IDEGitStashPanel: View {
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { workspace.openStashDiff(stash: stash, change: change) }
         .onTapGesture {

@@ -470,7 +470,8 @@ extension IDEAgentController {
             lines.append(line)
         }
         lines.append("@ mentions a file. ! runs a command yourself and shows the agent its output "
-            + "with your next message. ⇧Tab changes the mode. ⌥⌘T opens a new chat.")
+            + "with your next message. ⇧Tab changes the mode."
+            + (IDEMenuShortcuts.displayString(for: .newAgentChat).map { " \($0) opens a new chat." } ?? ""))
         return lines.joined(separator: "\n")
     }
 

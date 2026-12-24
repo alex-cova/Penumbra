@@ -613,7 +613,7 @@ struct IDEProjectReloadBanner: View {
         }
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.vertical, IDEAppearance.Spacing.sm)
-        .background(IDEAppearance.ColorToken.tabActive)
+        .background(IDEAppearance.ColorToken.panelFill)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(IDEAppearance.ColorToken.border)

@@ -47,7 +47,7 @@ struct IDETitlebarGlobalActions: View {
             .accessibilityIdentifier(IDEACPAccessibility.agentToggle)
 
             IDEIconButton(
-                systemImage: "sparkles",
+                systemImage: IDEStartupMode.agentic.symbolName,
                 help: "AI Mode",
                 action: { workspace.mode.showAIMode() }
             )

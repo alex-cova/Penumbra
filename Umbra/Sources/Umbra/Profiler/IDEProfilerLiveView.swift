@@ -44,7 +44,7 @@ struct IDEProfilerLiveView: View {
     private func toolbar(_ monitor: IDEProfilerLiveMonitor) -> some View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
             Circle()
-                .fill(monitor.status == .ended ? Color.gray : Color.green)
+                .fill(monitor.status == .ended ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.success)
                 .frame(width: 8, height: 8)
             Text(statusText(monitor))
                 .font(IDEAppearance.Typography.caption)

@@ -147,7 +147,7 @@ private struct IDEAIInspectorTabItem: View {
         .padding(.horizontal, isSelected ? IDEAppearance.Spacing.sm : 6)
         .frame(minHeight: IDEAppearance.Spacing.iconButton - 2)
         .background(
-            isSelected ? IDEAppearance.ColorToken.card : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear),
+            isSelected ? IDEAppearance.ColorToken.panelFill : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear),
             in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)

@@ -59,20 +59,18 @@ private struct IDESidebarTabBar: View {
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .onChange(of: active) { _, tab in
-                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(tab) }
+                    IDEAppearance.Motion.animate { proxy.scrollTo(tab) }
                 }
             }
 
             if workspace.gitWorkspace.isAvailable {
-                Button { workspace.gitWorkspace.show() } label: { Image(systemName: "circle.hexagongrid") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .help("Open the Git workspace (⌃⌘V)")
+                IDEIconButton(systemImage: "circle.hexagongrid", help: IDEMenuShortcuts.label("Open the Git Workspace", key: IDEMenuShortcuts.displayString(for: .gitWorkspace))) {
+                    workspace.gitWorkspace.show()
+                }
                     .accessibilityLabel("Git Workspace")
             }
             addMenu
                 .disabled(workspace.sidebar.reopenableSidebarTabs.isEmpty)
-                .opacity(workspace.sidebar.reopenableSidebarTabs.isEmpty ? IDEAppearance.Opacity.disabled : 1)
         }
         .padding(.horizontal, IDEAppearance.Spacing.xs)
         .frame(height: IDEAppearance.Spacing.tabHeight + 2)
@@ -135,7 +133,7 @@ private struct IDESidebarTabItem: View {
                         .background(IDEAppearance.ColorToken.controlHover, in: Capsule())
                 }
             }
-            .padding(.horizontal, isSelected ? IDEAppearance.Spacing.sm : 6)
+            .padding(.horizontal, isSelected ? IDEAppearance.Spacing.sm : IDEAppearance.Spacing.snug)
             .frame(minHeight: IDEAppearance.Spacing.iconButton - 2)
             .background(background, in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
             .contentShape(Rectangle())
@@ -159,7 +157,7 @@ private struct IDESidebarTabItem: View {
     }
 
     private var background: Color {
-        if isSelected { return IDEAppearance.ColorToken.card }
+        if isSelected { return IDEAppearance.ColorToken.panelFill }
         return isHovering ? IDEAppearance.ColorToken.controlHover : .clear
     }
 }

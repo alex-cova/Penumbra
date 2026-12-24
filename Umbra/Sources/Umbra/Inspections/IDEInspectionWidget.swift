@@ -43,12 +43,12 @@ struct IDEInspectionWidget: View {
                                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                             } else {
                                 Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(IDEAppearance.ColorToken.gitAdded)
+                                    .foregroundStyle(IDEAppearance.ColorToken.success)
                             }
                         }
                     } else {
                         if counts.errors > 0 { badge("xmark.octagon.fill", counts.errors, IDEAppearance.ColorToken.error) }
-                        if counts.warnings > 0 { badge("exclamationmark.triangle.fill", counts.warnings, IDEAppearance.ColorToken.gitModified) }
+                        if counts.warnings > 0 { badge("exclamationmark.triangle.fill", counts.warnings, IDEAppearance.ColorToken.warning) }
                         if counts.weaker > 0 { badge("lightbulb.fill", counts.weaker, IDEAppearance.ColorToken.muted) }
                     }
                 }

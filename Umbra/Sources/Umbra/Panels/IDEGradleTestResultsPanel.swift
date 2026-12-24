@@ -298,7 +298,7 @@ struct IDEGradleTestResultsPanel: View {
     private static func color(_ state: GradleTestEvent.Outcome) -> Color {
         switch state {
         case .passed:
-            .green
+            IDEAppearance.ColorToken.success
         case .failed, .aborted:
             IDEAppearance.ColorToken.error
         case .running:

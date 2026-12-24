@@ -13,8 +13,8 @@ extension IDENotificationSeverity {
     var tint: Color {
         switch self {
         case .info: IDEAppearance.ColorToken.accent
-        case .success: IDEAppearance.ColorToken.gitAdded
-        case .warning: IDEAppearance.ColorToken.gitModified
+        case .success: IDEAppearance.ColorToken.success
+        case .warning: IDEAppearance.ColorToken.warning
         case .error: IDEAppearance.ColorToken.error
         }
     }
@@ -197,7 +197,7 @@ private struct IDENotificationRow: View {
         HStack(alignment: .top, spacing: IDEAppearance.Spacing.sm) {
             Button {
                 onSelect()
-                open()
+                if item.action != nil { open() }
             } label: {
                 HStack(alignment: .top, spacing: IDEAppearance.Spacing.sm) {
                     Image(systemName: item.severity.symbolName)
@@ -213,18 +213,18 @@ private struct IDENotificationRow: View {
                         if let detail = item.detail {
                             Text(detail)
                                 .font(IDEAppearance.Typography.caption)
-                                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                                .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                                 .lineLimit(2)
                         }
                         if let link = item.action?.linkTitle {
                             Text(link)
                                 .font(IDEAppearance.Typography.caption)
-                                .foregroundStyle(IDEAppearance.ColorToken.accent)
+                                .foregroundStyle(IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected))
                                 .underline()
                         }
                         Text(item.date, style: .relative)
                             .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(IDEAppearance.ColorToken.muted.opacity(0.7))
+                            .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected).opacity(0.7))
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -233,12 +233,13 @@ private struct IDENotificationRow: View {
             }
             .buttonStyle(.plain)
             .focusable(false)
-            .disabled(item.action == nil)
+            // Not disabled without an action: `.plain` would draw a notification that only informs at half strength.
+            .accessibilityRemoveTraits(item.action == nil ? .isButton : [])
 
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: IDEAppearance.IconSize.breadcrumbChevron, weight: .semibold))
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(width: 16, height: 16)
                     .contentShape(Rectangle())
             }
@@ -250,7 +251,7 @@ private struct IDENotificationRow: View {
         }
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.vertical, IDEAppearance.Spacing.sm)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(perform: onSelect)

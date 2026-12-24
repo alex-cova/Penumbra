@@ -201,7 +201,7 @@ struct IDEACPAdaptersSection: View {
             let who = name.map { "\($0), " } ?? ""
             return ("Connection: OK · \(who)ACP \(version)" + (load ? ", can resume chats" : ""), IDEAppearance.ColorToken.run)
         case .authenticationRequired(let method)?:
-            return ("Connection: starts, sign-in needed · \(method)", Color.orange)
+            return ("Connection: starts, sign-in needed · \(method)", IDEAppearance.ColorToken.warning)
         case .failed(let message)?:
             return ("Connection: \(message)", IDEAppearance.ColorToken.error)
         case nil:

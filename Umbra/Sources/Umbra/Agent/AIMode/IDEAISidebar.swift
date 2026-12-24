@@ -529,7 +529,7 @@ struct IDEAISidebarRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 isSelected || isHighlighted
-                    ? IDEAppearance.ColorToken.card
+                    ? IDEAppearance.ColorToken.panelFill
                     : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear)
             )
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))

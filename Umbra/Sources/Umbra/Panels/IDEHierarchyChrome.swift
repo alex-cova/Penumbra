@@ -55,7 +55,7 @@ struct IDEHierarchyPinStrip: View {
             .foregroundStyle(isSelected ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted)
             .padding(.horizontal, IDEAppearance.Spacing.snug)
             .padding(.vertical, IDEAppearance.Spacing.xxs)
-            .background(isSelected ? IDEAppearance.ColorToken.tabActive : Color.clear, in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection))
+            .background(isSelected ? IDEAppearance.ColorToken.panelFill : Color.clear, in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

@@ -239,7 +239,7 @@ private struct IDEFirstRunGuideRailRow: View {
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.sm)
-            .background(isSelected ? IDEAppearance.ColorToken.tabActive : Color.clear)
+            .background(isSelected ? IDEAppearance.ColorToken.panelFill : Color.clear)
             .overlay(alignment: .leading) {
                 Rectangle()
                     .fill(isSelected ? IDEAppearance.ColorToken.accent : Color.clear)
@@ -322,7 +322,7 @@ private struct IDEFirstRunModePage: View {
                     )
                 }
             }
-            .background(IDEAppearance.ColorToken.tabActive)
+            .background(IDEAppearance.ColorToken.panelFill)
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
         }
     }
@@ -483,7 +483,7 @@ private struct IDEFirstRunKeymapPage: View {
                     )
                 }
             }
-            .background(IDEAppearance.ColorToken.tabActive)
+            .background(IDEAppearance.ColorToken.panelFill)
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
         }
     }
@@ -548,7 +548,7 @@ private struct IDEFirstRunShortcutRow: View {
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .padding(.horizontal, IDEAppearance.Spacing.sm)
                 .padding(.vertical, IDEAppearance.Spacing.xs)
-                .background(IDEAppearance.ColorToken.tabActive)
+                .background(IDEAppearance.ColorToken.panelFill)
                 .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
                 .frame(width: 72, alignment: .center)
 

@@ -18,7 +18,9 @@ enum IDEVisualStudioDarkUIColorScheme {
         static let validationErrorForeground: UInt32 = 0xFF9794
         static let validationWarningForeground: UInt32 = 0xEDBA68
         static let actionsGreen: UInt32 = 0x669653
-        static let actionsBlue: UInt32 = 0x6786C7
+        /// Rider's 0x669653 and 0x6786C7, lightened: as file names they were 3.2:1 and 3.1:1 on the panel.
+        static let textGreen: UInt32 = 0x8CB07E
+        static let textBlue: UInt32 = 0x90A7D6
         static let actionsYellow: UInt32 = 0xD9B72B
     }
 
@@ -37,23 +39,26 @@ enum IDEVisualStudioDarkUIColorScheme {
         tabActive: Palette.tabBackgroundSelected,
         tabHover: Palette.toolwindowBackground,
         controlHover: Palette.toolwindowBackground,
+        panelFill: Palette.tabBackgroundSelected,
+        frameFill: Palette.panelBackground,
         border: Palette.border,
         accent: Palette.linkAccented,
         run: Palette.actionsGreen,
         foreground: Palette.regularForeground,
         muted: Palette.mutedForeground,
         selectionAccent: Palette.selectionBackground,
-        selectionOpacity: 0.45,
+        // At Rider's strength over our lighter panel a selected row was 1.15:1, next to nothing.
+        selectionOpacity: 0.85,
         error: Palette.validationErrorForeground,
         success: 0x86B770,
         warning: Palette.validationWarningForeground,
-        gitModified: Palette.actionsBlue,
-        gitAdded: Palette.actionsGreen,
-        gitUntracked: Palette.actionsGreen,
+        gitModified: Palette.textBlue,
+        gitAdded: Palette.textGreen,
+        gitUntracked: Palette.textGreen,
         gitConflict: Palette.validationWarningForeground,
         gitIgnoredOpacity: 0.55,
-        sourceRoot: Palette.actionsBlue,
-        testSourceRoot: Palette.actionsGreen,
+        sourceRoot: Palette.textBlue,
+        testSourceRoot: Palette.textGreen,
         resourcesFolder: Palette.actionsYellow
     )
 }

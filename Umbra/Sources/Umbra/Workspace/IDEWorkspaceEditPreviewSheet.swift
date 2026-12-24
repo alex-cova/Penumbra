@@ -80,7 +80,7 @@ struct IDEWorkspaceEditPreviewSheet: View {
                     ForEach(model.plan.warnings, id: \.self) { warning in
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(IDEAppearance.ColorToken.gitModified)
+                            .foregroundStyle(IDEAppearance.ColorToken.warning)
                     }
                 }
             }
@@ -257,7 +257,7 @@ private struct IDEWorkspaceEditPreviewRow: View {
             if entry.isAmbiguous {
                 Text("ambiguous")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.gitModified)
+                    .foregroundStyle(IDEAppearance.ColorToken.warning)
             }
             if entry.isReadOnly {
                 Text("read-only")

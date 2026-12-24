@@ -152,7 +152,7 @@ struct IDEChangesPanel: View {
         IDEIconMenu(systemImage: "ellipsis", help: "Stage, discard and branch actions") {
             Button("Stage All") { gitStatus.stageAll() }
             Button("Unstage All") { gitStatus.unstageAll() }
-            Button("Discard All…") {
+            Button("Discard All…", role: .destructive) {
                 workspace.revertChanges(gitStatus.changes.filter { $0.unstaged != nil }.map(\.path))
             }
             .disabled(gitStatus.changes.allSatisfy { $0.unstaged == nil })

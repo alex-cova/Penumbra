@@ -121,7 +121,7 @@ struct IDEDebugPanel: View {
             IDEIconButton(
                 systemImage: workspace.debugger.breakpointsMuted ? "circle.slash.fill" : "circle.slash",
                 help: workspace.debugger.breakpointsMuted ? "Unmute Breakpoints" : "Mute Breakpoints",
-                tint: workspace.debugger.breakpointsMuted ? .red : nil,
+                tint: workspace.debugger.breakpointsMuted ? IDEAppearance.ColorToken.error : nil,
                 isActive: workspace.debugger.breakpointsMuted
             ) { workspace.debugger.toggleBreakpointsMuted() }
             Spacer(minLength: IDEAppearance.Spacing.sm)
@@ -358,16 +358,16 @@ private struct IDEDebugFrameRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(frame.name):\(frame.line), \(frame.className.split(separator: ".").last ?? "")")
                 .font(IDEAppearance.Typography.body)
-                .foregroundStyle(frame.isLibrary ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.foreground)
+                .foregroundStyle(frame.isLibrary ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
             Text(frame.className)
                 .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.tight)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onActivate)
@@ -437,7 +437,7 @@ private struct IDEDebugMemoryView: View {
                             let diff = diffs[entry.className] ?? 0
                             Text(diff == 0 ? "" : (diff > 0 ? "+\(diff)" : "\(diff)"))
                                 .font(IDEAppearance.Typography.monoSmall)
-                                .foregroundStyle(diff > 0 ? Color.orange : IDEAppearance.ColorToken.muted)
+                                .foregroundStyle(diff > 0 ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.muted)
                         }
                         .width(min: 50, ideal: 70, max: 100)
                     }

@@ -183,7 +183,7 @@ struct IDEDatabaseConnectionSheet: View {
             if let status = editor.status {
                 Label(status, systemImage: editor.testSucceeded ? "checkmark.circle" : "exclamationmark.circle")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(editor.testSucceeded ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.error)
+                    .foregroundStyle(editor.testSucceeded ? IDEAppearance.ColorToken.success : IDEAppearance.ColorToken.error)
                     .textSelection(.enabled)
                     .padding(.top, 6)
             }

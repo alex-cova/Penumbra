@@ -175,7 +175,7 @@ private extension IDEHTTPLoadSheet {
             .multilineTextAlignment(.trailing)
             .frame(width: 86)
             .overlay {
-                if !valid { RoundedRectangle(cornerRadius: 5).stroke(.red).allowsHitTesting(false) }
+                if !valid { RoundedRectangle(cornerRadius: 5).stroke(IDEAppearance.ColorToken.error).allowsHitTesting(false) }
             }
     }
 
@@ -187,7 +187,7 @@ private extension IDEHTTPLoadSheet {
             input(title, text, valid)
             Text(valid ? hint : "\(range.lowerBound)–\(range.upperBound)")
                 .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(valid ? Color.secondary : Color.red)
+                .foregroundStyle(valid ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.error)
                 .frame(width: 72, alignment: .leading)
             Stepper(title, value: Binding(
                 get: { HTTPLoadLimits.clamp(Int(text.wrappedValue) ?? range.lowerBound, to: range) },

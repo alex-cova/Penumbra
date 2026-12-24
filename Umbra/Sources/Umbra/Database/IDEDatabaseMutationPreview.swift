@@ -41,7 +41,7 @@ struct IDEDatabaseMutationPreview: View {
             List(preview) { row in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(heading(row)).font(IDEAppearance.Typography.caption.weight(.semibold))
-                        .foregroundStyle(row.kind == .delete ? Color.red : Color.primary)
+                        .foregroundStyle(row.kind == .delete ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.foreground)
                     detail(row)
                     if let statement = pending.target.statement(for: row.mutation) {
                         Text(statement.sql).font(.system(.caption, design: .monospaced)).textSelection(.enabled)

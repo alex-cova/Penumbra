@@ -70,7 +70,7 @@ struct IDESourceControlPanel: View {
                         .padding(.horizontal, IDEAppearance.Spacing.cozy)
                         .frame(minHeight: IDEAppearance.Spacing.iconButton)
                         .background(
-                            isSelected ? IDEAppearance.ColorToken.card : .clear,
+                            isSelected ? IDEAppearance.ColorToken.panelFill : .clear,
                             in: .rect(cornerRadius: IDEAppearance.Radius.control)
                         )
                         .contentShape(Rectangle())
@@ -168,7 +168,7 @@ struct IDESourceControlPanel: View {
                         .padding(.horizontal, IDEAppearance.Spacing.md)
                         .padding(.vertical, IDEAppearance.Spacing.xs)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(history.selectedHash == entry.commit.hash ? IDEAppearance.ColorToken.selection : Color.clear)
+                        .background(IDERowFill(isSelected: history.selectedHash == entry.commit.hash))
                         .gitRowFocusStroke(isOn: isListFocused && history.selectedHash == entry.commit.hash)
                         .contentShape(Rectangle())
                         .onTapGesture {
@@ -293,7 +293,7 @@ struct IDESourceControlPanel: View {
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.xs)
-            .background(IDEAppearance.ColorToken.tabActive)
+            .background(IDEAppearance.ColorToken.panelFill)
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
             .frame(maxWidth: 260)
             .onChange(of: gitStatus.historySearch) { gitStatus.loadHistory(debounced: true) }
@@ -686,7 +686,7 @@ private struct IDECommitAllChangesRow: View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             Image(systemName: "doc.plaintext")
                 .font(IDEAppearance.Typography.monoSmall)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .frame(width: 12)
             Text("All changes")
                 .font(IDEAppearance.Typography.tabLabel)
@@ -695,7 +695,7 @@ private struct IDECommitAllChangesRow: View {
         }
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .frame(height: 22)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .gitRowFocusStroke(isOn: showsFocus)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
@@ -735,7 +735,7 @@ private struct IDECommitFileRow: View {
         }
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .frame(height: 22)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .gitRowFocusStroke(isOn: showsFocus)
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onOpenInTab)
@@ -824,12 +824,12 @@ private struct IDESourceControlCommitRow: View {
                 IDEGitGraphView(row: graph)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(Text(refsPrefix).foregroundStyle(IDEAppearance.ColorToken.gitAdded))\(Text(commit.subject).foregroundStyle(IDEAppearance.ColorToken.foreground))")
+                Text("\(Text(refsPrefix).foregroundStyle(IDEAppearance.ColorToken.row(\.gitAdded, isSelected: isSelected)))\(Text(commit.subject).foregroundStyle(IDEAppearance.ColorToken.foreground))")
                     .font(IDEAppearance.Typography.tabLabel)
                     .lineLimit(1)
                 Text("\(commit.shortHash)  \(commit.author) · \(commit.relativeDate)")
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -837,7 +837,7 @@ private struct IDESourceControlCommitRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: IDELogGraphMetrics.rowHeight)
         .padding(.horizontal, IDEAppearance.Spacing.sm)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .gitRowFocusStroke(isOn: showsFocus)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)

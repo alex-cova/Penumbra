@@ -184,7 +184,7 @@ struct IDEDiagramRootView: View {
     private func noticeBar(_ text: String) -> some View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
             Image(systemName: "info.circle")
-                .foregroundStyle(IDEAppearance.ColorToken.gitModified)
+                .foregroundStyle(IDEAppearance.ColorToken.warning)
             Text(text)
                 .lineLimit(2)
                 .textSelection(.enabled)

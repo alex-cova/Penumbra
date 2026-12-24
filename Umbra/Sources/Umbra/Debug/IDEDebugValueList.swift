@@ -182,7 +182,7 @@ struct IDEDebugValueList: View {
         .padding(.leading, CGFloat(row.depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.tight)
-        .background(selectedID == row.id ? IDEAppearance.ColorToken.selection : Color.clear)
+        .background(IDERowFill(isSelected: selectedID == row.id))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { activate(row) }
         .accessibilityAction { activate(row) }

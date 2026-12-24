@@ -230,7 +230,7 @@ private struct IDEWelcomeProjectContent: View {
                     IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", menu: .findInFiles, action: workspace.showFindInFiles)
                     IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", menu: .newFile, action: workspace.newFile)
                     IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", menu: .toggleTerminal, action: workspace.terminal.showTerminal)
-                    IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: { workspace.mode.showAIMode(tab: .code) })
+                    IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", menu: .aiMode, action: { workspace.mode.showAIMode(tab: .code) })
                 }
                 if !projectFiles.isEmpty {
                     VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
@@ -312,7 +312,7 @@ private struct IDEWelcomeActionList: View {
             IDEWelcomeActionRow(title: "Clone from GitHub…", systemImage: "arrow.down.circle.dotted", action: cloneFromGitHub)
             IDEWelcomeActionRow(title: "New Project…", systemImage: "shippingbox", action: newProject)
             IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", menu: .newFile, action: newFile)
-            IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: openAIMode)
+            IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", menu: .aiMode, action: openAIMode)
         }
     }
 }
@@ -349,7 +349,7 @@ private struct IDEWelcomeActionRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: IDEAppearance.Spacing.md) {
-                Label(title, systemImage: systemImage)
+                IDEWelcomeRowLabel(title: title, systemImage: systemImage)
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(IDEWelcomePalette.foreground)
                 Spacer(minLength: 0)
@@ -369,6 +369,22 @@ private struct IDEWelcomeActionRow: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .accessibilityHint(shortcut.map { "Keyboard shortcut \($0)" } ?? "")
+    }
+}
+
+/// Icon and title of a welcome row. SF Symbols differ in width and height, and `Label` follows them: the
+/// titles started at four different places and the New File row was taller. The icon gets a fixed slot.
+private struct IDEWelcomeRowLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: IDEAppearance.Spacing.sm) {
+            Image(systemName: systemImage)
+                .frame(width: IDEAppearance.IconSize.welcomeRowSlot, height: 0)
+                .accessibilityHidden(true)
+            Text(title)
+        }
     }
 }
 
@@ -440,7 +456,7 @@ private struct IDEWelcomeRecentRow: View {
     var body: some View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             Button(action: onOpen) {
-                Label(title, systemImage: systemImage)
+                IDEWelcomeRowLabel(title: title, systemImage: systemImage)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -500,7 +516,7 @@ private struct IDEWelcomeShortcutCell: View {
                 Text(keys)
                     .font(IDEAppearance.Typography.monoCaption)
                     .foregroundStyle(IDEWelcomePalette.muted)
-                    .frame(width: 56, alignment: .trailing)
+                    .frame(minWidth: 40, alignment: .leading)
                 Text(action)
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEWelcomePalette.muted)

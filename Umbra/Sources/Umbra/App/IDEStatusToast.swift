@@ -82,7 +82,7 @@ struct IDEStatusToast: View {
         HStack(alignment: .top, spacing: IDEAppearance.Spacing.sm) {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
             Button {
-                workspace.activate(notification)
+                if notification.action != nil { workspace.activate(notification) }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: IDEAppearance.Spacing.sm) {
                     Image(systemName: notification.severity.symbolName)
@@ -110,10 +110,10 @@ struct IDEStatusToast: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(notification.action == nil)
+            // Not disabled without an action: that dims the text.
+            .accessibilityRemoveTraits(notification.action == nil ? .isButton : [])
             .help(notification.detail ?? notification.title)
-            // Beside the card's own button, not inside its label: that button is disabled when the
-            // notification opens nothing, and nested controls are out of VoiceOver's reach.
+            // Beside the card's own button, not inside its label: nested controls are out of VoiceOver's reach.
             if notification.detail != nil {
                 HStack(spacing: IDEAppearance.Spacing.sm) {
                     Button(expandedNotificationID == notification.id ? "Show Less" : "Show More") {

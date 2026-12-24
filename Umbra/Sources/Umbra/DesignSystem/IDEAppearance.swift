@@ -74,6 +74,8 @@ enum IDEAppearance {
         /// Smallest width or height of one editor pane in a split.
         static let editorPaneMinLength = 120.0
         static let welcomeMaxWidth = 520.0
+        /// The explanation under an empty panel's title.
+        static let emptyStateMaxWidth = 360.0
         /// The column of hints in the empty editor.
         static let emptyEditorWidth = 280.0
         /// Gap between the floating panels, and between them and the window edge. Resize handles
@@ -103,7 +105,8 @@ enum IDEAppearance {
 
     /// Shared card shadow (toasts, notification panel): one colour/opacity, radius set by caller.
     enum Shadow {
-        static let cardColor = Color.black.opacity(0.35)
+        /// Lighter on a light scheme, where the dark one reads as a smudge around the card.
+        static var cardColor: Color { Color.black.opacity(scheme.isDark ? 0.35 : 0.18) }
     }
 
     enum Opacity {
@@ -129,6 +132,8 @@ enum IDEAppearance {
         static let bodyGlyph = 13.0
         /// The glyph above an empty-state message.
         static let emptyStateGlyph = 18.0
+        /// The column an icon takes at the start of a welcome-page row, so the titles line up.
+        static let welcomeRowSlot = 20.0
         /// The digits in a count badge.
         static let badgeText = 9.0
         /// The × of a closable tab.
@@ -177,17 +182,33 @@ enum IDEAppearance {
         static var editor: Color { Color(hex: scheme.editor) }
         static var tabBar: Color { Color(hex: scheme.tabBar) }
         static var tabActive: Color { Color(hex: scheme.tabActive) }
-        /// The selected tab of a pane that does not have focus: the same fill, half as strong.
-        static var tabActiveInactivePane: Color { Color(hex: scheme.tabActive).opacity(0.5) }
         static let tabInactive = Color.clear
         static var tabHover: Color { Color(hex: scheme.tabHover) }
+        /// A row or control under the pointer, on a panel.
         static var controlHover: Color { Color(hex: scheme.controlHover) }
+        /// A fill that shows on a panel: the selected tab of a strip, an input well.
+        static var panelFill: Color { Color(hex: scheme.panelFill) }
+        /// A fill that shows on the window frame and the workbench: an active titlebar button.
+        static var frameFill: Color { Color(hex: scheme.frameFill) }
+        /// Icon buttons and status items under the pointer or held down. A wash of the text colour, so
+        /// it shows on whatever the control sits on: the frame, a panel or a card.
+        static var hoverWash: Color { Color(hex: scheme.foreground).opacity(0.07) }
+        static var pressedWash: Color { Color(hex: scheme.foreground).opacity(0.14) }
         static var border: Color { Color(hex: scheme.border) }
         static var accent: Color { Color(hex: scheme.accent) }
         static var run: Color { Color(hex: scheme.run) }
         static var foreground: Color { Color(hex: scheme.foreground) }
         static var muted: Color { Color(hex: scheme.muted) }
         static var selection: Color { Color(hex: scheme.selectionAccent).opacity(scheme.selectionOpacity) }
+        /// A selected row in a window that is not in front: grey, as AppKit draws it.
+        static var selectionInactive: Color { Color(hex: scheme.foreground).opacity(0.12) }
+        /// The digits in an accent-filled badge.
+        static var onAccent: Color { Color(hex: scheme.onAccent) }
+        /// A text or icon colour for a list row: as it is, or strengthened when the row is selected,
+        /// because the colours chosen for a panel fall under 4.5:1 on the selection.
+        static func row(_ role: KeyPath<IDEUIColorScheme, UInt32>, isSelected: Bool) -> Color {
+            Color(hex: isSelected ? scheme.onSelection(role) : scheme[keyPath: role])
+        }
         static var error: Color { Color(hex: scheme.error) }
         static var success: Color { Color(hex: scheme.success) }
         static var warning: Color { Color(hex: scheme.warning) }
@@ -361,7 +382,7 @@ struct IDEPanelTitle: View {
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.tight)
             .background(
-                IDEAppearance.ColorToken.card,
+                IDEAppearance.ColorToken.panelFill,
                 in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous)
             )
             .accessibilityAddTraits(.isHeader)

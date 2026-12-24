@@ -134,7 +134,7 @@ private struct IDEProjectTaskRow: View {
             Button(action: onRun) {
                 Image(systemName: "play.fill")
                     .font(.system(size: 9))
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(width: 12, height: 16)
                     .contentShape(Rectangle())
             }
@@ -152,7 +152,7 @@ private struct IDEProjectTaskRow: View {
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(background)
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onRun)
@@ -161,10 +161,5 @@ private struct IDEProjectTaskRow: View {
         .accessibilityLabel(task.name)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .ideRowActions(openName: "Run", select: onSelect, open: onRun)
-    }
-
-    private var background: Color {
-        if isSelected { return IDEAppearance.ColorToken.selection }
-        return isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear
     }
 }
