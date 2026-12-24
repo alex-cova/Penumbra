@@ -3,6 +3,8 @@ import LocalModelStore
 import Foundation
 import Observation
 
+// swiftlint:disable file_length
+
 /// One plain conversation with a model: no project, no tools, any model. It runs on the same
 /// `AgentSession` as Code (retries, compaction, usage, Stop), with an empty tool list, so a model
 /// that cannot call tools is fine. It never reaches the window or the project.
@@ -23,9 +25,11 @@ final class IDEAIChatConversation: Identifiable {
 
     private func noteEntriesShape() {
         let shape = (count: entries.count, last: entries.last?.id)
-        guard shape != notedShape else { return }
+        guard shape != notedShape else {
+            return
+        }
         notedShape = shape
-        if isEmpty != (shape.count == 0) { isEmpty = shape.count == 0 }
+        if isEmpty != entries.isEmpty { isEmpty = entries.isEmpty }
         let title = Self.title(from: entries)
         if firstPromptTitle != title { firstPromptTitle = title }
     }

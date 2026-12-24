@@ -25,9 +25,12 @@ final class IDESaveCommitCheck: Sendable {
     @Sendable func check(staged url: URL, destination: URL) throws {
         let current = DiskSnapshot.captureNow(url: destination)
         switch (expected, current) {
-        case (nil, nil): break
-        case (let expected?, let current?) where expected.sameContent(as: current): break
-        default: throw IDEDiskChangedDuringSave()
+        case (nil, nil):
+            break
+        case let (expected?, current?) where expected.sameContent(as: current):
+            break
+        default:
+            throw IDEDiskChangedDuringSave()
         }
         let snapshot = DiskSnapshot.captureNow(url: url)
         staged.withLock { $0 = snapshot }

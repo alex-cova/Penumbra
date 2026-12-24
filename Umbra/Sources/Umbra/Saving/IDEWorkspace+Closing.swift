@@ -93,6 +93,7 @@ extension IDEWorkspace {
     /// close may go on: every document is saved then, or the user gave up its changes. One that is
     /// edited again while a later one is being written or asked about is written again.
     func saveForClosing(
+    // swiftlint:disable:previous cyclomatic_complexity
         _ documents: [WorkbenchDocument],
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async -> Bool {

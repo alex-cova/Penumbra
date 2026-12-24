@@ -14,6 +14,8 @@ struct IDESwiftDebugPane: View {
     }
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDESwiftDebugPane")
         let session = workspace.debugger.dap
         VStack(spacing: 0) {

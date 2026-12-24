@@ -128,6 +128,8 @@ private struct IDERecentProfilesItems: View {
     private var workspace: IDEWorkspace? { ref.workspace }
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDERecentProfilesItems")
         let recent = workspace?.profiler.recentProfiles() ?? []
         if recent.isEmpty {

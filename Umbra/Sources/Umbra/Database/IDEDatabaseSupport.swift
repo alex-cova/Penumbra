@@ -912,7 +912,9 @@ final class IDEDatabaseSupport {
         } else if sqlTesting[connection.id] != nil {
             return
         } else if let session = sqlSessions[connection.id] {
-            guard await session.isConnectionLost else { return }
+            guard await session.isConnectionLost else {
+                return
+            }
             // The server closed it while nothing ran. With a transaction open the user has to know
             // before anything else runs, or the next statement would commit on its own.
             let hadTransaction = await dropSessionIfLost(session, connectionID: connection.id)
@@ -927,15 +929,21 @@ final class IDEDatabaseSupport {
     /// Reads where the session stands after work on it, and lets go of one whose connection ended.
     private func settle(_ session: SQLSession, connectionID: UUID) async {
         let transaction = await session.transactionState()
-        guard sqlSessions[connectionID] === session else { return }
+        guard sqlSessions[connectionID] === session else {
+            return
+        }
         if await session.isConnectionLost {
             await dropSessionIfLost(session, connectionID: connectionID)
             return
         }
-        guard sqlSessions[connectionID] === session else { return }
+        guard sqlSessions[connectionID] === session else {
+            return
+        }
         let wasOpen = sqlTransactions[connectionID]?.isOpen == true
         sqlTransactions[connectionID] = transaction
-        guard !transaction.isOpen else { return }
+        guard !transaction.isOpen else {
+            return
+        }
         databaseSavepoints[connectionID] = nil
         if wasOpen { noteTransactionBoundary(connectionID: connectionID, .ended) }
     }
@@ -945,7 +953,9 @@ final class IDEDatabaseSupport {
     @discardableResult
     private func dropSessionIfLost(_ session: SQLSession, connectionID: UUID) async -> Bool {
         let state = await session.transactionState()
-        guard await session.isConnectionLost, sqlSessions[connectionID] === session else { return false }
+        guard await session.isConnectionLost, sqlSessions[connectionID] === session else {
+            return false
+        }
         let hadTransaction = state == .lost || sqlTransactions[connectionID]?.isOpen == true
         let previous = detachConnection(connectionID)
         if hadTransaction { sqlTransactions[connectionID] = .lost }
@@ -1154,35 +1164,49 @@ final class IDEDatabaseSupport {
         let state = await session.transactionState()
         switch action {
         case .begin(let options):
-            guard !state.isOpen else { return }
+            guard !state.isOpen else {
+                return
+            }
             try await session.beginTransaction(options)
         case .commit, .rollback:
-            guard state.isOpen else { return }
+            guard state.isOpen else {
+                return
+            }
             let commit: Bool = if case .commit = action { true } else { false }
-            guard !commit || state != .aborted else { return }
+            guard !commit || state != .aborted else {
+                return
+            }
             try await session.endTransaction(commit: commit)
             noteTransactionBoundary(connectionID: connectionID, commit ? .committed : .rolledBack)
             databaseSavepoints[connectionID] = nil
             invalidateSQLCatalog(connectionID: connectionID)
             loadSQLCatalog(connectionID: connectionID)
         case .savepoint, .rollbackTo, .release:
-            guard state.isOpen else { return }
+            guard state.isOpen else {
+                return
+            }
             var names = databaseSavepoints[connectionID] ?? []
             var rolledBackTo: String?
             let sql: String
             switch action {
             case .savepoint:
-                guard state != .aborted, names.count < 32 else { return }
+                guard state != .aborted, names.count < 32 else {
+                    return
+                }
                 let name = "umbra_" + UUID().uuidString.prefix(8).lowercased()
                 sql = "SAVEPOINT \(name)"
                 names.append(name)
             case .rollbackTo(let name):
-                guard let index = names.firstIndex(of: name) else { return }
+                guard let index = names.firstIndex(of: name) else {
+                    return
+                }
                 sql = "ROLLBACK TO SAVEPOINT \(name)"
                 names = Array(names[...index])
                 rolledBackTo = name
             case .release(let name):
-                guard state != .aborted, let index = names.firstIndex(of: name) else { return }
+                guard state != .aborted, let index = names.firstIndex(of: name) else {
+                    return
+                }
                 sql = "RELEASE SAVEPOINT \(name)"
                 if source.engine == .mysql { names.remove(at: index) }
                 else { names = Array(names[..<index]) }
@@ -1191,7 +1215,9 @@ final class IDEDatabaseSupport {
             let store = ResultStore(columns: [])
             let summary = try await session.execute(sql, parameters: [], into: store)
             await store.close()
-            guard !summary.wasCancelled else { return }
+            guard !summary.wasCancelled else {
+                return
+            }
             databaseSavepoints[connectionID] = names
             if let rolledBackTo { noteTransactionBoundary(connectionID: connectionID, .rolledBackTo(rolledBackTo.lowercased())) }
         }
@@ -1209,7 +1235,10 @@ final class IDEDatabaseSupport {
               current.storage == storage, current.pendingEdits === pending, pending.isLocal,
               let connectionID = current.connectionID,
               let source = catalog.connection(id: connectionID), !source.readOnly else {
-            throw DatabaseError.executionFailed("These changes cannot be submitted now. Wait for a running statement to finish, or run the query again if the connection changed.")
+            throw DatabaseError.executionFailed("""
+                These changes cannot be submitted now. Wait for a running statement to finish, or run the query again if \
+                the connection changed.
+                """)
         }
         let target = pending.target
         let work: @Sendable ([SQLiteRowMutation]) async throws -> SQLMutationResult
@@ -1218,13 +1247,17 @@ final class IDEDatabaseSupport {
         case .sqlite:
             guard let session = sqlSessions[connectionID]?.sqliteSession,
                   session.options.location == source.sqliteOpenOptions().location else {
-                throw DatabaseError.executionFailed("These rows can no longer be edited because the connection closed or changed. Run the query again.")
+                throw DatabaseError.executionFailed("""
+                    These rows can no longer be edited because the connection closed or changed. Run the query again.
+                    """)
             }
             work = { try await session.applyMutations($0, table: target.table, schemaVersion: target.schemaVersion) }
             cancel = { session.cancelRunning() }
         case .postgres, .mysql:
             guard let session = sqlSessions[connectionID], let sql = target.sql else {
-                throw DatabaseError.executionFailed("These rows can no longer be edited because the connection closed or changed. Run the query again.")
+                throw DatabaseError.executionFailed("""
+                    These rows can no longer be edited because the connection closed or changed. Run the query again.
+                    """)
             }
             work = { mutations in
                 try await session.applyUpdates(mutations.compactMap { if case .update(let update) = $0 { update } else { nil } }, target: sql)
@@ -1232,7 +1265,9 @@ final class IDEDatabaseSupport {
             cancel = { Task { await session.cancelRunning() } }
         case .mongo:
             guard let session = mongoSessions[connectionID], let database = target.mongoDatabase else {
-                throw DatabaseError.executionFailed("These rows can no longer be edited because the connection closed or changed. Run the query again.")
+                throw DatabaseError.executionFailed("""
+                    These rows can no longer be edited because the connection closed or changed. Run the query again.
+                    """)
             }
             work = { mutations in
                 let updates = mutations.compactMap { mutation -> MongoFieldUpdate? in
@@ -1773,7 +1808,9 @@ final class IDEDatabaseSupport {
     /// when it has stopped, with whatever rows had arrived; this returns once the request is sent.
     func cancelRunning() async {
         // Asking again is allowed: the first request may not have reached the server.
-        guard isRunning, let id = runningConnectionID else { return }
+        guard isRunning, let id = runningConnectionID else {
+            return
+        }
         isCancelling = true
         sqliteMutationTask?.cancel()
         if let session = sqlSessions[id] { await session.cancelRunning() }

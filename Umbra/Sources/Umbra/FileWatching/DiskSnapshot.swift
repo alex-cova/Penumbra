@@ -23,7 +23,7 @@ struct DiskSnapshot: Equatable, Sendable, Codable {
 
     /// The bytes of `other` moved or copied into place: a copy above ``fullHashLimit`` gets a new
     /// modification date, which ``sameContent(as:)`` would take for a change.
-    func looksLikeCopy(of other: DiskSnapshot) -> Bool {
+    func looksLikeCopy(of other: Self) -> Bool {
         size == other.size && contentHash == other.contentHash
     }
 
@@ -65,7 +65,9 @@ struct DiskStamp: Equatable, Sendable {
     var modificationDate: Date
 
     init?(url: URL) {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path) else { return nil }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path) else {
+            return nil
+        }
         size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
         modificationDate = attributes[.modificationDate] as? Date ?? .distantPast
     }

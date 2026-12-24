@@ -308,7 +308,10 @@ private struct IDEFirstRunModePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
-            Text("Choose what a new window shows. You can switch modes at any time from the View menu, and change this choice in Settings (⌘,) ▸ General.")
+            Text("""
+                Choose what a new window shows. You can switch modes at any time from the View menu, and change this \
+                choice in Settings (⌘,) ▸ General.
+                """)
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -371,7 +374,10 @@ private struct IDEFirstRunGetStartedPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.lg) {
-            Text("Open the folder that holds your project. The sidebar lists its files, and Umbra finds the build, run and Git tools the project uses. Your tabs come back the next time you open it.")
+            Text("""
+                Open the folder that holds your project. The sidebar lists its files, and Umbra finds the build, run and \
+                Git tools the project uses. Your tabs come back the next time you open it.
+                """)
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -380,7 +386,10 @@ private struct IDEFirstRunGetStartedPage: View {
                 .buttonStyle(IDEFirstRunPrimaryButtonStyle())
                 .accessibilityHint(IDEMenuShortcuts.displayString(for: .openFolder).map { "Keyboard shortcut \($0)" } ?? "")
 
-            Text("You can also open a single file, clone a repository or create a project from the welcome page. This tour stays under Help ▸ Welcome Tour.")
+            Text("""
+                You can also open a single file, clone a repository or create a project from the welcome page. This tour \
+                stays under Help ▸ Welcome Tour.
+                """)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)

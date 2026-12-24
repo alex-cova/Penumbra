@@ -56,7 +56,10 @@ enum IDEACPAdapterError: Error, Equatable, Sendable, LocalizedError {
         case .startupFailed(let detail):
             return "The adapter installed but did not start, so it was not activated. \(detail)"
         case .sandboxed:
-            return "This copy of Umbra cannot install adapters, because macOS does not let it run npm. Install the agent yourself and add it as a custom executable."
+            return """
+                This copy of Umbra cannot install adapters, because macOS does not let it run npm. Install the agent \
+                yourself and add it as a custom executable.
+                """
         case .notManaged:
             return "This agent is not installed by Umbra."
         case .noPreviousVersion:

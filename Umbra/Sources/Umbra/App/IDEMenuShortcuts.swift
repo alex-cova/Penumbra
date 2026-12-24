@@ -64,6 +64,7 @@ enum IDEMenuCommand: CaseIterable, Hashable {
 /// column starts from the same table and applies IntelliJ IDEA's macOS keys where they differ;
 /// a `nil` entry there removes a shortcut that would clash with an IntelliJ binding.
 enum IDEMenuShortcuts {
+// swiftlint:disable:previous type_body_length
     static func shortcut(
         for command: IDEMenuCommand,
         in preset: KeymapPreset,
@@ -154,11 +155,17 @@ enum IDEMenuShortcuts {
         if chord.modifiers.contains(.control) { modifiers.insert(.control) }
         switch chord.key {
         case .character(let text):
-            guard let character = text.first else { return nil }
+            guard let character = text.first else {
+                return nil
+            }
             return KeyboardShortcut(KeyEquivalent(character), modifiers: modifiers)
         case .code(let code):
-            guard let hardware = hardwareKeys.first(where: { $0.code == code }) else { return nil }
-            guard hardware.isFunctionKey || !chord.modifiers.isDisjoint(with: [.command, .control, .option]) else { return nil }
+            guard let hardware = hardwareKeys.first(where: { $0.code == code }) else {
+                return nil
+            }
+            guard hardware.isFunctionKey || !chord.modifiers.isDisjoint(with: [.command, .control, .option]) else {
+                return nil
+            }
             return KeyboardShortcut(hardware.key, modifiers: modifiers)
         }
     }

@@ -122,8 +122,8 @@ final class IDEAgentPromptStash {
         hasUnsavedEntries = true
         guard let data = try? JSONEncoder().encode(entries) else { return }
         // Drafts exist nowhere else, so a file that cannot be read is kept, not replaced.
-        guard (try? IDEDamagedFile.setAsideIfUnreadable(file) {
-            (try? JSONDecoder().decode([Entry].self, from: $0)) != nil
+        guard (try? IDEDamagedFile.setAsideIfUnreadable(file) { data in
+            (try? JSONDecoder().decode([Entry].self, from: data)) != nil
         }) != nil else { return }
         hasUnsavedEntries = !Self.writePrivately(data, to: file)
     }

@@ -2,6 +2,8 @@ import Foundation
 import Observation
 import Penumbra
 
+// swiftlint:disable file_length
+
 /// How much of the editor column the bottom panel takes when it is not covering the editor.
 enum IDEBottomPanelSize: CaseIterable {
     case half, third, quarter
@@ -86,7 +88,9 @@ final class IDEBottomPanelModel {
     /// True when `tab` should take the keyboard now; clears the request, so a later remount or tab
     /// change cannot take the keyboard again.
     func consumeFocusRequest(for tab: IDEBottomPanelTab, at now: ContinuousClock.Instant = .now) -> Bool {
-        guard isVisible, selectedTab == tab, pendingFocusTab == tab else { return false }
+        guard isVisible, selectedTab == tab, pendingFocusTab == tab else {
+            return false
+        }
         pendingFocusTab = nil
         return tab == .terminal || now - focusRequestedAt <= Self.focusRequestLifetime
     }

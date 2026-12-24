@@ -28,7 +28,10 @@ struct IDEACPAdaptersSection: View {
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             if manager.isSandboxed {
                 banner(
-                    "This copy of Umbra cannot install adapters, because macOS does not let it run npm. Install the agent yourself and add it under Agents below.",
+                    """
+                        This copy of Umbra cannot install adapters, because macOS does not let it run npm. Install the \
+                        agent yourself and add it under Agents below.
+                        """,
                     identifier: IDEACPAccessibility.adaptersSandbox)
             } else if manager.node == .missing {
                 banner(

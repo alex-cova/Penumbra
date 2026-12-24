@@ -21,7 +21,9 @@ extension IDEWorkspace {
                 try await self.reloadDocumentFromDisk(document, discardingEdits: false)
             } catch {
                 // Unreadable now, or no longer text: the tab is behind its file, so it says so.
-                guard FileManager.default.fileExists(atPath: path) else { return }
+                guard FileManager.default.fileExists(atPath: path) else {
+                    return
+                }
                 self.diskSync.noteConflict(path: path)
             }
         }
@@ -70,7 +72,9 @@ extension IDEWorkspace {
         encoding: TextFileEncoding? = nil,
         discardingEdits: Bool = true
     ) async throws -> Bool {
-        guard document.contentKind == .text, let url = document.url else { return false }
+        guard document.contentKind == .text, let url = document.url else {
+            return false
+        }
         func showing() -> [EditorPane] { workbench.panes.filter { $0.selectedDocument === document } }
         // A file-backed buffer's state is consumed by the pane that applies it, so each showing
         // pane gets its own load. Everything is read before anything is replaced: nothing can be
@@ -81,7 +85,9 @@ extension IDEWorkspace {
             guard loaded.contentKind == .text else { throw DocumentLoadError.invalidEncoding }
             copies.append(loaded)
         }
-        guard isOpen(document), document.url == url else { return false }
+        guard isOpen(document), document.url == url else {
+            return false
+        }
         if !discardingEdits, document.isDirty {
             let path = url.standardizedFileURL.path
             if await diskSync.diskChangedSinceLoad(path: path) { diskSync.noteConflict(path: path) }
@@ -189,10 +195,14 @@ extension IDEWorkspace {
     /// since the buffer was loaded, asks: Overwrite, Cancel or Compare. `interactive: false` (the
     /// agent's saves) never asks: it refuses and raises the banner instead.
     func overwriteCheck(_ document: WorkbenchDocument, interactive: Bool) async -> OverwriteCheck {
-        guard document.contentKind == .text, let url = document.url else { return .allowed(nil) }
+        guard document.contentKind == .text, let url = document.url else {
+            return .allowed(nil)
+        }
         let path = url.standardizedFileURL.path
         let (changed, disk) = await diskSync.saveCheck(path: path)
-        guard changed else { return .allowed(IDESaveCommitCheck(expected: disk)) }
+        guard changed else {
+            return .allowed(IDESaveCommitCheck(expected: disk))
+        }
         guard interactive else {
             diskSync.noteConflict(path: path)
             return .refused

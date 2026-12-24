@@ -140,6 +140,7 @@ struct IDESourceControlPanel: View {
         .padding(.vertical, IDEAppearance.Spacing.xs)
     }
 
+    // swiftlint:disable:next function_body_length
     private func lineHistoryList(_ history: IDEGitLineHistory) -> some View {
         let hashes = history.entries.map(\.commit.hash)
         return ScrollViewReader { proxy in

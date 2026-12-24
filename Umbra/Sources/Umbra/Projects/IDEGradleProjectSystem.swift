@@ -1064,6 +1064,8 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
                 toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
                 order: IDEToolWindow.Order.gradleSidebar,
+                // `focus:` keeps its label like the arguments above it.
+                // swiftlint:disable:next trailing_closure
                 focus: { [weak workspace] in workspace?.sidebar.showAndFocusProjectSidebar() }
             ))
         }

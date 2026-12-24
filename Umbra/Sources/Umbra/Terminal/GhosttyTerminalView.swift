@@ -104,7 +104,9 @@ final class GhosttyTerminalView: NSView {
     /// Called on every SwiftUI update of the panel (a tab's title is enough), for every mounted tab. The same
     /// font again keeps the shaped fonts and the pixels already drawn.
     func applyFont(_ newFont: NSFont) {
-        guard newFont != font else { return }
+        guard newFont != font else {
+            return
+        }
         font = newFont
         rebuildFonts()
         relayout()
@@ -673,7 +675,9 @@ final class GhosttyTerminalView: NSView {
                 return
             }
             MainActor.assumeIsolated {
-                guard self.lastCursorBlinking, self.window?.firstResponder == self else { return }
+                guard self.lastCursorBlinking, self.window?.firstResponder == self else {
+                    return
+                }
                 self.blinkPhaseOn.toggle()
                 self.needsDisplay = true
             }

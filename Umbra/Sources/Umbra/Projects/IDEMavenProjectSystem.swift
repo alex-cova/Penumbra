@@ -730,6 +730,8 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                 placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
                 toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
                 order: IDEToolWindow.Order.mavenSidebar,
+                // `focus:` keeps its label like the arguments above it.
+                // swiftlint:disable:next trailing_closure
                 focus: { [weak workspace] in workspace?.sidebar.showAndFocusProjectSidebar() }
             ))
         }
@@ -810,7 +812,9 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
     private func consoleOutput(generation: Int, runToken: Int? = nil) -> GradleOutputHandler {
         let mailbox = IDEProjectOutputMailbox()
         return { [weak self] line in
-            guard mailbox.add(line) else { return }
+            guard mailbox.add(line) else {
+                return
+            }
             Task { @MainActor in
                 let lines = mailbox.takeAll()
                 guard let self, generation == self.projectGeneration else { return }

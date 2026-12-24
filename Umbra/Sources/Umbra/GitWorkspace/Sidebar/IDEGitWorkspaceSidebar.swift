@@ -160,7 +160,10 @@ struct IDEGitWorkspaceSidebar: View {
             }
         }
         .overlay {
-            if dropTarget == node.id { RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection).stroke(IDEAppearance.ColorToken.accent, lineWidth: 1.5) }
+            if dropTarget == node.id {
+                RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection)
+                    .stroke(IDEAppearance.ColorToken.accent, lineWidth: 1.5)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel(node))

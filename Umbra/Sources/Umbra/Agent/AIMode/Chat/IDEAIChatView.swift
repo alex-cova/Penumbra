@@ -19,6 +19,8 @@ struct IDEAIChatView: View {
     private var conversation: IDEAIChatConversation { chat.selected }
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDEAIChatView")
         VStack(spacing: 0) {
             header
@@ -170,6 +172,8 @@ private struct IDEAIChatTranscript: View {
     let conversation: IDEAIChatConversation
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDEAIChatTranscript")
         IDEAgentFollowingScrollView(
             resetKey: conversation.id,

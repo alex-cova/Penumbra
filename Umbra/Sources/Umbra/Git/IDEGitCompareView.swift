@@ -4,6 +4,7 @@ import SwiftUI
 /// Compare with Branch: the commits only on each side and the files that differ between the tips.
 /// A file opens in the diff viewer, branch against branch.
 struct IDEGitCompareView: View {
+// swiftlint:disable:previous type_body_length
     @Environment(IDEWorkspace.self) private var workspace
     let gitStatus: IDEGitStatusModel
     @State private var selectedFile: String?
@@ -91,7 +92,7 @@ struct IDEGitCompareView: View {
                 }
             }
         }
-        .ideBottomTabFocus(perform: { focusedPane = .files })
+        .ideBottomTabFocus { focusedPane = .files }
     }
 
     private func fileRow(_ file: GitChangedFile, comparison: GitComparison) -> some View {

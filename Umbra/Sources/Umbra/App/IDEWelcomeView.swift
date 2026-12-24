@@ -226,11 +226,15 @@ private struct IDEWelcomeProjectContent: View {
                     IDEWelcomeProjectHeader(url: rootURL, branch: workspace.gitStatus.currentBranch)
                 }
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                    IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", menu: .goToFile, action: workspace.palette.showQuickOpen)
-                    IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", menu: .findInFiles, action: workspace.showFindInFiles)
+                    IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", menu: .goToFile,
+                                        action: workspace.palette.showQuickOpen)
+                    IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", menu: .findInFiles,
+                                        action: workspace.showFindInFiles)
                     IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", menu: .newFile, action: workspace.newFile)
-                    IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", menu: .toggleTerminal, action: workspace.terminal.showTerminal)
-                    IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", menu: .aiMode, action: { workspace.mode.showAIMode(tab: .code) })
+                    IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", menu: .toggleTerminal,
+                                        action: workspace.terminal.showTerminal)
+                    IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", menu: .aiMode,
+                                        action: { workspace.mode.showAIMode(tab: .code) })
                 }
                 if !projectFiles.isEmpty {
                     VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {

@@ -342,7 +342,9 @@ private struct IDEBreakpointRow: View {
 
             Text(breakpoint.isLineBreakpoint ? "Line \(breakpoint.line)" : breakpoint.title)
                 .font(IDEAppearance.Typography.body)
-                .foregroundStyle(breakpoint.isEnabled ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
+                .foregroundStyle(breakpoint.isEnabled
+                    ? IDEAppearance.ColorToken.foreground
+                    : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .lineLimit(1)
             if let condition = breakpoint.activeCondition {
                 Text(condition)

@@ -22,6 +22,8 @@ struct IDEDebugPanel: View {
     }
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDEDebugPanel")
         if workspace.debugger.dap.presentsDebugger, !workspace.debugger.java.isActive {
             IDESwiftDebugPane()
@@ -358,7 +360,9 @@ private struct IDEDebugFrameRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(frame.name):\(frame.line), \(frame.className.split(separator: ".").last ?? "")")
                 .font(IDEAppearance.Typography.body)
-                .foregroundStyle(frame.isLibrary ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
+                .foregroundStyle(frame.isLibrary
+                    ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected)
+                    : IDEAppearance.ColorToken.foreground)
             Text(frame.className)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))

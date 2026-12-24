@@ -34,13 +34,20 @@ extension IDEJavaRunProvider {
             do {
                 recipe = try await Self.verifiedLaunch(summary)
             } catch {
-                presentation.showActionMessage("This test run cannot be repeated as it was. Start the tests again from the project. \(error.localizedDescription)")
+                presentation.showActionMessage("""
+                    This test run cannot be repeated as it was. Start the tests again from the project. \
+                    \(error.localizedDescription)
+                    """)
                 return
             }
             guard launchEpoch == epoch, gradle.rootURL == summary.root,
                   presentation.summary?.id == summary.id else { return }
             guard GradleTestRetryPlan.supportsTaskRerun(recipe.gradleVersion) else {
-                presentation.showActionMessage("Umbra cannot rerun tests with \(recipe.gradleVersion.map { "Gradle \($0)" } ?? "this version of Gradle"). Run them again from the project.")
+                presentation.showActionMessage("""
+                    Umbra cannot rerun tests with \
+                    \(recipe.gradleVersion.map { "Gradle \($0)" } ?? "this version of Gradle"). Run them again from the \
+                    project.
+                    """)
                 return
             }
 
@@ -63,7 +70,10 @@ extension IDEJavaRunProvider {
                 let classes = await java.allTestClasses()
                 let resolution = Self.retryTargets(candidates, classes: classes, root: summary.root)
                 guard resolution.unavailable == 0, !resolution.targets.isEmpty else {
-                    presentation.showActionMessage("\(resolution.unavailable) of the selected tests cannot be run on their own. Rerun all tests instead.")
+                    presentation.showActionMessage("""
+                        \(resolution.unavailable) of the selected tests cannot be run on their own. Rerun all tests \
+                        instead.
+                        """)
                     return
                 }
                 if !resolution.broadened.isEmpty,

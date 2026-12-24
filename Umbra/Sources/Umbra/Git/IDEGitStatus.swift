@@ -1088,7 +1088,9 @@ final class IDEGitStatusModel {
                 return Self.diffContent(of: data, flagsLossyText: true)
             }.value
         case .revision(let revision, let path):
-            guard let rootURL else { return .failed("This folder is not a Git repository.") }
+            guard let rootURL else {
+                return .failed("This folder is not a Git repository.")
+            }
             return await Self.loadRevision(root: rootURL, existing: repository, revision: revision, path: path)
         }
     }
@@ -1105,7 +1107,9 @@ final class IDEGitStatusModel {
     /// Stages one hunk (or, with `reverse`, unstages it) and refreshes. Returns git's complaint, or nil.
     /// Refuses when the index blob is no longer the one the diff was built from.
     func applyHunk(_ request: GitHunkApply) async -> String? {
-        guard let rootURL else { return "This folder is not a Git repository." }
+        guard let rootURL else {
+            return "This folder is not a Git repository."
+        }
         do {
             let repo = try await IDEGitSupport.repository(for: rootURL, existing: repository, runner: gitRunner)
             let gitDirectory = repo.gitDirectory
@@ -1310,7 +1314,9 @@ final class IDEGitStatusModel {
         if gitTrust.isTrusted(root) { return true }
         if let pending = trustPrompt { return await pending.value }
         // Not knowing what would run is not "nothing".
-        guard let exposure = try? await repo.executableExposure() else { return false }
+        guard let exposure = try? await repo.executableExposure() else {
+            return false
+        }
         if exposure.isEmpty { return true }
         if let pending = trustPrompt { return await pending.value }
         let store = gitTrust

@@ -231,7 +231,9 @@ struct IDEGitChangePresentation: Equatable, Sendable {
     /// what happened to it.
     static func spoken(_ code: Character, path: String, from oldPath: String? = nil) -> String {
         let change = make(code: code, originalPath: oldPath)
-        if let from = change.fromPath, !from.isEmpty { return "\(change.noun) from \(from) to \(path)" }
+        if let from = change.fromPath, !from.isEmpty {
+            return "\(change.noun) from \(from) to \(path)"
+        }
         return "\(change.noun), \(path)"
     }
 

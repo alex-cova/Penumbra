@@ -223,6 +223,7 @@ struct IDECallHierarchyPanel: View {
         .padding(.vertical, IDEAppearance.Spacing.xs)
     }
 
+    // swiftlint:disable:next function_body_length
     private func tree(_ store: IDECallHierarchyStore) -> some View {
         let rows = store.rows
         return ScrollViewReader { proxy in
@@ -242,7 +243,9 @@ struct IDECallHierarchyPanel: View {
                             .frame(width: 12)
                             Text(row.node.name)
                                 .font(IDEAppearance.Typography.body)
-                                .foregroundStyle(store.selectedID == row.node.id ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.foreground)
+                                .foregroundStyle(store.selectedID == row.node.id
+                                    ? IDEAppearance.ColorToken.accent
+                                    : IDEAppearance.ColorToken.foreground)
                             Spacer()
                             if row.isLoading {
                                 ProgressView().controlSize(.small)

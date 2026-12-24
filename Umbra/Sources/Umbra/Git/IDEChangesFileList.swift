@@ -129,9 +129,9 @@ struct IDEChangesFileList: View, Equatable {
                 handleListKey(press)
             }
             .ideSpeaksSelection(selectedChange, isListFocused: isListFocused.wrappedValue) { row in
-                changes.first { $0.path == row.path }.map {
-                    IDEGitChangePresentation.make(entry: $0.statusEntry(), side: row.section == .staged ? .index : .worktree)
-                        .accessibilityLabel(path: $0.relativePath, section: row.section)
+                changes.first { $0.path == row.path }.map { change in
+                    IDEGitChangePresentation.make(entry: change.statusEntry(), side: row.section == .staged ? .index : .worktree)
+                        .accessibilityLabel(path: change.relativePath, section: row.section)
                 }
             }
             .onChange(of: selectedChange) { _, row in

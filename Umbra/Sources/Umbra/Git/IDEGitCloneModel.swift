@@ -81,7 +81,9 @@ final class IDEGitCloneModel {
                 guard !Task.isCancelled else { return }
                 self?.error = IDEGitSupport.describe(error)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             self?.isWorking = false
         }
     }
@@ -101,14 +103,18 @@ final class IDEGitCloneModel {
                     url: address, into: destination, recurseSubmodules: recurse, network: network,
                     runner: IDEGitSupport.runner,
                     onProgress: { value in Task { @MainActor in self?.progress = value } })
-                guard let self, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled else {
+                    return
+                }
                 self.isWorking = false
                 self.onFinished?(destination)
             } catch {
                 // A cancelled or failed clone leaves a partial folder behind: remove what it made.
                 if !existedBefore { try? FileManager.default.removeItem(at: destination) }
                 // After a cancel these belong to whatever was started next.
-                guard let self, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled else {
+                    return
+                }
                 self.isWorking = false
                 self.error = IDEGitSupport.describe(error)
             }

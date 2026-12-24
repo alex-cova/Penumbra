@@ -100,6 +100,7 @@ private struct IDEGeneratePromptView: View {
 
     // MARK: - Fields
 
+    // swiftlint:disable:next function_body_length
     private func fieldList(for option: CodeGenerationOption) -> some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             if option.fields.isEmpty {

@@ -365,7 +365,7 @@ extension IDEWorkspace {
         }
     }
 
-    // swiftlint:disable:next function_body_length
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func applyState(
         _ state: TextViewState,
         for document: WorkbenchDocument,

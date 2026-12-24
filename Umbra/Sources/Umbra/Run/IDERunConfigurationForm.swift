@@ -297,8 +297,10 @@ struct IDERunConfigurationForm: View {
     }
 
     private var debugSection: some View {
-        field("Debug", caption: "\(IDEMenuShortcuts.label("Run ▸ Debug Last Configuration", key: IDEMenuShortcuts.displayString(for: .debugLastConfiguration))) "
-            + "runs it in the debugger. "
+        let command = IDEMenuShortcuts.label(
+            "Run ▸ Debug Last Configuration", key: IDEMenuShortcuts.displayString(for: .debugLastConfiguration)
+        )
+        return field("Debug", caption: "\(command) runs it in the debugger. "
             + "Gradle tasks run with --debug-jvm on port \(JavaLaunchCommand.gradleDebugJdwpPort).", problems: []) {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Launch in debug mode", isOn: Binding(

@@ -24,7 +24,9 @@ final class IDEHexViewerView: NSView {
         layer?.backgroundColor = IDEAppearance.NSToken.editor.cgColor
         self.session = session
         session.onFindClosed = { [weak self, weak session] in
-            guard let self, self.session === session else { return }
+            guard let self, self.session === session else {
+                return
+            }
             self.focus()
         }
         let root = IDEHexRootView(session: session)
@@ -57,9 +59,13 @@ final class IDEHexViewerView: NSView {
     }
 
     private static func canvas(in view: NSView) -> IDEHexCanvasView? {
-        if let canvas = view as? IDEHexCanvasView { return canvas }
+        if let canvas = view as? IDEHexCanvasView {
+            return canvas
+        }
         for subview in view.subviews {
-            if let canvas = canvas(in: subview) { return canvas }
+            if let canvas = canvas(in: subview) {
+                return canvas
+            }
         }
         return nil
     }

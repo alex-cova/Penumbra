@@ -1,6 +1,8 @@
 import Penumbra
 import SwiftUI
 
+// swiftlint:disable file_length
+
 struct IDEStatusBarPanel: View {
     @Environment(IDEWorkspace.self) private var workspace
 

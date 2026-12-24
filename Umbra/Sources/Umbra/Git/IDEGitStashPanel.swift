@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The History panel's Stashes sub-tab: the stash list beside the selected stash's files.
 struct IDEGitStashPanel: View {
+// swiftlint:disable:previous type_body_length
     @Environment(IDEWorkspace.self) private var workspace
     let gitStatus: IDEGitStatusModel
     @State private var typeahead = IDETypeaheadBuffer()

@@ -273,7 +273,9 @@ final class IDETerminalController {
     /// Moves the keyboard into the selected shell. Nothing happens while another bottom tab is in
     /// front (closing a waiting shell from the tab bar does not move the keyboard).
     func requestTerminalFocus() {
-        guard isTerminalTabSelected else { return }
+        guard isTerminalTabSelected else {
+            return
+        }
         bottomPanel.requestFocus()
     }
 

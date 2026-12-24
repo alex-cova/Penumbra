@@ -64,23 +64,40 @@ extension IDEMenuShortcuts {
 
     /// The name `KeyChord(binding:)` knows a non-character key by.
     private static func keyName(of character: Character) -> String? {
+    // swiftlint:disable:previous cyclomatic_complexity
         switch character {
-        case KeyEquivalent.return.character: return "return"
-        case KeyEquivalent.tab.character: return "tab"
-        case KeyEquivalent.space.character: return "space"
-        case KeyEquivalent.escape.character: return "escape"
-        case KeyEquivalent.delete.character: return "delete"
-        case KeyEquivalent.deleteForward.character: return "forwarddelete"
-        case KeyEquivalent.upArrow.character: return "up"
-        case KeyEquivalent.downArrow.character: return "down"
-        case KeyEquivalent.leftArrow.character: return "left"
-        case KeyEquivalent.rightArrow.character: return "right"
-        case KeyEquivalent.home.character: return "home"
-        case KeyEquivalent.end.character: return "end"
-        case KeyEquivalent.pageUp.character: return "pageup"
-        case KeyEquivalent.pageDown.character: return "pagedown"
+        case KeyEquivalent.return.character:
+            return "return"
+        case KeyEquivalent.tab.character:
+            return "tab"
+        case KeyEquivalent.space.character:
+            return "space"
+        case KeyEquivalent.escape.character:
+            return "escape"
+        case KeyEquivalent.delete.character:
+            return "delete"
+        case KeyEquivalent.deleteForward.character:
+            return "forwarddelete"
+        case KeyEquivalent.upArrow.character:
+            return "up"
+        case KeyEquivalent.downArrow.character:
+            return "down"
+        case KeyEquivalent.leftArrow.character:
+            return "left"
+        case KeyEquivalent.rightArrow.character:
+            return "right"
+        case KeyEquivalent.home.character:
+            return "home"
+        case KeyEquivalent.end.character:
+            return "end"
+        case KeyEquivalent.pageUp.character:
+            return "pageup"
+        case KeyEquivalent.pageDown.character:
+            return "pagedown"
         default:
-            guard let scalar = character.unicodeScalars.first else { return nil }
+            guard let scalar = character.unicodeScalars.first else {
+                return nil
+            }
             let number = Int(scalar.value) - NSF1FunctionKey + 1
             return (1 ... 12).contains(number) ? "f\(number)" : nil
         }

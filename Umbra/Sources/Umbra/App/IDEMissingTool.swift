@@ -4,7 +4,10 @@ import Foundation
 /// One place, because the same tool is looked up by Run, Debug, Test, Coverage and Profile.
 enum IDEMissingTool {
     static let swift = "Could not find Swift. Install Xcode or a Swift toolchain, or choose one in Settings ▸ Swift."
-    static let xcodebuild = "Could not find xcodebuild. Install Xcode, open it once, then choose it in Xcode ▸ Settings ▸ Locations ▸ Command Line Tools."
+    static let xcodebuild = """
+        Could not find xcodebuild. Install Xcode, open it once, then choose it in Xcode ▸ Settings ▸ Locations ▸ Command \
+        Line Tools.
+        """
     static let lldb = "Could not find the Swift debugger (lldb-dap). It comes with Xcode 16 and later. "
         + "Install Xcode, then choose it in Xcode ▸ Settings ▸ Locations ▸ Command Line Tools."
     static let xctest = "Could not find xctest, which runs the tests. It comes with Xcode. "

@@ -25,7 +25,11 @@ struct IDEPreferencesDomain: Hashable, Identifiable {
 
     static let general = IDEPreferencesDomain(
         id: "general", title: "General", symbol: "gearshape",
-        searchTerms: ["local history", "retention", "revisions", "days", "megabytes", "open with empty file", "empty file", "untitled", "startup", "launch", "welcome", "mode", "open new windows in", "terminal", "agentic", "agent", "ai mode", "editor", "ide", "ghostty"]
+        searchTerms: [
+            "local history", "retention", "revisions", "days", "megabytes", "open with empty file", "empty file", "untitled",
+            "startup", "launch", "welcome", "mode", "open new windows in", "terminal", "agentic", "agent", "ai mode", "editor",
+            "ide", "ghostty"
+        ]
     )
     static let editor = IDEPreferencesDomain(
         id: "editor", title: "Editor", symbol: "chevron.left.forwardslash.chevron.right",
@@ -58,7 +62,10 @@ struct IDEPreferencesDomain: Hashable, Identifiable {
     )
     static let project = IDEPreferencesDomain(
         id: "project", title: "Project", symbol: "folder",
-        searchTerms: ["explorer", "flatten packages", "git", "version control", "pull", "update project", "merge", "rebase", "branch", "protected branches", "fetch"]
+        searchTerms: [
+            "explorer", "flatten packages", "git", "version control", "pull", "update project", "merge", "rebase", "branch",
+            "protected branches", "fetch"
+        ]
     )
     static let github = IDEPreferencesDomain(
         id: "github", title: "GitHub", symbol: "arrow.triangle.branch",

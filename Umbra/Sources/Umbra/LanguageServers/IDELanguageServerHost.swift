@@ -191,7 +191,9 @@ final class IDELanguageServerHost {
         func isCurrent() -> Bool { generation == token && launches[definition.id] == serial }
         if !isTrusted(definition, root: root) {
             let allowed = await requestTrust?(definition, root) ?? false
-            guard isCurrent() else { return }
+            guard isCurrent() else {
+                return
+            }
             if allowed {
                 trust(definition, root: root)
             } else {
@@ -202,17 +204,23 @@ final class IDELanguageServerHost {
         setStatus(definition, attempt == 0 ? .starting : .restarting)
         let context = IDEServerDiscoveryContext(root: root, environment: ProcessInfo.processInfo.environment)
         let discovered = await definition.discover(context)
-        guard isCurrent() else { return }
+        guard isCurrent() else {
+            return
+        }
         guard let executable = discovered else {
             setStatus(definition, .missing)
             return
         }
         if case .unavailable = await definition.prepare(root) {
-            guard isCurrent() else { return }
+            guard isCurrent() else {
+                return
+            }
             setStatus(definition, .unprepared)
             return
         }
-        guard isCurrent() else { return }
+        guard isCurrent() else {
+            return
+        }
 
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         let bridge = OutputBridge(continuation: continuation)
@@ -301,7 +309,9 @@ final class IDELanguageServerHost {
             connection.setSupportedFeatures(features)
             self.setStatus(definition, .ready)
             let opened = await session.beginSync()
-            guard self.generation == token, self.sessions[definition.id]?.serial == serial else { return }
+            guard self.generation == token, self.sessions[definition.id]?.serial == serial else {
+                return
+            }
             if features.contains(.inlayHints) || features.contains(.codeVision) {
                 self.onInlayHintsChanged?(definition.configuration.languageIdentifiers)
             }
@@ -353,7 +363,9 @@ final class IDELanguageServerHost {
         Task { [weak self] in
             try? await Task.sleep(for: delay)
             // The window may have moved to another project, or the server been stopped, while this waited.
-            guard let self, self.generation == token, self.launches[definition.id] == serial else { return }
+            guard let self, self.generation == token, self.launches[definition.id] == serial else {
+                return
+            }
             await self.launch(definition, connection: connection, root: root, attempt: next)
         }
     }
@@ -441,7 +453,9 @@ final class IDELanguageServerHost {
 
         /// Returns the URIs of the open files in the server's languages, once it has been sent them.
         func beginSync() async -> [String] {
-            guard let sync, let workspace = pendingWorkspace else { return [] }
+            guard let sync, let workspace = pendingWorkspace else {
+                return []
+            }
             pendingWorkspace = nil
             await sync.start(workspace: workspace)
             let languages = definition.configuration.languageIdentifiers

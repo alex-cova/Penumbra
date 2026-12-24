@@ -62,10 +62,14 @@ enum IDENotificationSeverity: Equatable {
     /// The severity in words, for VoiceOver: the views show it only as a colored icon.
     var spokenName: String {
         switch self {
-        case .info: "Information"
-        case .success: "Success"
-        case .warning: "Warning"
-        case .error: "Error"
+        case .info:
+            "Information"
+        case .success:
+            "Success"
+        case .warning:
+            "Warning"
+        case .error:
+            "Error"
         }
     }
 }

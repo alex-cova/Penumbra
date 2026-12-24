@@ -12,6 +12,7 @@ struct IDEJavaModule: IDELanguageModule {
     static let id = "java"
     var id: String { Self.id }
 
+    // swiftlint:disable:next function_body_length
     func commands(for workspace: IDEWorkspace) -> [EditorCommand] {
         [
             EditorCommand(id: "app.java.buildGradleProject", title: "Build Project", group: "Java", aliases: ["Java: Build Project"],
@@ -22,11 +23,13 @@ struct IDEJavaModule: IDELanguageModule {
                           action: { [weak workspace] in workspace?.presentRunInspectionByName(language: .java) }),
             EditorCommand(id: "app.java.runTests", title: "Java: Run Tests", group: "Java",
                           action: { [weak workspace] in workspace?.runActiveJavaTests() }),
-            EditorCommand(id: "app.java.runLastConfiguration", title: "Run Last Configuration", group: "Java", menu: .runLastConfiguration, aliases: ["Java: Run Last Configuration"],
+            EditorCommand(id: "app.java.runLastConfiguration", title: "Run Last Configuration", group: "Java",
+                          menu: .runLastConfiguration, aliases: ["Java: Run Last Configuration"],
                           action: { [weak workspace] in workspace?.run.runLastRunConfiguration() }),
             EditorCommand(id: "app.java.runWithCoverage", title: "Run with Coverage", group: "Java", aliases: ["Java: Run with Coverage"],
                           action: { [weak workspace] in workspace?.runInstrumented(.coverage) }),
-            EditorCommand(id: "app.java.runTestsWithCoverage", title: "Run Tests with Coverage", group: "Java", aliases: ["Java: Run Tests with Coverage"],
+            EditorCommand(id: "app.java.runTestsWithCoverage", title: "Run Tests with Coverage", group: "Java",
+                          aliases: ["Java: Run Tests with Coverage"],
                           action: { [weak workspace] in workspace?.runTestsInstrumented(.coverage) }),
             EditorCommand(id: "app.java.clearCoverage", title: "Clear Coverage", group: "Java", aliases: ["Java: Clear Coverage"],
                           action: { [weak workspace] in workspace?.clearCoverage() }),
@@ -34,11 +37,13 @@ struct IDEJavaModule: IDELanguageModule {
                           action: { [weak workspace] in workspace?.runInstrumented(.profile) }),
             EditorCommand(id: "app.java.profileTests", title: "Profile Tests", group: "Java", aliases: ["Java: Profile Tests"],
                           action: { [weak workspace] in workspace?.runTestsInstrumented(.profile) }),
-            EditorCommand(id: "app.java.openProfilerRecording", title: "Open Profiler Recording…", group: "Java", aliases: ["Java: Open Profiler Recording"],
+            EditorCommand(id: "app.java.openProfilerRecording", title: "Open Profiler Recording…", group: "Java",
+                          aliases: ["Java: Open Profiler Recording"],
                           action: { [weak workspace] in workspace?.chooseProfilerRecording() }),
             EditorCommand(id: "app.java.openHeapDump", title: "Java: Open Heap Dump…", group: "Java",
                           action: { [weak workspace] in workspace?.chooseHeapDump() }),
-            EditorCommand(id: "app.java.editRunConfiguration", title: "Edit Run Configurations…", group: "Java", aliases: ["Java: Edit Configurations"],
+            EditorCommand(id: "app.java.editRunConfiguration", title: "Edit Run Configurations…", group: "Java",
+                          aliases: ["Java: Edit Configurations"],
                           action: { [weak workspace] in workspace?.run.editRunConfiguration() }),
             EditorCommand(id: "app.java.reloadGradleProject", title: "Java: Reload Gradle Project", group: "Java",
                           action: { [weak workspace] in workspace?.reloadProject() }),

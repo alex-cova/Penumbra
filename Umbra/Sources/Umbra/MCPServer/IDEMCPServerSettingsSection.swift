@@ -73,7 +73,10 @@ struct IDEMCPServerSettingsSection: View {
             }
 
             Toggle("Allow File Edits and Renames", isOn: $controller.allowEdits)
-            Text("Adds the `edit_file` and `rename_symbol` tools. You can undo every edit, and Local History keeps the earlier text. Files outside the project, protected files and files with secrets cannot be changed.")
+            Text("""
+                Adds the `edit_file` and `rename_symbol` tools. You can undo every edit, and Local History keeps the \
+                earlier text. Files outside the project, protected files and files with secrets cannot be changed.
+                """)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
 
@@ -102,7 +105,10 @@ struct IDEMCPServerSettingsSection: View {
                 .disabled(!controller.status.isRunning)
             }
 
-            Text("Paste a setup into the other tool's MCP settings. Command Setup starts the `umbra-mcp` helper and suits most tools. Replacing the token disconnects tools that use HTTP Setup until you copy it again.")
+            Text("""
+                Paste a setup into the other tool's MCP settings. Command Setup starts the `umbra-mcp` helper and suits \
+                most tools. Replacing the token disconnects tools that use HTTP Setup until you copy it again.
+                """)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
         }

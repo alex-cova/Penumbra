@@ -282,7 +282,9 @@ struct IDETestResultsPanel: View {
                     if store.isRunning {
                         ProgressView().controlSize(.small)
                     }
-                    Text(store.summaryMessage ?? (store.isRunning ? "Running tests…" : "No tests have run yet. Use the run button beside a test, or Run ▸ Run in Context."))
+                    Text(store.summaryMessage ?? (store.isRunning ? "Running tests…" : """
+                        No tests have run yet. Use the run button beside a test, or Run ▸ Run in Context.
+                        """))
                         .multilineTextAlignment(.center)
                         .font(IDEAppearance.Typography.body)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -553,8 +555,10 @@ struct IDETestResultsPanel: View {
 
     private func color(for status: IDETestCaseResult.Status) -> Color {
         switch status {
-        case .passed: return IDEAppearance.ColorToken.success
-        case .failed, .aborted: return IDEAppearance.ColorToken.error
+        case .passed:
+            return IDEAppearance.ColorToken.success
+        case .failed, .aborted:
+            return IDEAppearance.ColorToken.error
         case .skipped: return IDEAppearance.ColorToken.muted
         }
     }
@@ -564,10 +568,14 @@ private extension IDETestCaseResult.Status {
     /// The result in words: the views show it only as a colored icon.
     var spokenName: String {
         switch self {
-        case .passed: "Passed"
-        case .failed: "Failed"
-        case .aborted: "Aborted"
-        case .skipped: "Ignored"
+        case .passed:
+            "Passed"
+        case .failed:
+            "Failed"
+        case .aborted:
+            "Aborted"
+        case .skipped:
+            "Ignored"
         }
     }
 }

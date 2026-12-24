@@ -148,6 +148,8 @@ extension IDEWorkspace: IDESessionHost {
                 try? await workbench.reloadFileBackedDocuments(
                     languageResolver: IDELanguageSupport.fileBackedLanguageResolver,
                     languageProvider: Self.languageProvider,
+                    // The label tells the policy from `languageResolver`, which is a closure too.
+                    // swiftlint:disable:next trailing_closure
                     largeFilePolicy: { largeFilePolicy(for: $0) }
                 )
                 // The unsaved text of the previous run goes back over what the files hold.

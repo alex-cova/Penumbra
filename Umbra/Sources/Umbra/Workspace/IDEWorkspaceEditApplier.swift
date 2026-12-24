@@ -79,9 +79,13 @@ struct IDEWorkspaceEditApplier {
             for issue in issues {
                 switch issue {
                 case .overlappingEdits(let url, _, _), .invalidRange(let url, _):
-                    result.failures[url] = Failure.invalidEdit("two of the edits change the same text. Save the file and try again.").localizedDescription
+                    result.failures[url] = Failure.invalidEdit("""
+                    two of the edits change the same text. Save the file and try again.
+                    """).localizedDescription
                 case .duplicateFileRenameSource(let url), .duplicateFileRenameTarget(let url):
-                    result.failures[url] = Failure.invalidEdit("two of the files would get the same name, or one would be renamed twice.").localizedDescription
+                    result.failures[url] = Failure.invalidEdit("""
+                        two of the files would get the same name, or one would be renamed twice.
+                        """).localizedDescription
                 case .duplicateFileDeletion(let url):
                     result.failures[url] = Failure.invalidEdit("a file would be deleted twice.").localizedDescription
                 case .duplicateFileCreation(let url):

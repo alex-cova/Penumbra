@@ -91,7 +91,9 @@ struct IDEAgentImagePreview: View {
         .frame(minWidth: 480, idealWidth: 760, minHeight: 360, idealHeight: 560)
         .background(IDEAppearance.ColorToken.card)
         .onAppear {
-            guard case .pending = decoded else { return }
+            guard case .pending = decoded else {
+                return
+            }
             decoded = NSImage(data: image.data).map(Decoded.image) ?? .failed
         }
     }

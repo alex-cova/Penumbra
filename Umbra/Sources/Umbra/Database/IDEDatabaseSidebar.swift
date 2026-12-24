@@ -495,7 +495,9 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
             }
             Image(systemName: row.systemImage)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(row.isAccent ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
+                .foregroundStyle(row.isAccent
+                    ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected)
+                    : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .frame(width: 14)
             Text(row.title)
                 .font(IDEAppearance.Typography.caption)
@@ -509,7 +511,11 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if isFavorite { Image(systemName: "star.fill").foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected)).accessibilityHidden(true) }
+            if isFavorite {
+                Image(systemName: "star.fill")
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
+                    .accessibilityHidden(true)
+            }
             if row.isProduction {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(IDEAppearance.ColorToken.row(\.error, isSelected: isSelected))
@@ -519,7 +525,9 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
             if let status = row.status {
                 Image(systemName: status == "Connected" ? "circle.fill" : (status == "Connecting" ? "circle.dotted" : "circle"))
                     .font(.system(size: 8))
-                    .foregroundStyle(status == "Connected" ? IDEAppearance.ColorToken.row(\.success, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
+                    .foregroundStyle(status == "Connected"
+                        ? IDEAppearance.ColorToken.row(\.success, isSelected: isSelected)
+                        : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .help(status)
                     .accessibilityHidden(true)
             }

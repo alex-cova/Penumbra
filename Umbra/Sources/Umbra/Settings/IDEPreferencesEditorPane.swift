@@ -413,7 +413,10 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Keyboard",
-            footer: "Go to File has one shortcut at a time: choosing a key turns off double-tap Shift, and takes the key from any command that had it."
+            footer: """
+                Go to File has one shortcut at a time: choosing a key turns off double-tap Shift, and takes the key from \
+                any command that had it.
+                """
         ) {
             IDESettingsPicker("Keymap", selection: $preferences.keymapPreset) {
                 ForEach(KeymapPreset.allCases) { preset in

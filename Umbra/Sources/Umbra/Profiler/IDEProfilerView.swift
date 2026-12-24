@@ -539,7 +539,9 @@ private struct IDEProfilerComparisonTable: View {
     private func change(_ value: Double) -> some View {
         Text(abs(value) < 0.05 ? "–" : String(format: "%+.1f", value))
             .font(IDEAppearance.Typography.monoSmall)
-            .foregroundStyle(abs(value) < 0.05 ? IDEAppearance.ColorToken.muted : (value > 0 ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.success))
+            .foregroundStyle(abs(value) < 0.05
+                ? IDEAppearance.ColorToken.muted
+                : (value > 0 ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.success))
     }
 }
 
@@ -835,7 +837,9 @@ private struct IDEProfilerTreeNodeView: View {
                 // The share leads the row, as in IntelliJ, so the eye can run down one column.
                 Text(IDEProfilerCallTreeFormat.percentText(share))
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEProfilerCallTreeFormat.isHot(share) ? IDEAppearance.ColorToken.row(\.error, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
+                    .foregroundStyle(IDEProfilerCallTreeFormat.isHot(share)
+                        ? IDEAppearance.ColorToken.row(\.error, isSelected: isSelected)
+                        : IDEAppearance.ColorToken.foreground)
                     .frame(width: Self.numberWidth, alignment: .trailing)
             }
             if row.canDisclose {
@@ -923,7 +927,9 @@ extension IDEProfilerTreeNodeView {
             Text(String(format: "%.1f%%", before * 100))
             Text(String(format: "%.1f%%", now * 100))
             Text(abs(change) < 0.05 ? "–" : String(format: "%+.1f", change))
-                .foregroundStyle(abs(change) < 0.05 ? IDEAppearance.ColorToken.muted : (change > 0 ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.success))
+                .foregroundStyle(abs(change) < 0.05
+                    ? IDEAppearance.ColorToken.muted
+                    : (change > 0 ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.success))
         }
         .font(IDEAppearance.Typography.monoSmall)
         .frame(width: Self.numberWidth, alignment: .trailing)

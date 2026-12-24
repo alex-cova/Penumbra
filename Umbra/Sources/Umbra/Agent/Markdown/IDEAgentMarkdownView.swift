@@ -43,6 +43,8 @@ struct IDEAgentMarkdownBlockView: View, Equatable {
     }
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDEAgentMarkdownBlockView")
         content
     }

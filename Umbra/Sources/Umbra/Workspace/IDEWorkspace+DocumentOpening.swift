@@ -442,15 +442,21 @@ extension IDEWorkspace {
         inRightSplit: Bool,
         newSplitEdge: EditorSplitEdge?
     ) async -> Bool {
-        guard let (_, document) = paneAndDocument(matching: url), holdsItsText(document) else { return false }
+        guard let (_, document) = paneAndDocument(matching: url), holdsItsText(document) else {
+            return false
+        }
         if document.isContentUnavailable, !document.isDirty {
             // It could not be read when the session was restored. Opening it again is the retry.
-            guard (try? await reloadDocumentFromDisk(document, discardingEdits: false)) != nil, !isTornDown else { return false }
+            guard (try? await reloadDocumentFromDisk(document, discardingEdits: false)) != nil, !isTornDown else {
+                return false
+            }
         }
         guard inRightSplit || newSplitEdge != nil else {
             return focusOpenDocument(url.standardizedFileURL, selecting: range)
         }
-        guard document.contentKind == .text else { return false }
+        guard document.contentKind == .text else {
+            return false
+        }
         // The new pane starts from the live text, as Split Right does.
         if let live = livePane(for: document) {
             syncTextViewToDocument(live.host.textView, document: document, from: live.host)
@@ -478,8 +484,12 @@ extension IDEWorkspace {
     /// A file saved from an untitled tab, or brought back by recovery, is not file-backed but is just
     /// as loaded.
     private func holdsItsText(_ document: WorkbenchDocument) -> Bool {
-        if document.isFileBacked || document.isDirty { return true }
-        guard !isRestoringFileBackedDocuments else { return false }
+        if document.isFileBacked || document.isDirty {
+            return true
+        }
+        guard !isRestoringFileBackedDocuments else {
+            return false
+        }
         return !document.text.isEmpty || livePane(for: document) != nil
     }
 

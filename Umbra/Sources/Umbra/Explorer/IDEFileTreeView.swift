@@ -739,7 +739,10 @@ private struct IDEFileTreeRow: View {
         guard !needle.isEmpty, let range = name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) else {
             return Text(name).fontWeight(isOpen ? .semibold : .regular).foregroundStyle(foreground)
         }
-        return Text("\(Text(name[..<range.lowerBound]).foregroundStyle(foreground))\(Text(name[range]).fontWeight(.semibold).foregroundStyle(rowColor(\.accent)))\(Text(name[range.upperBound...]).foregroundStyle(foreground))")
+        let start = Text(name[..<range.lowerBound]).foregroundStyle(foreground)
+        let match = Text(name[range]).fontWeight(.semibold).foregroundStyle(rowColor(\.accent))
+        let end = Text(name[range.upperBound...]).foregroundStyle(foreground)
+        return Text("\(start)\(match)\(end)")
     }
 
     private var iconName: String {
@@ -829,7 +832,9 @@ private struct IDEExternalLibraryRow: View {
 
             Text(item.title)
                 .fontWeight(item.kind == .section ? .semibold : .regular)
-                .foregroundStyle(item.kind == .message ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
+                .foregroundStyle(item.kind == .message
+                    ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected)
+                    : IDEAppearance.ColorToken.foreground)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
             if let subtitle = item.subtitle {

@@ -202,7 +202,9 @@ struct IDEGitBranchPopup: View {
                 Image(systemName: branch.isCurrent ? "checkmark" : "arrow.triangle.branch")
                     .font(.system(size: 11))
                     .frame(width: 16)
-                    .foregroundStyle(branch.isCurrent ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
+                    .foregroundStyle(branch.isCurrent
+                        ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected)
+                        : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 Text(branch.name).lineLimit(1).truncationMode(.middle)
                 if branch.upstreamIsGone {
                     Text("gone").foregroundStyle(IDEAppearance.ColorToken.row(\.gitConflict, isSelected: isSelected))

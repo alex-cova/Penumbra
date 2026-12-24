@@ -131,9 +131,13 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     /// Sends stdin bytes to the shell, in order. Never blocks: bytes wait here until the program
     /// reads them, and are dropped when it ends.
     func write(_ data: Data) {
-        guard !data.isEmpty else { return }
+        guard !data.isEmpty else {
+            return
+        }
         lock.withLock {
-            guard masterFD >= 0, !terminating else { return }
+            guard masterFD >= 0, !terminating else {
+                return
+            }
             // The monitor watches for room for as long as something waits: one wake-up is enough.
             if pendingInput.isEmpty, let wakeupPipe { Self.signal(wakeupPipe.write) }
             pendingInput.append(data)
@@ -145,7 +149,9 @@ final class GhosttyPtyProcess: @unchecked Sendable {
         lock.withLock {
             pendingSizeApply = (cols, rows)
             // Under the lock, so the descriptor cannot be closed (and reused) in between.
-            guard masterFD >= 0 else { return }
+            guard masterFD >= 0 else {
+                return
+            }
             Self.applySize(fd: masterFD, cols: cols, rows: rows)
             if childPid > 0 { killpg(childPid, SIGWINCH) }
         }
@@ -197,6 +203,7 @@ final class GhosttyPtyProcess: @unchecked Sendable {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func monitorLoop() {
         let fd = lock.withLock { masterFD }
         let wake = lock.withLock { wakeupPipe?.read ?? -1 }
@@ -258,7 +265,9 @@ final class GhosttyPtyProcess: @unchecked Sendable {
                 let rest = UnsafeRawBufferPointer(rebasing: raw[pendingInputOffset...])
                 return Darwin.write(fd, rest.baseAddress, min(rest.count, 4_096))
             }
-            if written < 0, errno == EINTR || errno == EAGAIN { return }
+            if written < 0, errno == EINTR || errno == EAGAIN {
+                return
+            }
             pendingInputOffset += written
             if written < 0 || pendingInputOffset >= pendingInput.count { dropPendingInput() }
         }
@@ -283,7 +292,7 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     private func forceTeardown(master fd: Int32) {
         let pid = lock.withLock { childPid }
         if pid > 0 { kill(pid, SIGHUP) }
-        closeMaster(fd)
+        closePty(fd)
         let code = Self.waitForExit(pid: pid)
         closeWakeup()
         finishExit(code: code)
@@ -293,13 +302,13 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     private func naturalReap(master fd: Int32) {
         let pid = lock.withLock { childPid }
         let code = Self.waitForExit(pid: pid)
-        closeMaster(fd)
+        closePty(fd)
         closeWakeup()
         finishExit(code: code)
     }
 
     /// Forgets the descriptor before closing it: its number can belong to another file a moment later.
-    private func closeMaster(_ fd: Int32) {
+    private func closePty(_ fd: Int32) {
         lock.withLock {
             masterFD = -1
             dropPendingInput()

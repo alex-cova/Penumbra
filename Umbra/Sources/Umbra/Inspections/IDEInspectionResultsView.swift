@@ -245,7 +245,9 @@ private struct IDEInspectionResultRow<Menu: View>: View {
             }
             Text(node.title)
                 .font(node.kind == .problem ? IDEAppearance.Typography.body : IDEAppearance.Typography.sidebarHeader)
-                .foregroundStyle(node.isExcluded || node.isResolved ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
+                .foregroundStyle(node.isExcluded || node.isResolved
+                    ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected)
+                    : IDEAppearance.ColorToken.foreground)
                 .strikethrough(node.isExcluded || node.isResolved)
                 .lineLimit(1)
             if let subtitle = node.subtitle, node.kind != .problem {

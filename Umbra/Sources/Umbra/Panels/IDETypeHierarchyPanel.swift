@@ -371,7 +371,9 @@ private struct IDETypeHierarchyRowView: View {
 
             Image(systemName: kindSymbol)
                 .font(.system(size: IDEAppearance.IconSize.rowGlyph))
-                .foregroundStyle((row.node.origin == .project) ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
+                .foregroundStyle((row.node.origin == .project)
+                    ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected)
+                    : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .frame(width: 14)
             Text(row.node.name)
                 .font(IDEAppearance.Typography.body)

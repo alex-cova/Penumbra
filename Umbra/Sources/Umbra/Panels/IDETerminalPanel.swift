@@ -516,7 +516,9 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
 
     /// An agent command's tab answers the request without taking the keyboard: it has no input.
     private func focusIfRequested(_ view: IDETerminalHostView) {
-        guard isActive, takeFocusRequest(), !mirrorsOutput else { return }
+        guard isActive, takeFocusRequest(), !mirrorsOutput else {
+            return
+        }
         view.scheduleFocus()
     }
 
@@ -668,6 +670,8 @@ struct IDEBottomTabContributionView: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDEBottomTabContributionView")
         build(workspace)
     }

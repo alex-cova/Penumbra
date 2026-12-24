@@ -116,7 +116,9 @@ final class IDEAIChatController {
         guard let conversation = conversations.first(where: { $0.id == id }) else { return }
         selectedID = id
         conversation.isUnread = false
-        guard focusingComposer else { return }
+        guard focusingComposer else {
+            return
+        }
         composerFocusRequest += 1
     }
 

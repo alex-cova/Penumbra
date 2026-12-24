@@ -2421,7 +2421,8 @@ enum KeymapPreset: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .sublime: "Sublime Text"
         // Sublime Text's is the default, so this one cannot be called that.
-        case .default_: "Umbra Classic"
+        case .default_:
+            "Umbra Classic"
         case .intelliJ: "IntelliJ IDEA"
         case .vsCode: "Visual Studio Code"
         }
@@ -2431,10 +2432,14 @@ enum KeymapPreset: String, Codable, CaseIterable, Identifiable {
     /// among them, because its key is a setting of its own.
     var summary: String {
         switch self {
-        case .sublime: "The default. ⌘D selects the next occurrence, ⌘R goes to a symbol, F12 to a definition."
-        case .default_: "Umbra's first keymap. ⌘D duplicates the line, ⇧⌘D selects the next occurrence."
-        case .intelliJ: "⇧⌘A finds an action, ⌥↑ extends the selection, ⌘1 shows the sidebar."
-        case .vsCode: "⇧⌘P opens the Command Palette, ⌘T goes to a symbol, F2 renames."
+        case .sublime:
+            "The default. ⌘D selects the next occurrence, ⌘R goes to a symbol, F12 to a definition."
+        case .default_:
+            "Umbra's first keymap. ⌘D duplicates the line, ⇧⌘D selects the next occurrence."
+        case .intelliJ:
+            "⇧⌘A finds an action, ⌥↑ extends the selection, ⌘1 shows the sidebar."
+        case .vsCode:
+            "⇧⌘P opens the Command Palette, ⌘T goes to a symbol, F2 renames."
         }
     }
 

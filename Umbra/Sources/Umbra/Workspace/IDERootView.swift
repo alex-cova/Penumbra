@@ -1031,7 +1031,9 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
         }
         if !hasConfirmedClose, let workspace, workspace.hasUnsavedDocuments || workspace.agent.activeThreadCount > 0 {
             // Saving is asynchronous: refuse now, and close again when the editors are on disk.
-            guard !isConfirmingClose else { return false }
+            guard !isConfirmingClose else {
+                return false
+            }
             isConfirmingClose = true
             Task { @MainActor [weak self, weak sender] in
                 defer { self?.isConfirmingClose = false }

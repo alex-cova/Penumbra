@@ -151,6 +151,7 @@ extension IDEWorkspace {
     /// `createsFile` is for a name nobody was asked about, because there was no file there: one that
     /// has appeared since is not replaced. A name from the save panel is, as the panel asked.
     func write(
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length
         _ document: WorkbenchDocument,
         to destination: URL,
         reason: IDESaveReason,
@@ -166,11 +167,15 @@ extension IDEWorkspace {
             var commitCheck: IDESaveCommitCheck?
             if isOwnFile {
                 // Renamed since the last look (in the Explorer, or by the agent).
-                guard let url = document.url else { return .clean }
+                guard let url = document.url else {
+                    return .clean
+                }
                 destination = url
                 switch await overwriteCheck(document, interactive: reason.isInteractive) {
-                case .refused: return reason.isInteractive ? .clean : .conflict
-                case .allowed(let check): commitCheck = check
+                case .refused:
+                    return reason.isInteractive ? .clean : .conflict
+                case .allowed(let check):
+                    commitCheck = check
                 }
             } else if createsFile {
                 commitCheck = IDESaveCommitCheck(expected: nil)
@@ -186,7 +191,9 @@ extension IDEWorkspace {
                         beforeCommit: commitCheck?.check, progress: progress
                     )
                 } catch DocumentWriteError.readOnlyFile where reason.isInteractive {
-                    guard readOnlyOverwriteResolver(document) else { return .clean }
+                    guard readOnlyOverwriteResolver(document) else {
+                        return .clean
+                    }
                     let options = DocumentWriteOptions(overwritesReadOnlyFile: true)
                     _ = try await document.save(
                         from: live?.host.textView, to: isOwnFile ? nil : destination, options: options,
@@ -255,7 +262,8 @@ extension IDEWorkspace {
             // The document may have been closed or saved while an earlier one was being written.
             guard document.isDirty else { continue }
             switch await saveDocument(document, reason: reason) {
-            case .saved where document.isDirty: report.changedDuringSave.append(document.displayName)
+            case .saved where document.isDirty:
+                report.changedDuringSave.append(document.displayName)
             case .saved: report.saved += 1
             case .clean: break
             case .skippedUntitled: report.untitled.append(document.displayName)
@@ -357,7 +365,9 @@ extension IDEWorkspace {
         guard hasUnsavedDocuments else { return }
         let report = await saveAll(reason: .beforeRun)
         let unsaved = report.conflicts + report.failures + report.changedDuringSave
-        guard !unsaved.isEmpty else { return }
+        guard !unsaved.isEmpty else {
+            return
+        }
         notifications.post(
             "Ran without saving some files",
             detail: unsaved.joined(separator: ", "),

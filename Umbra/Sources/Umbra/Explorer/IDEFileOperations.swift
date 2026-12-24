@@ -135,8 +135,8 @@ struct IDEFileOperations {
         if FileManager.default.fileExists(atPath: destination.path) {
             // A case-only rename of the item itself "exists" on a case-insensitive volume. On a
             // case-sensitive one the other spelling can be another file.
-            let isSelf = existing.map {
-                $0.path.lowercased() == destination.path.lowercased() && Self.isSameItem($0, destination)
+            let isSelf = existing.map { item in
+                item.path.lowercased() == destination.path.lowercased() && Self.isSameItem(item, destination)
             } ?? false
             if !isSelf { throw Failure.nameExists(valid) }
         }
@@ -150,7 +150,9 @@ struct IDEFileOperations {
                   let file = attributes[.systemFileNumber] as? NSNumber else { return nil }
             return [volume, file]
         }
-        guard let first = identity(first) else { return false }
+        guard let first = identity(first) else {
+            return false
+        }
         return first == identity(second)
     }
 
@@ -160,9 +162,13 @@ struct IDEFileOperations {
         try requireInsideProject(url)
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         if attributes[.type] as? FileAttributeType == .typeDirectory {
-            guard try FileManager.default.contentsOfDirectory(atPath: url.path).isEmpty else { return }
+            guard try FileManager.default.contentsOfDirectory(atPath: url.path).isEmpty else {
+                return
+            }
         } else {
-            guard (attributes[.size] as? NSNumber)?.uint64Value == 0 else { return }
+            guard (attributes[.size] as? NSNumber)?.uint64Value == 0 else {
+                return
+            }
         }
         try FileManager.default.removeItem(at: url)
     }

@@ -141,6 +141,7 @@ extension IDEJavaRunProvider {
     /// Starts the Gradle test task for `scope`. With `debug` the test JVM waits for a debugger on the
     /// JDWP port (`--debug-jvm`), and Gradle's run is not timed out.
     func startGradleTests(
+    // swiftlint:disable:previous function_body_length
         scope: JavaTestRunScope, debug: Bool = false, instrumentation: JavaRunInstrumentation = .none,
         recording: JavaRunConfiguration? = nil
     ) {
@@ -162,7 +163,10 @@ extension IDEJavaRunProvider {
         args += extraArguments
         if instrumentation != .none, explicitCache {
             gradleTestLaunchPending = false
-            let reason = "Coverage and profiling do not work with Gradle's configuration cache. Remove --configuration-cache from this run configuration's arguments."
+            let reason = """
+                Coverage and profiling do not work with Gradle's configuration cache. Remove --configuration-cache from \
+                this run configuration's arguments.
+                """
             host?.testResults.stopRun(message: reason)
             host?.reportRunProblem(reason)
             return

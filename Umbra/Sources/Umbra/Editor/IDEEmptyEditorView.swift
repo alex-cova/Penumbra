@@ -71,8 +71,10 @@ struct IDEEmptyEditorView: View {
                 header(root)
             }
             VStack(spacing: IDEAppearance.Spacing.xxs) {
-                IDEEmptyEditorHint(title: "Go to File…", shortcut: IDEMenuShortcuts.displayString(for: .goToFile), action: workspace.palette.showQuickOpen)
-                IDEEmptyEditorHint(title: "Find in Files…", shortcut: IDEMenuShortcuts.displayString(for: .findInFiles), action: workspace.showFindInFiles)
+                IDEEmptyEditorHint(title: "Go to File…", shortcut: IDEMenuShortcuts.displayString(for: .goToFile),
+                                   action: workspace.palette.showQuickOpen)
+                IDEEmptyEditorHint(title: "Find in Files…", shortcut: IDEMenuShortcuts.displayString(for: .findInFiles),
+                                   action: workspace.showFindInFiles)
                 IDEEmptyEditorHint(title: "New File", shortcut: IDEMenuShortcuts.displayString(for: .newFile), action: workspace.newFile)
             }
             if showsRecent, !recentFiles.isEmpty {

@@ -5,7 +5,9 @@ import SwiftUI
 @MainActor
 enum IDEListSpeech {
     static func say(_ text: @autoclosure () -> String?) {
-        guard NSWorkspace.shared.isVoiceOverEnabled, let spoken = text(), !spoken.isEmpty else { return }
+        guard NSWorkspace.shared.isVoiceOverEnabled, let spoken = text(), !spoken.isEmpty else {
+            return
+        }
         AccessibilityNotification.Announcement(spoken).post()
     }
 }
@@ -19,7 +21,9 @@ private struct IDESpokenSelection<ID: Equatable>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: selection) { _, selection in
-            guard isListFocused, let selection else { return }
+            guard isListFocused, let selection else {
+                return
+            }
             IDEListSpeech.say(title(selection))
         }
     }

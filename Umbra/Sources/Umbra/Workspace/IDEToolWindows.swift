@@ -115,7 +115,8 @@ extension IDEWorkspace {
             ))
             for descriptor in IDEBottomToolWindowDescriptor.builtIn where descriptor.isAvailable(self) {
                 windows.append(bottomToolWindow(
-                    descriptor.tab, descriptor.systemImage, descriptor.title, descriptor.menuCommand.flatMap { IDEMenuShortcuts.displayString(for: $0) },
+                    descriptor.tab, descriptor.systemImage, descriptor.title,
+                    descriptor.menuCommand.flatMap { IDEMenuShortcuts.displayString(for: $0) },
                     descriptor.tint, .leadingBottom, order: descriptor.order
                 ))
             }
@@ -147,6 +148,8 @@ extension IDEWorkspace {
             isOpen: sidebar.showsSidebar && sidebar.activeSidebarTab == tab,
             toggle: { [weak self] in self?.sidebar.toggleSidebarTab(tab) },
             order: order,
+            // `focus:` keeps its label like the arguments above it.
+            // swiftlint:disable:next trailing_closure
             focus: { [weak self] in self?.sidebar.showAndFocusSidebarTab(tab) }
         )
     }
@@ -166,6 +169,8 @@ extension IDEWorkspace {
             placement: placement, isOpen: bottomTabs.isToolWindowOpen(tab),
             toggle: { [weak self] in self?.bottomTabs.toggleToolWindow(tab) },
             order: order,
+            // `focus:` keeps its label like the arguments above it.
+            // swiftlint:disable:next trailing_closure
             focus: { [weak self] in self?.bottomTabs.showAndFocus(tab) }
         )
     }

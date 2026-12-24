@@ -148,6 +148,8 @@ struct IDEAIChangesTab: View {
     private var changesModel: IDEAIChangesModel { thisTurn ? turnChanges : workspace.aiMode.changes }
 
     var body: some View {
+        // A view builder needs the `let`.
+        // swiftlint:disable:next redundant_discardable_let
         let _ = IDEBodyDiagnostics.note("IDEAIChangesTab")
         // Not `entries`: this tab stays open beside a chat whose answer is streaming.
         let changes = conversation.transcriptChanges

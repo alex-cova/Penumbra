@@ -589,7 +589,9 @@ private struct IDEGradleTreeRowView<Menu: View>: View {
             if let detail = node.detail, !detail.isEmpty {
                 Text(detail)
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(isSelected ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.muted.opacity(0.85))
+                    .foregroundStyle(isSelected
+                        ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected)
+                        : IDEAppearance.ColorToken.muted.opacity(0.85))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }

@@ -55,7 +55,9 @@ extension IDEWorkspace {
         }
         // The same question as Close Folder: closing the old project must offer to save it.
         Task { @MainActor [weak self] in
-            guard let self, await self.confirmClosingFolder(), !self.isTornDown else { return }
+            guard let self, await self.confirmClosingFolder(), !self.isTornDown else {
+                return
+            }
             self.finishReplacingProject(with: url)
         }
     }

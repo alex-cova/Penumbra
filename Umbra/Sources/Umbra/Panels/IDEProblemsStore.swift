@@ -192,7 +192,9 @@ final class IDEProblemsStore {
     /// inflate them. An empty set clears the file's flags.
     func setStaleSources(_ sources: Set<String>, for url: URL) {
         let key = url.standardizedFileURL
-        guard staleByFile[key] ?? [] != sources else { return }
+        guard staleByFile[key] ?? [] != sources else {
+            return
+        }
         staleByFile[key] = sources.isEmpty ? nil : sources
     }
 
@@ -213,7 +215,9 @@ final class IDEProblemsStore {
             bucket[url.standardizedFileURL, default: []].append(contentsOf: list)
         }
         let touched = Set(bucket.keys).union((bySource[source] ?? [:]).keys)
-        guard !touched.isEmpty else { return }
+        guard !touched.isEmpty else {
+            return
+        }
         bySource[source] = bucket.isEmpty ? nil : bucket
         updateCounts(of: touched)
     }
@@ -239,14 +243,18 @@ final class IDEProblemsStore {
     }
 
     private func removeSource(_ source: String) {
-        guard let bucket = bySource[source] else { return }
+        guard let bucket = bySource[source] else {
+            return
+        }
         bySource[source] = nil
         updateCounts(of: bucket.keys)
     }
 
     private func replace(_ diagnostics: [Diagnostic], for key: URL, source: String) {
         // Every pause in typing reports again, mostly the same rows under new ids: leave those alone.
-        guard !Self.sameRows(bySource[source]?[key] ?? [], diagnostics) else { return }
+        guard !Self.sameRows(bySource[source]?[key] ?? [], diagnostics) else {
+            return
+        }
         var bucket = bySource[source] ?? [:]
         bucket[key] = diagnostics.isEmpty ? nil : diagnostics
         bySource[source] = bucket.isEmpty ? nil : bucket
@@ -271,9 +279,12 @@ final class IDEProblemsStore {
             let sets = bySource.values.compactMap { bucket in bucket[file].map { [file: $0] } }
             for row in DiagnosticGrouping.files(from: sets).flatMap(\.rows) {
                 switch row.diagnostic.severity {
-                case .error: new.errors += 1
-                case .warning: new.warnings += 1
-                case .information, .hint: new.weaker += 1
+                case .error:
+                    new.errors += 1
+                case .warning:
+                    new.warnings += 1
+                case .information, .hint:
+                    new.weaker += 1
                 }
             }
             byFile[file] = new == Counts() ? nil : new

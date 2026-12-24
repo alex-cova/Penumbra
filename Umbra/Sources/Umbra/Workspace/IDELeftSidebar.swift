@@ -64,7 +64,10 @@ private struct IDESidebarTabBar: View {
             }
 
             if workspace.gitWorkspace.isAvailable {
-                IDEIconButton(systemImage: "circle.hexagongrid", help: IDEMenuShortcuts.label("Open the Git Workspace", key: IDEMenuShortcuts.displayString(for: .gitWorkspace))) {
+                IDEIconButton(
+                    systemImage: "circle.hexagongrid",
+                    help: IDEMenuShortcuts.label("Open the Git Workspace", key: IDEMenuShortcuts.displayString(for: .gitWorkspace))
+                ) {
                     workspace.gitWorkspace.show()
                 }
                     .accessibilityLabel("Git Workspace")

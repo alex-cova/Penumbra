@@ -96,9 +96,13 @@ struct IDEBottomTabFocusRequest: Equatable {
     /// tab was asked for. Waits a turn, since a new view is not in its window yet.
     @MainActor
     func focusIfRequested(_ view: NSView) {
-        guard take() else { return }
+        guard take() else {
+            return
+        }
         Task { @MainActor [weak view] in
-            guard let view else { return }
+            guard let view else {
+                return
+            }
             view.window?.makeFirstResponder(view)
         }
     }
@@ -134,14 +138,14 @@ private struct IDEBottomTabOwnFocus: ViewModifier {
     func body(content: Content) -> some View {
         content
             .focused($isFocused)
-            .modifier(IDEBottomTabFocus(takeFocus: { isFocused = true }))
+            .modifier(IDEBottomTabFocus { isFocused = true })
     }
 }
 
 extension View {
     /// Sets `focus` when the user asked for the bottom tab this view is in.
     func ideBottomTabFocus(on focus: FocusState<Bool>.Binding) -> some View {
-        modifier(IDEBottomTabFocus(takeFocus: { focus.wrappedValue = true }))
+        modifier(IDEBottomTabFocus { focus.wrappedValue = true })
     }
 
     /// Runs `takeFocus` when the user asked for the bottom tab this view is in, for a view that keeps

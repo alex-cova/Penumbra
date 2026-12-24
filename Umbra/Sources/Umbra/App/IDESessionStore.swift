@@ -482,14 +482,18 @@ struct IDESessionFiles {
 
     /// Nil when there is no file, or none that decodes.
     private func read<T: Decodable>(_ type: T.Type, at url: URL) throws -> T? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
         let data: Data
         do {
             data = try Data(contentsOf: url)
         } catch {
             throw IDESessionWriteError(url: url, stage: .writing, underlying: error)
         }
-        if let value = try? JSONDecoder().decode(type, from: data) { return value }
+        if let value = try? JSONDecoder().decode(type, from: data) {
+            return value
+        }
         // The next save would replace it, and with it whatever could still be rescued.
         if url == windowsURL || url == appURL { setAside(url, keepingOriginal: false) }
         return nil
