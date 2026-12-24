@@ -88,4 +88,27 @@ final class IDEProjectConsoleStatusTests: XCTestCase {
         XCTAssertEqual(together.droppedCount, 250)
         XCTAssertEqual(together.totalLineCount, single.totalLineCount)
     }
+
+    func testLinesThatArriveTogetherAreDeliveredTogetherAndInOrder() {
+        let mailbox = IDEProjectOutputMailbox()
+        var deliveries = 0
+        for line in 0..<100 where mailbox.add(GradleOutputLine(stream: .stdout, text: "\(line)")) { deliveries += 1 }
+        XCTAssertEqual(deliveries, 1, "the lines behind the first one wait for its delivery")
+        XCTAssertEqual(mailbox.takeAll().map(\.text), (0..<100).map(String.init))
+        XCTAssertTrue(mailbox.takeAll().isEmpty)
+        XCTAssertTrue(mailbox.add(GradleOutputLine(stream: .stderr, text: "next")), "a line after a delivery asks for another")
+    }
+
+    func testNoLineIsLostWhileAReaderAndTheMainActorShareTheMailbox() async {
+        let mailbox = IDEProjectOutputMailbox()
+        var log = IDEProjectConsoleLog()
+        let (deliveries, delivery) = AsyncStream.makeStream(of: Void.self)
+        let reader = Task.detached {
+            for line in 0..<2_000 where mailbox.add(GradleOutputLine(stream: .stdout, text: "\(line)")) { delivery.yield() }
+            delivery.finish()
+        }
+        for await _ in deliveries { log.appendProcessLines(mailbox.takeAll()) }
+        await reader.value
+        XCTAssertEqual(log.lines.map(\.text), (0..<2_000).map(String.init))
+    }
 }

@@ -807,11 +807,14 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
     }
 
     private func consoleOutput(generation: Int, runToken: Int? = nil) -> GradleOutputHandler {
-        { [weak self] line in
+        let mailbox = IDEProjectOutputMailbox()
+        return { [weak self] line in
+            guard mailbox.add(line) else { return }
             Task { @MainActor in
+                let lines = mailbox.takeAll()
                 guard let self, generation == self.projectGeneration else { return }
                 if let runToken, runToken != self.runGeneration || self.runTask?.isCancelled == true { return }
-                self.console.appendProcessLine(line)
+                self.console.appendProcessLines(lines)
             }
         }
     }

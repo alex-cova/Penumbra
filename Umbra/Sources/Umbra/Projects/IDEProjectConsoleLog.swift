@@ -19,6 +19,10 @@ struct IDEProjectOutputLine: Equatable, Sendable {
         self.text = text
         self.source = source
     }
+
+    init(_ line: GradleOutputLine) {
+        self.init(stream: line.stream == .stderr ? .stderr : .stdout, text: line.text)
+    }
 }
 
 /// The accumulated output of a project system's most recent sync or task run, rendered live by
@@ -93,9 +97,11 @@ struct IDEProjectConsoleLog {
     }
 
     mutating func appendProcessLine(_ line: GradleOutputLine) {
-        appendProcessLine(IDEProjectOutputLine(
-            stream: line.stream == .stderr ? .stderr : .stdout, text: line.text
-        ))
+        appendProcessLine(IDEProjectOutputLine(line))
+    }
+
+    mutating func appendProcessLines(_ lines: [GradleOutputLine]) {
+        appendProcessLines(lines.map(IDEProjectOutputLine.init))
     }
 
     mutating func markFinished() {
