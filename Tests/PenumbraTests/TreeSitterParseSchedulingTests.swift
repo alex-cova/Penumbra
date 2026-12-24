@@ -231,6 +231,7 @@ final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
 
     func testSmallEditDefersParseThenHighlights() {
         UserDefaults.standard.set(false, forKey: PenumbraSyncKeystrokeParse.defaultsKey)
+        defer { UserDefaults.standard.removeObject(forKey: PenumbraSyncKeystrokeParse.defaultsKey) }
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         let delegate = SyntaxParseFinishedDelegate()
         let finished = expectation(description: "deferred parse finished")
@@ -242,7 +243,8 @@ final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
         XCTAssertTrue(textView.isSyntaxTreeReady)
 
         textView.replace(NSRange(location: 0, length: 0), withText: "a")
-        XCTAssertFalse(textView.isSyntaxTreeReady)
+        // The tree itself may be ready again already (the parse runs on a queue); only its callback needs this thread.
+        XCTAssertEqual(delegate.finishCount, 0)
         XCTAssertTrue(textView.text.hasPrefix("a# Hello"))
 
         wait(for: [finished], timeout: 5)
@@ -259,6 +261,31 @@ final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
         textView.replace(NSRange(location: 0, length: 0), withText: "a")
         XCTAssertTrue(textView.isSyntaxTreeReady)
         XCTAssertTrue(textView.text.hasPrefix("a# Hello"))
+    }
+
+    /// Nothing asks the mode for a background parse here, so a tree that is ready after the edit was parsed inside it.
+    func testAnEditLongerThanTheSyncLimitIsNotParsedInsideTheEdit() {
+        UserDefaults.standard.set(true, forKey: PenumbraSyncKeystrokeParse.defaultsKey)
+        defer { UserDefaults.standard.removeObject(forKey: PenumbraSyncKeystrokeParse.defaultsKey) }
+        for (length, parsesInsideTheEdit) in [(8, true), (9, false)] {
+            let stringView = StringView(string: "let value = 1;\n")
+            let lineManager = LineManager(stringView: stringView)
+            lineManager.rebuild()
+            let languageMode = TreeSitterInternalLanguageMode(
+                language: TreeSitterLanguage(tree_sitter_javascript()).internalLanguage,
+                languageProvider: nil,
+                stringView: stringView,
+                lineManager: lineManager
+            )
+            languageMode.tuning.maxSyncEditLength = 8
+            languageMode.parse()
+            XCTAssertTrue(languageMode.isSyntaxTreeReady)
+
+            let helper = TextEditHelper(stringView: stringView, lineManager: lineManager, lineEndings: .lf)
+            let edited = helper.replaceText(in: NSRange(location: 4, length: 0), with: String(repeating: "x", count: length))
+            _ = languageMode.textDidChange(edited.textChange)
+            XCTAssertEqual(languageMode.isSyntaxTreeReady, parsesInsideTheEdit, "an edit of \(length) characters")
+        }
     }
 
     func testLargeEditDefersParseThenHighlights() {
@@ -283,7 +310,8 @@ final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
         let paste = String(repeating: "plain ", count: 10)
         XCTAssertGreaterThan(paste.utf16.count, maxSyncEditLength)
         textView.replace(NSRange(location: 0, length: 0), withText: paste)
-        XCTAssertFalse(textView.isSyntaxTreeReady, "a paste larger than maxSyncEditLength must not parse on the keystroke")
+        // The tree itself may be ready again already (the parse runs on a queue); only its callback needs this thread.
+        XCTAssertEqual(delegate.finishCount, 0)
         XCTAssertTrue(textView.text.hasPrefix("plain"))
 
         wait(for: [finished], timeout: 5)
@@ -297,8 +325,10 @@ final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
 
 private final class SyntaxParseFinishedDelegate: TextViewDelegate {
     var onFinish: (() -> Void)?
+    private(set) var finishCount = 0
 
     func textViewDidFinishSyntaxParse(_ textView: TextView) {
+        finishCount += 1
         onFinish?()
     }
 }
