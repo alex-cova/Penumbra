@@ -103,7 +103,7 @@ final class DocumentLoaderTests: XCTestCase {
             let task = Task {
                 // The load starts only once the cancel has arrived, so there is no race to win.
                 while !Task.isCancelled { await Task.yield() }
-                return try await TextViewState.load(contentsOf: url, io: io, progress: { _, _ in progress.increment() })
+                return try await TextViewState.load(contentsOf: url, io: io) { _, _ in progress.increment() }
             }
             task.cancel()
             do {

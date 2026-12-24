@@ -23,7 +23,9 @@ final class IDEProjectConsoleStatusTests: XCTestCase {
         }
 
         func turn() {
-            guard isDirty.isSet else { return }
+            guard isDirty.isSet else {
+                return
+            }
             changes += 1
             track()
         }

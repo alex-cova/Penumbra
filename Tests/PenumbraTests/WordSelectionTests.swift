@@ -37,7 +37,7 @@ final class WordSelectionTests: XCTestCase {
     }
 
     func testALongWordIsFoundWhole() {
-        let long = String(repeating: "a", count: 5000)
-        XCTAssertEqual(word("x " + long + " y", 2500), long)
+        let long = String(repeating: "a", count: 5_000)
+        XCTAssertEqual(word("x " + long + " y", 2_500), long)
     }
 }

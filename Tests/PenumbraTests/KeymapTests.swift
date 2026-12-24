@@ -208,7 +208,9 @@ final class KeymapTests: XCTestCase {
     }
 
     func testAShiftedSymbolReachesTheBindingOfItsUnshiftedKey() {
-        func resolve(_ shifted: String, _ unshifted: String, _ modifiers: KeyChord.Modifiers, code: UInt16, in keymap: Keymap) -> KeymapDispatcher.Resolution {
+        func resolve(
+            _ shifted: String, _ unshifted: String, _ modifiers: KeyChord.Modifiers, code: UInt16, in keymap: Keymap
+        ) -> KeymapDispatcher.Resolution {
             var dispatcher = KeymapDispatcher()
             let chords = KeyChord.candidates(for: KeyChord(shifted, modifiers), keyCode: code, unshifted: unshifted)
             return dispatcher.resolve(candidates: chords, keymap: keymap, now: 0)

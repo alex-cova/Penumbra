@@ -1,10 +1,12 @@
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// Which files a dependency update may rewrite. Reading one from a build or package folder would offer to edit a
 /// file the next build throws away.
 final class IDEDependencyBuildFilesTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable:next implicitly_unwrapped_optional
     private var root: URL!
 
     override func setUpWithError() throws {

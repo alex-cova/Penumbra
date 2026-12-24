@@ -5,6 +5,7 @@ import EditorIntelligence
 /// Disk-wide search: enumeration policy (ignored directories, skipped extensions, size cap,
 /// binary/symlink skip) and per-file matching (case sensitivity, whole word, regex, hit cap).
 final class ProjectSearchEngineTests: XCTestCase {
+// swiftlint:disable:previous type_body_length
     private var root: URL!
     private let engine = ProjectSearchEngine()
 
@@ -181,7 +182,8 @@ final class ProjectSearchEngineTests: XCTestCase {
         // The `\n` alternative starts a match between the two halves of a line ending.
         let query = WorkspaceSearchQuery(text: "needle|\\n", useRegularExpression: true)
         let hits = await WorkspaceSearchEngine().search(query, in: workspace)
-        let words = hits.filter { $0.range.end.utf16Offset - $0.range.start.utf16Offset == 6 }.sorted { $0.range.start.utf16Offset < $1.range.start.utf16Offset }
+        let words = hits.filter { $0.range.end.utf16Offset - $0.range.start.utf16Offset == 6 }
+            .sorted { $0.range.start.utf16Offset < $1.range.start.utf16Offset }
         XCTAssertEqual(words.map(\.line), [0, 0, 2, 3, 4, 5])
         XCTAssertEqual(words.map(\.column), [0, 9, 0, 0, 2, 0])
         XCTAssertEqual(words.map(\.preview), ["needle a needle", "needle a needle", "needle", "needle", "b needle", "needle"])

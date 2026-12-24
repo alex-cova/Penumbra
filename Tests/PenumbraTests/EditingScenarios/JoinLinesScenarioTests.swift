@@ -1,5 +1,5 @@
-import XCTest
 @testable import Penumbra
+import XCTest
 
 /// Join Lines (⌃⇧J) counts UTF-16 units, not characters: an emoji or an accent on the line must not
 /// move the join, and the join must not remove text.

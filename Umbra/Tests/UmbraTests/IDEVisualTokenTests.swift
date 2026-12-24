@@ -1,5 +1,5 @@
-@testable import Umbra
 import SwiftUI
+@testable import Umbra
 import XCTest
 
 /// What the theme colours have to do in every scheme: status text that can be read, on a panel and on a

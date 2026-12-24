@@ -49,7 +49,7 @@ struct LiveConnectionLossTests {
     }
 
     private func kill(_ session: SQLSession, _ server: Server) async throws {
-        let id = try #require(try await session.query(server.ownID).rows.first?.first ?? nil)
+        let id = try #require(try await session.query(server.ownID).rows.first?[0])
         let other = try await connect(server)
         _ = try await other.query(server.kill(id))
         await other.disconnect()
@@ -84,7 +84,7 @@ struct LiveConnectionLossTests {
     func aRunningStatementEndsWithTheConnection(_ server: Server) async throws {
         let session = try await connect(server)
         try await session.beginTransaction()
-        let id = try #require(try await session.query(server.ownID).rows.first?.first ?? nil)
+        let id = try #require(try await session.query(server.ownID).rows.first?[0])
         let running = Task { try await session.query(server.sleep) }
         try await Task.sleep(for: .milliseconds(400))
         let other = try await connect(server)
@@ -102,8 +102,8 @@ struct LiveConnectionLossTests {
         _ = try await session.databaseNames()
         // The metadata connection is the only other one this session holds.
         let other = try await connect(server)
-        let console = try #require(try await session.query(server.ownID).rows.first?.first ?? nil)
-        let own = try #require(try await other.query(server.ownID).rows.first?.first ?? nil)
+        let console = try #require(try await session.query(server.ownID).rows.first?[0])
+        let own = try #require(try await other.query(server.ownID).rows.first?[0])
         let others = server == .postgres
             ? "SELECT pid FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid NOT IN (\(console), \(own))"
             : "SELECT id FROM information_schema.processlist WHERE user <> 'system user' AND command = 'Sleep' AND id NOT IN (\(console), \(own))"
@@ -257,8 +257,9 @@ private final class FreezableRelay: @unchecked Sendable {  // every mutable memb
         var address = Self.loopback(0)
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         let bound = withUnsafeMutablePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(listener, $0, length) == 0 && listen(listener, 16) == 0 && getsockname(listener, $0, &length) == 0
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+                bind(listener, socketAddress, length) == 0 && listen(listener, 16) == 0
+                    && getsockname(listener, socketAddress, &length) == 0
             }
         }
         guard listener >= 0, bound else { throw POSIXError(.EADDRNOTAVAIL) }
@@ -266,12 +267,14 @@ private final class FreezableRelay: @unchecked Sendable {  // every mutable memb
         Thread.detachNewThread { [self] in
             while true {
                 let client = accept(listener, nil, nil)
-                guard client >= 0 else { return }
+                guard client >= 0 else {
+                    return
+                }
                 let server = socket(AF_INET, 1 /* SOCK_STREAM */, 0)
                 var address = Self.loopback(self.target)
                 _ = withUnsafePointer(to: &address) { pointer in
-                    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        connect(server, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+                        connect(server, socketAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
                     }
                 }
                 lock.withLock { sockets += [client, server] }
@@ -293,7 +296,9 @@ private final class FreezableRelay: @unchecked Sendable {  // every mutable memb
         while true {
             let count = read(source, &buffer, buffer.count)
             if lock.withLock({ isFrozen }) {
-                if count <= 0 { return }
+                if count <= 0 {
+                    return
+                }
                 continue
             }
             guard count > 0, write(destination, buffer, count) == count else {

@@ -1,11 +1,13 @@
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The Docker panel's calls to `docker`, against a stand-in: a shell script that answers as Docker does. No daemon
 /// is needed, and Docker's failures, which are hard to cause on purpose, are the interesting part.
 @MainActor
 final class IDEDockerCLITests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable:next implicitly_unwrapped_optional
     private var directory: URL!
 
     override func setUp() async throws {
@@ -56,6 +58,7 @@ final class IDEDockerCLITests: XCTestCase {
 
         init(_ chunks: AsyncStream<Data>) {
             reading = Task { [weak self] in
+                // swiftlint:disable:next optional_data_string_conversion
                 for await chunk in chunks { self?.text += String(decoding: chunk, as: UTF8.self) }
                 if !Task.isCancelled { self?.ended = true }
             }
@@ -180,7 +183,7 @@ final class IDEDockerCLITests: XCTestCase {
         try await cli.compose(.up, file: file, service: "--web", in: "default", chunks: AsyncStream<Data>.makeStream().continuation)
         XCTAssertEqual(try arguments(), [
             "--context", "default", "compose", "--ansi", "never", "--file", file.path,
-            "--project-directory", project.path, "up", "--detach", "--", "--web",
+            "--project-directory", project.path, "up", "--detach", "--", "--web"
         ])
     }
 

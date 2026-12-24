@@ -1,15 +1,18 @@
 import AppKit
-import SwiftUI
-import XCTest
 @testable import Penumbra
+import SwiftUI
 @testable import Umbra
+import XCTest
 
 /// The shortcuts Umbra writes in its own text (welcome page, tour, tooltips, palette rows) come from
 /// the current keymap, so none of them can name a key that does something else.
 @MainActor
 final class IDEShortcutTextTests: XCTestCase, @unchecked Sendable {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var savedPreset: KeymapPreset!
     private var savedGoToFile: GoToFileShortcut!
+    // swiftlint:enable implicitly_unwrapped_optional
 
     override func setUp() async throws {
         try await super.setUp()
@@ -116,7 +119,7 @@ final class IDEShortcutTextTests: XCTestCase, @unchecked Sendable {
     /// are registered only while that editor is open.
     func testPaletteTitlesAreUnique() {
         let commands = makeRegistry().commands
-        let titles = Dictionary(grouping: commands, by: { $0.title.lowercased() }).filter { $0.value.count > 1 }
+        let titles = Dictionary(grouping: commands) { $0.title.lowercased() }.filter { $0.value.count > 1 }
         XCTAssertEqual(titles.mapValues { $0.map(\.id) }, [:])
     }
 

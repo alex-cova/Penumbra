@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// Program output belongs to the Console tab: the Debug window's toolbar, frames and variables are not
 /// rebuilt for a printed line. Offscreen window, `IDEBodyDiagnostics` counts.
@@ -27,7 +27,7 @@ final class IDEDebugPanelOutputTests: XCTestCase, @unchecked Sendable {
         self.workspace = workspace
         let host = NSHostingView(rootView: IDEDebugPanel().environment(workspace).frame(width: 900, height: 300))
         let window = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: 900, height: 300),
+            contentRect: NSRect(x: -4_000, y: -4_000, width: 900, height: 300),
             styleMask: [.titled], backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false

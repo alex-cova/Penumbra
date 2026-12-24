@@ -130,6 +130,7 @@ final class JavaReceiverFidelityTests: XCTestCase {
             let parts = wanted.split(separator: ":", maxSplits: 1).map(String.init)
             guard let site = parsed.first(where: { String($0.line) == parts[0] && (parts.count == 1 || $0.receiver == parts[1]) }) else {
                 // Callers index the answer by site, so a missing one has to stop the test, not the process.
+                // swiftlint:disable:next optional_data_string_conversion
                 let reason = String(decoding: errors, as: UTF8.self).prefix(400)
                 throw TestFailure("javac reported no site \(wanted); it reported \(parsed.map { "\($0.line):\($0.receiver)" }) \(reason)")
             }

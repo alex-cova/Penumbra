@@ -5,6 +5,7 @@ import XCTest
 
 @MainActor
 final class IDELanguageServerHostTests: XCTestCase, @unchecked Sendable {
+// swiftlint:disable:previous type_body_length
     private var root: URL!
 
     override func setUp() {

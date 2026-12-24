@@ -490,7 +490,9 @@ actor Gate {
 
     /// Every caller blocks until `release()`; callers after it pass straight through.
     func waitForRelease() async {
-        guard !released else { return }
+        guard !released else {
+            return
+        }
         held = true
         heldWaiters.forEach { $0.resume() }
         heldWaiters = []

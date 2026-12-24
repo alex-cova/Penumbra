@@ -1,12 +1,15 @@
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The consent that lets a language server run in a folder. A wrong "yes" starts a program in a project the user
 /// never allowed.
 final class IDELanguageServerTrustTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var directory: URL!
     private var trust: IDELanguageServerTrust!
+    // swiftlint:enable implicitly_unwrapped_optional
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("server-trust-\(UUID().uuidString)", isDirectory: true)

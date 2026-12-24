@@ -1,6 +1,6 @@
 @preconcurrency import AppKit
-import XCTest
 @testable import Penumbra
+import XCTest
 
 /// The selection a command leaves behind, and the one undo brings back.
 @MainActor
@@ -48,9 +48,9 @@ final class SelectionRestorationScenarioTests: XCTestCase {
 
     func testSelectNextOccurrenceStartsWithTheWordAtEveryCaret() {
         assertScenario("one| two\none |two", "«one» two\none «two»") { $0.selectNextOccurrence() }
-        assertScenario("max_he|ight + max_height", "«max_height» + «max_height»") {
-            $0.selectNextOccurrence()
-            $0.selectNextOccurrence()
+        assertScenario("max_he|ight + max_height", "«max_height» + «max_height»") { textView in
+            textView.selectNextOccurrence()
+            textView.selectNextOccurrence()
         }
     }
 

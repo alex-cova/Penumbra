@@ -129,6 +129,7 @@ final class IDEProblemsStoreTests: XCTestCase {
 
     private final class NotificationFlag: @unchecked Sendable { var fired = false }
 
+    // swiftlint:disable:next cyclomatic_complexity
     func testKeptCountsAgreeWithTheListedRowsThroughEveryKindOfChange() {
         let store = IDEProblemsStore()
         let files = [file, other, URL(fileURLWithPath: "/tmp/project/B.java")]
@@ -143,14 +144,22 @@ final class IDEProblemsStoreTests: XCTestCase {
         for step in 0..<400 {
             let url = files.randomElement()!
             switch Int.random(in: 0...7, using: &random) {
-            case 0: store.setEditorDiagnostics(some(), for: url)
-            case 1: store.setCompilerDiagnostics(some(), for: url)
-            case 2: store.setInspectionDiagnostics(some(), for: url)
-            case 3: store.setBuildDiagnostics([url: some()], source: ["gradle", "swiftpm"].randomElement()!)
-            case 4: store.clearBuildDiagnostics(for: url)
-            case 5: store.clearCompilerDiagnostics()
-            case 6: store.clearEditorDiagnostics(for: url)
-            default: if step % 5 == 0 { store.clearBuildDiagnostics() }
+            case 0:
+                store.setEditorDiagnostics(some(), for: url)
+            case 1:
+                store.setCompilerDiagnostics(some(), for: url)
+            case 2:
+                store.setInspectionDiagnostics(some(), for: url)
+            case 3:
+                store.setBuildDiagnostics([url: some()], source: ["gradle", "swiftpm"].randomElement()!)
+            case 4:
+                store.clearBuildDiagnostics(for: url)
+            case 5:
+                store.clearCompilerDiagnostics()
+            case 6:
+                store.clearEditorDiagnostics(for: url)
+            default:
+                if step % 5 == 0 { store.clearBuildDiagnostics() }
             }
             let listed = DiagnosticGrouping.counts(in: store.files)
             XCTAssertEqual(store.errorCount, listed.errors, "step \(step)")

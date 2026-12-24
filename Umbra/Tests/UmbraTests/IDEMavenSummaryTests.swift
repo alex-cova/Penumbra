@@ -1,7 +1,7 @@
 import Foundation
 import JavaIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// What the agent is told after a Maven run. A wrong verdict here sends it after the wrong problem.
 final class IDEMavenSummaryTests: XCTestCase {
@@ -39,7 +39,7 @@ final class IDEMavenSummaryTests: XCTestCase {
             "`mvn -q test` failed (exit code 1) in 1.2 s.",
             "Compiler errors (2):",
             "  src/main/java/shop/Cart.java:12: cannot find symbol",
-            "  /elsewhere/Other.java:3: ';' expected",
+            "  /elsewhere/Other.java:3: ';' expected"
         ])
     }
 

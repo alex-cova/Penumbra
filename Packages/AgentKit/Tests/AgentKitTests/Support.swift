@@ -9,7 +9,9 @@ func eventually(
 ) async throws {
     let deadline = ContinuousClock.now.advanced(by: .seconds(10))
     while ContinuousClock.now < deadline {
-        if await condition() { return }
+        if await condition() {
+            return
+        }
         try await Task.sleep(for: .milliseconds(5))
     }
     let holds = await condition()

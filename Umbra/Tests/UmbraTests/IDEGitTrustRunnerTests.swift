@@ -1,18 +1,21 @@
 import Foundation
 import GitIntelligence
 import JavaIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// Opening a repository must not run the programs its own config names until the user trusts it. These tests use
 /// a real repository whose clean filter writes a marker file, so they check whether the program ran, not which
 /// arguments git was given.
 @MainActor
 final class IDEGitTrustRunnerTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var directory: URL!
     private var root: URL!
     private var trust: ProjectTrustStore!
     private var runner: IDEGitTrustRunner!
+    // swiftlint:enable implicitly_unwrapped_optional
 
     private var marker: URL { directory.appendingPathComponent("filter-ran") }
     private var filterRan: Bool { FileManager.default.fileExists(atPath: marker.path) }
@@ -136,7 +139,8 @@ final class IDEGitTrustRunnerTests: XCTestCase {
         try "* filter=evil\n".write(to: library.appendingPathComponent(".gitattributes"), atomically: true, encoding: .utf8)
         try "one\n".write(to: library.appendingPathComponent("b.txt"), atomically: true, encoding: .utf8)
         try await git("add", ".", in: library)
-        try await git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "first", in: library)
+        try await git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+                      "commit", "-q", "-m", "first", in: library)
         try await git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library.path, "sub")
         let config = root.appendingPathComponent(".git/modules/sub/config")
         try (Data(contentsOf: config) + Data(filterSection.utf8)).write(to: config)

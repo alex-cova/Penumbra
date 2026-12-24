@@ -4,6 +4,7 @@ import XCTest
 @testable import Umbra
 
 final class IDELocalHistoryStoreTests: XCTestCase {
+// swiftlint:disable:previous type_body_length
     private var directory: URL!
 
     override func setUpWithError() throws {

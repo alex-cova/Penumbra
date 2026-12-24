@@ -1,6 +1,6 @@
 @preconcurrency import AppKit
-import XCTest
 @testable import Penumbra
+import XCTest
 
 /// What a deletion removes when there is a selection, when there are several carets, and next to pairs.
 @MainActor
@@ -38,32 +38,28 @@ final class DeletionScenarioTests: XCTestCase {
 
     // MARK: - An explicit selection is deleted as it is
 
+    private func deletesPairs(_ textView: TextView) {
+        textView.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
+        textView.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
+    }
+
     func testBackspaceOnASelectedOpenerLeavesItsCloser() {
-        let pairs: (TextView) -> Void = {
-            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
-            $0.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
-        }
-        assertScenario("f«(»)", "f|)", configure: pairs) { $0.deleteBackward() }
-        assertScenario("f(|)", "f|", configure: pairs) { $0.deleteBackward() }
+        assertScenario("f«(»)", "f|)", configure: deletesPairs) { $0.deleteBackward() }
+        assertScenario("f(|)", "f|", configure: deletesPairs) { $0.deleteBackward() }
     }
 
     func testBackspaceOnOneSelectedIndentCharacterDeletesOnlyThatOne() {
-        assertScenario("   « »x", "   |x", configure: { $0.indentStrategy = .space(length: 4) }) { $0.deleteBackward() }
+        let spaces: (TextView) -> Void = { $0.indentStrategy = .space(length: 4) }
+        assertScenario("   « »x", "   |x", configure: spaces) { $0.deleteBackward() }
     }
 
     // MARK: - Pairs at several carets
 
     func testBackspaceBetweenPairsAtEveryCaretDeletesBothHalves() {
-        assertScenario("a(|)\nb(|)\nc|", "a|\nb|\n|", configure: {
-            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
-            $0.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
-        }) { $0.deleteBackward() }
+        assertScenario("a(|)\nb(|)\nc|", "a|\nb|\n|", configure: deletesPairs) { $0.deleteBackward() }
     }
 
     func testAnInnerPairAtSeveralCaretsIsDeletedOnce() {
-        assertScenario("(|(|))", "|)", configure: {
-            $0.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
-            $0.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
-        }) { $0.deleteBackward() }
+        assertScenario("(|(|))", "|)", configure: deletesPairs) { $0.deleteBackward() }
     }
 }

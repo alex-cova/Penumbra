@@ -1,12 +1,15 @@
 import Penumbra
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// Find Action against the menu bar: the commands that used to be reachable only through a menu.
 @MainActor
 final class IDEMenuPaletteTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var workspace: IDEWorkspace!
     private var controller: CommandPaletteController!
+    // swiftlint:enable implicitly_unwrapped_optional
 
     override func setUp() async throws {
         IDEWorkspace.isSessionPersistenceEnabled = false

@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 import Penumbra
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The file changes while Umbra is in the middle of something: between the conflict check and the
 /// write, while a reload reads, right after a save or a load. Each used to lose one side's text
@@ -10,8 +10,11 @@ import XCTest
 /// moment repeatable.
 @MainActor
 final class SaveRaceTests: XCTestCase, @unchecked Sendable {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var directory: URL!
     private var workspace: IDEWorkspace!
+    // swiftlint:enable implicitly_unwrapped_optional
     private var savedPolicy: IDEExternalChangePolicy = .always
 
     override func setUp() async throws {
@@ -174,10 +177,12 @@ final class SaveRaceTests: XCTestCase, @unchecked Sendable {
         let (document, host, url) = try await open("g.txt", "base\n", editedTo: "first\n")
         let done = Flag()
         let typeMore: @MainActor @Sendable () -> Void = { host.textView.text = "second\n" }
-        let outcome = await workspace.saveDocument(document, reason: .autosaveIdle, progress: { _, _ in
-            guard done.setIfUnset() else { return }
+        let outcome = await workspace.saveDocument(document, reason: .autosaveIdle) { _, _ in
+            guard done.setIfUnset() else {
+                return
+            }
             DispatchQueue.main.sync { MainActor.assumeIsolated { typeMore() } }
-        })
+        }
         XCTAssertEqual(outcome, .saved)
         XCTAssertTrue(document.isDirty)
         XCTAssertEqual(try text(of: url), "first\n")
@@ -240,6 +245,7 @@ final class SaveRaceTests: XCTestCase, @unchecked Sendable {
 
     private func open(
         _ name: String, _ text: String, editedTo edited: String?
+    // swiftlint:disable:next large_tuple
     ) async throws -> (WorkbenchDocument, IDEEditorPaneHost, URL) {
         let url = try write(name, text)
         let (document, host) = try await show(url, editedTo: edited)

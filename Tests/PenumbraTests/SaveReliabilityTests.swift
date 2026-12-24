@@ -1,11 +1,13 @@
 import Foundation
-import XCTest
 @testable import Penumbra
+import XCTest
 
 /// Saves and session restores that meet something else touching the same file: another program,
 /// a rename, a second save. None of them may lose text or put the wrong text on disk.
 @MainActor
 final class SaveReliabilityTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable:next implicitly_unwrapped_optional
     private var directory: URL!
 
     override func setUp() async throws {
@@ -38,6 +40,8 @@ final class SaveReliabilityTests: XCTestCase {
         struct Stop: Error {}
         let url = try write("old\n", named: "a.txt")
         let seen = Box<(staged: String, destination: String)?>(nil)
+        // The label tells `beforeCommit` from `progress`, which is a closure too.
+        // swiftlint:disable:next trailing_closure
         XCTAssertThrowsError(try DocumentWriter.write(.contiguous("new\n"), to: url, beforeCommit: { staged, destination in
             seen.value = (
                 try String(contentsOf: staged, encoding: .utf8), try String(contentsOf: destination, encoding: .utf8)
@@ -71,6 +75,8 @@ final class SaveReliabilityTests: XCTestCase {
         for destination in [nil, old] {
             document.url = old
             document.isDirty = true
+            // The label tells `beforeCommit` from `progress`, which is a closure too.
+            // swiftlint:disable:next trailing_closure
             _ = try await document.save(to: destination, beforeCommit: { _, _ in
                 DispatchQueue.main.sync { MainActor.assumeIsolated { document.url = renamed } }
             })
@@ -88,6 +94,8 @@ final class SaveReliabilityTests: XCTestCase {
         let entered = expectation(description: "the first save is about to land")
         let release = DispatchSemaphore(value: 0)
         let first = Task { @MainActor in
+            // The label tells `beforeCommit` from `progress`, which is a closure too.
+            // swiftlint:disable:next trailing_closure
             try await document.save(beforeCommit: { _, _ in
                 entered.fulfill()
                 release.wait()

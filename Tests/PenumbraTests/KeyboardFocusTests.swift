@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import Penumbra
+import XCTest
 
 /// Where the keyboard goes when the palette closes: back to the view that had it when the palette is
 /// cancelled, to the editor when a row is chosen.
@@ -11,7 +11,7 @@ final class KeyboardFocusTests: XCTestCase {
     }
 
     /// An editor beside another view that can have the keyboard, as a sidebar or a terminal is.
-    private func makeWindow() -> (window: NSWindow, editor: TextView, sidebar: NSView) {
+    private func makeWindow() -> (window: NSWindow, editor: TextView, sidebar: NSView) { // swiftlint:disable:this large_tuple
         let editor = makeFocusedTextView(text: "x")
         let window = editor.window!
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))

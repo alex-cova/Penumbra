@@ -69,11 +69,11 @@ final class EditingCommandFuzzTests: XCTestCase {
 
     func testEveryCommandUndoesAndRedoesExactly() {
         let count = Int(ProcessInfo.processInfo.environment["FUZZ_SEEDS"] ?? "") ?? Self.defaultSeedCount
-        for seed in Self.regressionSeeds + (1 ... UInt64(count)).map({ $0 }) {
-            if !run(seed: seed) { return }
-        }
+        // Stops at the first seed that fails.
+        _ = (Self.regressionSeeds + Array(1 ... UInt64(count))).allSatisfy { run(seed: $0) }
     }
 
+    // swiftlint:disable:next function_body_length
     private func run(seed: UInt64) -> Bool {
         var random = FuzzRandom(seed: seed)
         func pick(_ count: Int) -> Int { Int(random.next() % UInt64(count)) }
@@ -86,6 +86,7 @@ final class EditingCommandFuzzTests: XCTestCase {
         textView.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket)]
         textView.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
         textView.undoManager?.removeAllActions()
+        // swiftlint:disable:next force_cast
         let input = textView.window!.firstResponder as! TextInputView
         defer {
             textView.window?.isReleasedWhenClosed = false

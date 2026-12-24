@@ -20,8 +20,11 @@ struct GitUntrustedTestRunner: GitRunning {
 /// The ways a repository's own files make git start a program on a plain read, each with a real
 /// repository whose program leaves a marker file. Every test first shows that plain git runs it.
 final class GitUntrustedAccessTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var base: URL!
     private var root: URL!
+    // swiftlint:enable implicitly_unwrapped_optional
     private let plain = SystemGitRunner()
     private let guarded = GitUntrustedTestRunner()
 
@@ -119,9 +122,9 @@ final class GitUntrustedAccessTests: XCTestCase {
         try FileManager.default.createDirectory(at: root.appendingPathComponent(".git/hooks"), withIntermediateDirectories: true)
         _ = try program(at: root.appendingPathComponent(".git/hooks/post-index-change"))
         let file = root.appendingPathComponent("a.txt").path
-        var age = 1000.0
+        var age = 1_000.0
         try await assertOnlyPlainGitRunsTheProgram(["--no-optional-locks", "diff"]) {
-            age += 1000
+            age += 1_000
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: file)
         }
     }

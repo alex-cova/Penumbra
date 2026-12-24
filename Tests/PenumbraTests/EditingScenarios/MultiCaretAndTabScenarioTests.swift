@@ -38,15 +38,16 @@ final class MultiCaretAndTabScenarioTests: XCTestCase {
     }
 
     func testTabStillReplacesASelectionInsideOneLine() {
-        assertScenario("a«bc»d", "a\t|d",
-                       configure: { $0.indentStrategy = .tab(length: 4) }) { textView in
+        let tabs: (TextView) -> Void = { $0.indentStrategy = .tab(length: 4) }
+        assertScenario("a«bc»d", "a\t|d", configure: tabs) { textView in
             self.send(self.keyEvent(keyCode: TestKeyCode.tab, characters: "\t"), to: textView)
         }
     }
 
     func testTabInAFileIndentedWithSpacesFillsToTheNextStop() {
+        let spaces: (TextView) -> Void = { $0.indentStrategy = .space(length: 4) }
         func tab(_ before: String, _ after: String, line: UInt = #line) {
-            assertScenario(before, after, configure: { $0.indentStrategy = .space(length: 4) }, line: line) { textView in
+            assertScenario(before, after, configure: spaces, line: line) { textView in
                 self.send(self.keyEvent(keyCode: TestKeyCode.tab, characters: "\t"), to: textView)
             }
         }

@@ -1,7 +1,7 @@
 import Foundation
 import JavaIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The Maven tool window's rows: what a click runs, and what a filter leaves on screen.
 final class IDEMavenTreeTests: XCTestCase {
@@ -18,8 +18,13 @@ final class IDEMavenTreeTests: XCTestCase {
         MavenPlugin(groupId: "org.example", artifactId: artifact, version: "1", goals: goals)
     }
 
-    private func dependency(_ artifact: String, missing: Bool = false, omitted: Bool = false, children: [MavenDependencyNode] = []) -> MavenDependencyNode {
-        MavenDependencyNode(groupId: "org", artifactId: artifact, version: "1", scope: "compile", omitted: omitted, missing: missing, children: children)
+    private func dependency(
+        _ artifact: String, missing: Bool = false, omitted: Bool = false, children: [MavenDependencyNode] = []
+    ) -> MavenDependencyNode {
+        MavenDependencyNode(
+            groupId: "org", artifactId: artifact, version: "1", scope: "compile",
+            omitted: omitted, missing: missing, children: children
+        )
     }
 
     private func tree(_ modules: [MavenModule]) -> [IDEMavenTree.Node] {
@@ -42,7 +47,7 @@ final class IDEMavenTreeTests: XCTestCase {
         let nodes = tree([module(":", "shop", plugins: [
             plugin("maven-compiler-plugin", goals: ["testCompile", "help"]),
             plugin("spring-boot-maven-plugin"),
-            plugin("unknown-thing"),
+            plugin("unknown-thing")
         ])])
         let goals = all(nodes).filter { $0.kind == .goal && $0.id.contains("/plugin/") }.map(\.goal)
         XCTAssertEqual(goals, ["compiler:testCompile", "compiler:help", "compiler:compile", "spring-boot:run", "spring-boot:repackage"])
@@ -61,7 +66,7 @@ final class IDEMavenTreeTests: XCTestCase {
     func testALibraryReachedTwiceHasTwoIdentities() {
         let twice = [dependency("a", children: [dependency("log")]), dependency("b", children: [dependency("log")]), dependency("log")]
         let nodes = all(tree([
-            module(":", "shop", dependencies: twice), module("web", "web", dependencies: twice),
+            module(":", "shop", dependencies: twice), module("web", "web", dependencies: twice)
         ]))
         XCTAssertEqual(nodes.filter { $0.title == "org:log:1" }.count, 6)
         XCTAssertEqual(Set(nodes.map(\.id)).count, nodes.count)
@@ -69,7 +74,7 @@ final class IDEMavenTreeTests: XCTestCase {
 
     func testMissingAndOmittedLibrariesSaySo() {
         let nodes = all(tree([
-            module(":", "shop", dependencies: [dependency("gone", missing: true), dependency("dup", omitted: true)]),
+            module(":", "shop", dependencies: [dependency("gone", missing: true), dependency("dup", omitted: true)])
         ]))
         XCTAssertEqual(nodes.first { $0.title == "org:gone:1" }?.detail, "compile · missing")
         XCTAssertEqual(nodes.first { $0.title == "org:dup:1" }?.detail, "compile · omitted")
@@ -86,7 +91,7 @@ final class IDEMavenTreeTests: XCTestCase {
 
     func testAFilterShowsAMatchInClosedRowsWithTheRowsAboveIt() {
         let nodes = tree([
-            module(":", "shop", dependencies: [dependency("a", children: [dependency("slf4j")]), dependency("b")]), module("web", "web"),
+            module(":", "shop", dependencies: [dependency("a", children: [dependency("slf4j")]), dependency("b")]), module("web", "web")
         ])
         let rows = IDEMavenTree.flatten(nodes, expanded: [], filter: "  SLF4J ")
         XCTAssertEqual(rows.map(\.node.title), ["shop", "Dependencies", "org:a:1", "org:slf4j:1"])

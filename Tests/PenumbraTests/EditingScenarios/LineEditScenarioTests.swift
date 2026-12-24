@@ -1,7 +1,7 @@
 @preconcurrency import AppKit
 import EditorIntelligence
-import XCTest
 @testable import Penumbra
+import XCTest
 
 /// Commands that work on whole lines: what they do to the selection, to collapsed folds and to undo.
 @MainActor
@@ -50,7 +50,7 @@ final class LineEditScenarioTests: XCTestCase {
     }
 
     func testIndentingVeryManyLinesChangesTheSameTextAndSelection() {
-        let count = 1200
+        let count = 1_200
         let textView = makeFocusedTextView(text: Array(repeating: "ab", count: count).joined(separator: "\n"))
         spaces(textView)
         let before = textView.text
@@ -92,7 +92,8 @@ final class LineEditScenarioTests: XCTestCase {
     // MARK: - Moving lines
 
     func testMovingLinesKeepsEveryLinesOwnBreak() {
-        assertScenario("a|\r\nb\nc", "b\na|\r\nc", configure: { $0.lineEndings = .crlf }) { $0.moveSelectedLinesDown() }
+        let crlf: (TextView) -> Void = { $0.lineEndings = .crlf }
+        assertScenario("a|\r\nb\nc", "b\na|\r\nc", configure: crlf) { $0.moveSelectedLinesDown() }
         assertScenario("a\nb|\nc", "a\nc\nb|") { $0.moveSelectedLinesDown() }
         assertScenario("a\nb\nc|", "a\nc|\nb") { $0.moveSelectedLinesUp() }
     }
@@ -134,17 +135,17 @@ final class LineEditScenarioTests: XCTestCase {
     }
 
     func testMovingAFoldHeaderTakesItsBodyAlongAndStaysCollapsed() {
-        assertScenario("f {|\n  x\n}\ng", "g\nf {|\n  x\n}", configure: collapsing(0 ... 2)) {
-            $0.moveSelectedLinesDown()
-            let view = self.inputView(of: $0)
+        assertScenario("f {|\n  x\n}\ng", "g\nf {|\n  x\n}", configure: collapsing(0 ... 2)) { textView in
+            textView.moveSelectedLinesDown()
+            let view = self.inputView(of: textView)
             XCTAssertTrue(view.foldingModel.isLineHidden(view.lineManager.lineID(atRow: 2)))
         }
     }
 
     func testDeletingDuplicatingAndCopyingAFoldHeaderTakeItsBodyAlong() {
         assertScenario("f {|\n  x\n}\ng", "g|", checkUndo: false, configure: collapsing(0 ... 2)) { $0.deleteSelectedLines() }
-        assertScenario("|f {\n  x\n}\ng", "f {\n  x\n}\n|f {\n  x\n}\ng", checkUndo: false, configure: collapsing(0 ... 2)) {
-            $0.duplicateSelectedLines()
+        assertScenario("|f {\n  x\n}\ng", "f {\n  x\n}\n|f {\n  x\n}\ng", checkUndo: false, configure: collapsing(0 ... 2)) { textView in
+            textView.duplicateSelectedLines()
         }
         let textView = makeFocusedTextView(text: folded)
         collapse(0 ... 2, in: textView)
@@ -162,9 +163,10 @@ final class LineEditScenarioTests: XCTestCase {
     }
 
     func testIndentingACollapsedFoldTakesItsHiddenLines() {
-        assertScenario("f| {\n    a\n}\nb", "    f| {\n        a\n    }\nb", configure: {
-            self.spaces($0)
-            self.collapse(0 ... 2, in: $0)
-        }) { $0.shiftRight() }
+        let collapsed: (TextView) -> Void = { textView in
+            self.spaces(textView)
+            self.collapse(0 ... 2, in: textView)
+        }
+        assertScenario("f| {\n    a\n}\nb", "    f| {\n        a\n    }\nb", configure: collapsed) { $0.shiftRight() }
     }
 }

@@ -1,7 +1,7 @@
 import EditorIntelligence
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// "Collapse Unchanged Fragments" may hide a line only when it is unchanged and further than the context from
 /// every change. A hidden change is a change nobody reviews.

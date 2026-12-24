@@ -2,6 +2,8 @@ import Foundation
 import XCTest
 @testable import Umbra
 
+// swiftlint:disable file_length
+
 /// The session is split into `app.json` (shared by every window) and `windows.json` (one entry per
 /// window), migrated once from the old `session.json` and `last-window.json`.
 @MainActor

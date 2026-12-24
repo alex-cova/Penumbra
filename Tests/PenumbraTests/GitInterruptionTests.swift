@@ -5,9 +5,12 @@ import XCTest
 /// Uncommitted work around git commands that are cancelled or fail half way: it ends up back in the
 /// working tree, or in a stash the user is told about. Real git, disposable repositories.
 final class GitInterruptionTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var directory: URL!
     private var root: URL!
     private var repo: GitRepository!
+    // swiftlint:enable implicitly_unwrapped_optional
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("git-interrupted-\(UUID().uuidString)")

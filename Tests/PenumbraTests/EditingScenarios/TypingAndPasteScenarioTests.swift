@@ -1,6 +1,6 @@
 @preconcurrency import AppKit
-import XCTest
 @testable import Penumbra
+import XCTest
 
 /// What typing does that pasting and composing do not, and where one undo step ends and the next begins.
 @MainActor
@@ -20,17 +20,20 @@ final class TypingAndPasteScenarioTests: XCTestCase {
     }
 
     private func paste(_ text: String) -> (TextView) -> Void {
-        {
+        { textView in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
-            self.client(of: $0).paste(nil)
+            self.client(of: textView).paste(nil)
         }
     }
 
     private func client(of textView: TextView) -> TextInputView { textView.minimapViewForTesting.lineDataSource! }
 
     private func withPairs(_ textView: TextView) {
-        textView.characterPairs = [BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket), BasicCharacterPair(leading: "\"", trailing: "\"", kind: .quote)]
+        textView.characterPairs = [
+            BasicCharacterPair(leading: "(", trailing: ")", kind: .bracket),
+            BasicCharacterPair(leading: "\"", trailing: "\"", kind: .quote)
+        ]
     }
 
     private func undo(_ textView: TextView) { textView.undoManager?.undo() }
@@ -55,21 +58,21 @@ final class TypingAndPasteScenarioTests: XCTestCase {
     }
 
     func testADeadKeyQuoteIsInsertedOnce() {
-        assertScenario("a |", "a \"|", configure: withPairs) {
-            let client = self.client(of: $0)
+        assertScenario("a |", "a \"|", configure: withPairs) { textView in
+            let client = self.client(of: textView)
             client.setMarkedText("\"", selectedRange: NSRange(location: 1, length: 0), replacementRange: self.notFound)
             client.insertText("\"", replacementRange: self.notFound)
         }
-        assertScenario("a |", "a ä|", configure: withPairs) {
-            let client = self.client(of: $0)
+        assertScenario("a |", "a ä|", configure: withPairs) { textView in
+            let client = self.client(of: textView)
             client.setMarkedText("\"", selectedRange: NSRange(location: 1, length: 0), replacementRange: self.notFound)
             client.insertText("ä", replacementRange: self.notFound)
         }
     }
 
     func testAnAccentFromThePressAndHoldMenuReplacesTheLetterAtEveryCaret() {
-        assertScenario("cafe|\nole|", "café|\nolé|", checkUndo: false) {
-            self.client(of: $0).insertText("é", replacementRange: NSRange(location: 3, length: 1))
+        assertScenario("cafe|\nole|", "café|\nolé|", checkUndo: false) { textView in
+            self.client(of: textView).insertText("é", replacementRange: NSRange(location: 3, length: 1))
         }
     }
 
@@ -99,13 +102,13 @@ final class TypingAndPasteScenarioTests: XCTestCase {
     }
 
     func testTypingAtSeveralCaretsUndoesAsOneStep() {
-        assertScenario("a|\nb|", "ax|\nbx|") {
-            $0.insertText("x")
-            $0.insertText("y")
-            $0.deleteBackward()
+        assertScenario("a|\nb|", "ax|\nbx|") { textView in
+            textView.insertText("x")
+            textView.insertText("y")
+            textView.deleteBackward()
         }
-        assertScenario("«a»\n«b»", "x(yz|)\nx(yz|)", configure: withPairs) {
-            for character in ["x", "(", "y", "z"] { $0.insertText(character) }
+        assertScenario("«a»\n«b»", "x(yz|)\nx(yz|)", configure: withPairs) { textView in
+            for character in ["x", "(", "y", "z"] { textView.insertText(character) }
         }
     }
 

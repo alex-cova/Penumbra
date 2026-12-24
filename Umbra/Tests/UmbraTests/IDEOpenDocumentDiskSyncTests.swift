@@ -1,14 +1,17 @@
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The order of events between an open buffer and its file: bursts, closing half way, a file that goes away
 /// and comes back. `ExternalFileChangesTests` drives the same object through a window; here the buffer is two
 /// closures, so a test can stop a reload in the middle and knows when a change has been judged.
 @MainActor
 final class IDEOpenDocumentDiskSyncTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var directory: URL!
     private var sync: IDEOpenDocumentDiskSync!
+    // swiftlint:enable implicitly_unwrapped_optional
     private var policy = IDEExternalChangePolicy.always
     private var dirty = false
     /// The sync asks whether the buffer is dirty once per judged change, right before it acts.
@@ -272,7 +275,9 @@ private final class Gate {
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     func wait() async {
-        if isOpen { return }
+        if isOpen {
+            return
+        }
         await withCheckedContinuation { waiting.append($0) }
     }
 

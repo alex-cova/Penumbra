@@ -1,12 +1,15 @@
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// Renames and placeholder removal that fail half way, or meet a file somebody else changed, leave
 /// every file where the user can find it.
 final class IDEFileOperationsSafetyTests: XCTestCase {
+    // Made in `setUp`.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var root: URL!
     private var operations: IDEFileOperations!
+    // swiftlint:enable implicitly_unwrapped_optional
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("file-ops-\(UUID().uuidString)", isDirectory: true)

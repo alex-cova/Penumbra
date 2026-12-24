@@ -200,7 +200,10 @@ final class PointerSelectionScenarioTests: XCTestCase {
     func testShiftClickExtendsFromAProgrammaticCaretAndCanReverse() {
         let textView = makeFocusedTextView(text: "one two three")
         textView.selectedRange = NSRange(location: 5, length: 0)
-        for (target, expected) in [(8, NSRange(location: 5, length: 3)), (2, NSRange(location: 2, length: 3)), (10, NSRange(location: 5, length: 5))] {
+        let clicks = [
+            (8, NSRange(location: 5, length: 3)), (2, NSRange(location: 2, length: 3)), (10, NSRange(location: 5, length: 5))
+        ]
+        for (target, expected) in clicks {
             mouse(.leftMouseDown, point(target, in: textView), in: textView, flags: .shift)
             mouse(.leftMouseUp, point(target, in: textView), in: textView, flags: .shift)
             XCTAssertEqual(textView.selectedRange, expected, "shift-click at \(target)")

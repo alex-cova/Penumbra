@@ -208,7 +208,9 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         for _ in 0 ..< 12 { key("\u{F703}", 0x7C, .shift) }
         let pieces = selected
         // Indexed below: a short array must fail this test, not end the process and the 4,000 tests after it.
-        guard pieces.count == 3 else { return XCTFail("three carets were placed, but the selections are \(pieces)") }
+        guard pieces.count == 3 else {
+            return XCTFail("three carets were placed, but the selections are \(pieces)")
+        }
         XCTAssertEqual(pieces.filter { $0.contains("\n") }.count, 1, "\(pieces)")
         menuAction("copy:")
 
@@ -273,15 +275,23 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
         if type == .leftMouseDown {
-            guard let content = window.contentView, let frameView = content.superview else { return XCTFail("the window has no content") }
+            guard let content = window.contentView, let frameView = content.superview else {
+                return XCTFail("the window has no content")
+            }
             pressedView = content.hitTest(frameView.convert(point, from: nil))
-            XCTAssertTrue(pressedView?.isDescendant(of: textView) == true, "the press at \(point) reached \(pressedView.map { String(describing: $0) } ?? "nothing"), not the editor")
+            XCTAssertTrue(pressedView?.isDescendant(of: textView) == true, """
+                the press at \(point) reached \(pressedView.map { String(describing: $0) } ?? "nothing"), not the editor
+                """)
         }
         switch type {
-        case .leftMouseDown: pressedView?.mouseDown(with: event)
-        case .leftMouseDragged: pressedView?.mouseDragged(with: event)
-        case .leftMouseUp: pressedView?.mouseUp(with: event)
-        default: XCTFail("\(type) is not a mouse event these tests send")
+        case .leftMouseDown:
+            pressedView?.mouseDown(with: event)
+        case .leftMouseDragged:
+            pressedView?.mouseDragged(with: event)
+        case .leftMouseUp:
+            pressedView?.mouseUp(with: event)
+        default:
+            XCTFail("\(type) is not a mouse event these tests send")
         }
     }
 

@@ -113,9 +113,9 @@ final class SymbolIndexTests: XCTestCase {
 
     func testPredicateIsAppliedBeforeLimit() async {
         let index = await index(["a", "ab", "abc"])
-        let byPrefix = await index.search(prefix: "a", limit: 1, where: { $0.name == "abc" }).map(\.name)
+        let byPrefix = await index.search(prefix: "a", limit: 1) { $0.name == "abc" }.map(\.name)
         XCTAssertEqual(byPrefix, ["abc"])
-        let byMatch = await index.search(matching: "a", limit: 1, where: { $0.name == "abc" }).map(\.name)
+        let byMatch = await index.search(matching: "a", limit: 1) { $0.name == "abc" }.map(\.name)
         XCTAssertEqual(byMatch, ["abc"])
     }
 
