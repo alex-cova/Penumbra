@@ -1,0 +1,16 @@
+import asyncio, os
+F='/tmp/w/blackhole'
+async def pipe(r,w):
+    try:
+        while (d:=await r.read(65536)):
+            if os.path.exists(F): continue
+            w.write(d); await w.drain()
+    except Exception: pass
+async def h(r,w):
+    if os.path.exists(F):
+        await asyncio.sleep(3600)
+    a,b=await asyncio.open_connection('127.0.0.1',55432)
+    await asyncio.gather(pipe(r,b),pipe(a,w))
+async def main():
+    s=await asyncio.start_server(h,'127.0.0.1',55433); await s.serve_forever()
+asyncio.run(main())
