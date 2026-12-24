@@ -189,6 +189,11 @@ nonisolated struct IDEDiagramDocument: Codable, Sendable, Equatable, MutableDiag
     func node(id: UUID) -> IDEDiagramNode? {
         nodes.first { $0.id == id }
     }
+
+    /// Required by `MutableDiagramDocument`: DiagramKit's edit commands call it.
+    mutating func touchModified() {
+        meta.modifiedAt = .now
+    }
 }
 
 /// Node and edge UUIDs come from their content, so rebuilding a diagram keeps selection and the
