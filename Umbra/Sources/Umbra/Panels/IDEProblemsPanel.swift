@@ -55,7 +55,7 @@ enum IDEProblemStyle {
     static func color(for severity: DiagnosticSeverity) -> Color {
         switch severity {
         case .error: IDEAppearance.ColorToken.error
-        case .warning: IDEAppearance.ColorToken.gitModified
+        case .warning: IDEAppearance.ColorToken.warning
         case .information: IDEAppearance.ColorToken.accent
         case .hint: IDEAppearance.ColorToken.muted
         }

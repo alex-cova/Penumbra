@@ -51,7 +51,7 @@ struct IDEAgentCopyPathButton: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.plain)
         .font(IDEAppearance.Typography.caption)
-        .foregroundStyle(copied ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.muted)
+        .foregroundStyle(copied ? IDEAppearance.ColorToken.success : IDEAppearance.ColorToken.muted)
         .frame(width: IDEAppearance.Spacing.iconButton, height: IDEAppearance.Spacing.iconButton)
         .contentShape(Rectangle())
         .help(copied ? "Copied" : "Copy \(path)")

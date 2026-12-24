@@ -39,7 +39,7 @@ struct IDEMissingLanguageServerBanner: View {
             }
             .font(IDEAppearance.Typography.caption)
             .padding(IDEAppearance.Spacing.snug)
-            .background(IDEAppearance.ColorToken.gitModified.opacity(0.25))
+            .background(IDEAppearance.ColorToken.warning.opacity(0.25))
         }
     }
 }

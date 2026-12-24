@@ -146,7 +146,7 @@ struct IDERunControls: View {
                 IDEIconButton(
                     systemImage: "stop.fill",
                     help: "Stop",
-                    tint: session.isActive ? Color.red : nil,
+                    tint: session.isActive ? IDEAppearance.ColorToken.error : nil,
                     isDisabled: !session.isActive
                 ) {
                     session.stop()

@@ -70,11 +70,11 @@ struct IDEJWTSheet: View {
         case .noExpiry:
             ("No expiry", IDEAppearance.ColorToken.muted)
         case .valid(let date):
-            ("Expires \(Self.relative(date))", IDEAppearance.ColorToken.gitAdded)
+            ("Expires \(Self.relative(date))", IDEAppearance.ColorToken.success)
         case .expired(let date):
             ("Expired \(Self.relative(date))", IDEAppearance.ColorToken.error)
         case .notYetValid(let date):
-            ("Not valid until \(Self.relative(date))", IDEAppearance.ColorToken.gitModified)
+            ("Not valid until \(Self.relative(date))", IDEAppearance.ColorToken.warning)
         }
     }
 

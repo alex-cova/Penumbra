@@ -69,7 +69,7 @@ struct IDEGitStagingView: View {
             Button("Unstage All") { gitStatus.unstageAll() }
                 .disabled(gitStatus.changes.allSatisfy { $0.staged == nil || $0.staged == .conflicted })
             IDEIconMenu(systemImage: "ellipsis", help: "Discard and stash") {
-                Button("Discard All Unstaged Changes…") {
+                Button("Discard All Unstaged Changes…", role: .destructive) {
                     workspace.revertChanges(gitStatus.changes.filter { $0.unstaged != nil }.map(\.path))
                 }
                 .disabled(gitStatus.changes.allSatisfy { $0.unstaged == nil })
