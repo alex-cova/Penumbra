@@ -1398,9 +1398,6 @@ final class TextInputView: EditorView {
     var dragGranularity = DragGranularity.character
     var isMouseSelecting = false
     var dragAutoscrollTimer: Timer?
-    /// The selection undo restores for the delete in progress, when it differs from what is selected while it runs
-    /// (`deleteWord` selects the word so `deleteBackward` removes it).
-    var deleteUndoSelectionOverride: NSRange?
     /// An Option-click's point, held until `mouseDragged`/`mouseUp` resolve whether it was a
     /// click (add a caret) or a drag (start a block/column selection). See
     /// `TextInputView+MouseKeyboard.swift`.
@@ -3733,7 +3730,10 @@ extension TextInputView {
         } else {
             deleteSelection = currentSelection
         }
-        let deleteRange = rangeForDeletingText(in: deleteSelection)
+        // The user picked a selection's exact characters. Only a caret (or marked text) reaches further, to
+        // the rest of an indent step or the closing half of a pair.
+        let isExplicitSelection = imeMarkedRange == nil && currentSelection.length > 0
+        let deleteRange = isExplicitSelection ? currentSelection : rangeForDeletingText(in: deleteSelection)
         // If we're deleting everything in the marked range then we clear the marked range. EditorTextInput doesn't do that for us.
         // Can be tested by entering a backtick (`) in an empty document and deleting it.
         if deleteRange == imeMarkedRange {
@@ -3761,9 +3761,8 @@ extension TextInputView {
         } else {
             // Undo puts back the selection that existed before the delete: a caret stays a caret (also after a
             // cluster of several UTF-16 units), a selection stays the selection.
-            selectedRangeAfterUndo = deleteUndoSelectionOverride ?? currentSelection
+            selectedRangeAfterUndo = currentSelection
         }
-        deleteUndoSelectionOverride = nil
         let isDeletingMultipleCharacters = deleteSelection.length > 1
         if isDeletingMultipleCharacters {
             timedUndoManager.endUndoGrouping()
@@ -3799,28 +3798,24 @@ extension TextInputView {
         replace(IndexedRange(range), withText: "")
     }
 
+    /// ⌥⌫ and ⌥⌦ at every caret. As in every other delete, a selection is removed as it is.
     func deleteWord(backward: Bool) {
-        guard let currentRange = selection else {
+        let selections = selectedRanges
+        let deletions = selections.map { range -> NSRange in
+            guard range.length == 0,
+                  let boundary = caretStopLocation(.word, from: range.location, direction: backward ? .backward : .forward) else {
+                return range
+            }
+            let word = NSRange(location: min(boundary, range.location), length: abs(boundary - range.location))
+            return backward ? includingTrailingPairComponent(word) : word
+        }
+        guard deletions.contains(where: { $0.length > 0 }) else {
             return
         }
-        let from = backward ? currentRange.location : currentRange.upperBound
-        guard let boundary = caretStopLocation(.word, from: from, direction: backward ? .backward : .forward) else {
-            return
+        // Carets in one word reach the same boundary; the word is deleted once.
+        if replaceRangesAtAllSelections(MultiSelectionController.normalize(deletions).map { ($0, "") }) {
+            onTypingEvent?(.deletedBackward)
         }
-        let deleteRange: NSRange
-        if backward {
-            deleteRange = NSRange(location: boundary, length: currentRange.upperBound - boundary)
-        } else {
-            deleteRange = NSRange(location: currentRange.location, length: boundary - currentRange.location)
-        }
-        guard deleteRange.length > 0 else {
-            return
-        }
-        // The range is selected so `deleteBackward` removes it, but undo must bring back the caret the user had.
-        deleteUndoSelectionOverride = currentRange
-        selection = deleteRange
-        deleteBackward()
-        deleteUndoSelectionOverride = nil
     }
 
 
@@ -3943,21 +3938,22 @@ extension TextInputView {
         } else {
             resultingRange = stringView.rangeOfComposedCharacterSequences(for: range)
         }
-        // If deleting the leading component of a character pair we may also expand the range to delete the trailing component.
-        if characterPairTrailingComponentDeletionMode == .immediatelyFollowingLeadingComponent
-            && maximumLeadingCharacterPairComponentLength > 0
-            && resultingRange.length <= maximumLeadingCharacterPairComponentLength {
-            let stringToDelete = stringView.substring(in: resultingRange)
-            if let characterPair = characterPairs.first(where: { $0.leading == stringToDelete }) {
-                let trailingComponentLength = characterPair.trailing.utf16.count
-                let trailingComponentRange = NSRange(location: resultingRange.upperBound, length: trailingComponentLength)
-                if stringView.substring(in: trailingComponentRange) == characterPair.trailing {
-                    let deleteRange = trailingComponentRange.upperBound - resultingRange.lowerBound
-                    resultingRange = NSRange(location: resultingRange.lowerBound, length: deleteRange)
-                }
-            }
+        return includingTrailingPairComponent(resultingRange)
+    }
+
+    /// `range`, plus the closing half of a pair that follows it when `range` is the pair's opening half.
+    private func includingTrailingPairComponent(_ range: NSRange) -> NSRange {
+        guard characterPairTrailingComponentDeletionMode == .immediatelyFollowingLeadingComponent,
+              range.length > 0, range.length <= maximumLeadingCharacterPairComponentLength,
+              let deletedText = stringView.substring(in: range),
+              let characterPair = characterPairs.first(where: { $0.leading == deletedText }) else {
+            return range
         }
-        return resultingRange
+        let trailingRange = NSRange(location: range.upperBound, length: characterPair.trailing.utf16.count)
+        guard stringView.substring(in: trailingRange) == characterPair.trailing else {
+            return range
+        }
+        return NSRange(location: range.location, length: trailingRange.upperBound - range.location)
     }
 
     func replaceText(in range: NSRange,
@@ -4371,7 +4367,8 @@ extension TextInputView {
             return
         }
         let oldSelectedRange = selectedRangeAfterUndo ?? selection
-        let oldAnchor = selectedRangeAfterUndo == nil ? selectionAnchor : nil
+        // The anchor says which end of the restored selection moves; it belongs to the current selection only.
+        let oldAnchor = selectedRangeAfterUndo == nil || selectedRangeAfterUndo == selection ? selectionAnchor : nil
         // An edit that names no restore target while several carets are active (a programmatic replace,
         // a completion) must put the whole set back, not just the primary caret.
         var selectionsAfterUndo = selectedRangesAfterUndo.map { selectionsToRestore($0, primaryIndex: primaryIndexAfterUndo) }
@@ -4639,17 +4636,18 @@ extension TextInputView {
             }
             let characterRange = stringView.rangeOfComposedCharacterSequence(at: selection.location - 1)
             let deleteRange = NSRange(location: characterRange.location, length: selection.location - characterRange.location)
-            deleteOperations.append((deleteRange, deleteRange.location))
+            deleteOperations.append((includingTrailingPairComponent(deleteRange), deleteRange.location))
         }
         guard !deleteOperations.isEmpty else {
             return
         }
         // Two carets in one run of indentation can both reach back to the same stop. Each keeps only what
-        // is after the caret before it, so no character is deleted twice.
+        // is after the caret before it, so no character is deleted twice. The same goes for a caret after a
+        // closer that the caret inside its pair already deletes.
         for index in deleteOperations.indices.dropLast() {
             let (range, previousEnd) = (deleteOperations[index].deleteRange, deleteOperations[index + 1].deleteRange.upperBound)
             if range.location < previousEnd {
-                deleteOperations[index] = (NSRange(location: previousEnd, length: range.upperBound - previousEnd), previousEnd)
+                deleteOperations[index] = (NSRange(location: previousEnd, length: max(range.upperBound - previousEnd, 0)), previousEnd)
             }
         }
         guard deleteOperations.allSatisfy({ shouldChangeText(in: $0.deleteRange, replacementText: "") }) else {
@@ -4660,11 +4658,13 @@ extension TextInputView {
         let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
         for operation in deleteOperations {
-            replaceText(in: operation.deleteRange,
-                       with: "",
-                       selectedRangesAfterUndo: selections,
-                       primaryIndexAfterUndo: primaryIndex,
-                       updateSelection: false)
+            if operation.deleteRange.length > 0 {
+                replaceText(in: operation.deleteRange,
+                           with: "",
+                           selectedRangesAfterUndo: selections,
+                           primaryIndexAfterUndo: primaryIndex,
+                           updateSelection: false)
+            }
             appendCaret(at: operation.caretLocation, afterEditChangingLengthBy: -operation.deleteRange.length, to: &newSelections)
         }
         for selection in selections where selection.length == 0 && selection.location == 0 {
@@ -6386,7 +6386,7 @@ extension TextInputView {
 
         let newSelections = caretTargets
             .compactMap { location(forRow: $0.row, column: $0.column) }
-            .map { NSRange(location: min($0, string.length), length: 0) }
+            .map { NSRange(location: min($0, stringView.length), length: 0) }
             .sorted { $0.location < $1.location }
         guard !newSelections.isEmpty else { return }
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
