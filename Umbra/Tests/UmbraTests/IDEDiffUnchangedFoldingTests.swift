@@ -48,12 +48,8 @@ final class IDEDiffUnchangedFoldingTests: XCTestCase {
         XCTAssertEqual(hidden, [6..<20])
     }
 
-    /// Known defect D-7 in docs/overnight/regression-prevention/REPORT.md: only the first line stays, because
-    /// the provider takes "nothing passed yet" for "no change yet". Drop the skip once it is fixed.
-    func testARemovalAtTheTopKeepsItsContext() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["UMBRA_KNOWN_DEFECTS"] == "1", "Known defect D-7; set UMBRA_KNOWN_DEFECTS=1 to reproduce it"
-        )
+    /// The change ends on line 0, which is not the same as no change yet.
+    func testARemovalAtTheTopKeepsItsContext() async {
         let hidden = await hiddenRows(lines: 20, changed: [0..<0])
         XCTAssertEqual(hidden, [4..<20])
     }
@@ -69,7 +65,7 @@ final class IDEDiffUnchangedFoldingTests: XCTestCase {
     func testNoArrangementHidesAChangeOrItsContext() async {
         let lines = 14, context = 2
         let changes = (0..<lines).flatMap { start in (0...2).map { start..<min(start + $0, lines) } }
-        for first in changes where first != 0..<0 {  // `testARemovalAtTheTopKeepsItsContext` has that one.
+        for first in changes {
             for second in changes where second.lowerBound > first.upperBound {
                 for hidden in await hiddenRows(lines: lines, changed: [first, second], context: context) {
                     for change in [first, second] {

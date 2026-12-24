@@ -12,9 +12,9 @@ struct IDEDiffUnchangedFoldingProvider: FoldingProviding {
         let text = IDEDiffText(document.text)
         var descriptors: [FoldingDescriptor] = []
         var start = 0
-        for range in changedLines + [text.lineCount + context ..< text.lineCount + context] {
+        for (index, range) in (changedLines + [text.lineCount + context ..< text.lineCount + context]).enumerated() {
             let end = min(range.lowerBound - context, text.lineCount) - 1
-            let first = start == 0 ? 0 : start + context
+            let first = index == 0 ? 0 : start + context
             if end - first >= 2 {
                 let lower = text.lines[first].location
                 let upper = NSMaxRange(text.lines[end])
