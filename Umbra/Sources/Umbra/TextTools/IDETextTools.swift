@@ -41,8 +41,9 @@ extension IDEWorkspace {
     /// One palette command per transform, plus the ones that need no selection. Transforms convert
     /// the whole document when nothing is selected.
     func textToolsPaletteCommands() -> [EditorCommand] {
-        let transforms = IDETextTransforms.all.map { transform in
-            EditorCommand(id: "tools.\(transform.id)", title: transform.title, group: "Tools") { [weak self] in
+        // The editor has its own Reverse Lines, which does the same thing.
+        let transforms = IDETextTransforms.all.filter { $0.id != "lines.reverse" }.map { transform in
+            EditorCommand(id: "tools.\(transform.id)", title: Self.paletteTitle(of: transform), group: "Tools") { [weak self] in
                 self?.applyTextTransformToActiveEditor(transform)
             }
         }
@@ -57,6 +58,12 @@ extension IDEWorkspace {
             self.showJWTDecoding(in: self.host(for: self.workbench.activePaneID).textView, fallbackToClipboard: true)
         }
         return transforms + insertions + [jwt]
+    }
+
+    /// The right-click menu shows a transform under its group; the palette has no groups, and there
+    /// the editor's own Sort Lines sits beside these, which sort by number and ignore case.
+    static func paletteTitle(of transform: IDETextTransform) -> String {
+        transform.id.hasPrefix("lines.sort") ? "\(transform.title) (Natural Order)" : transform.title
     }
 
     func applyTextTransformToActiveEditor(_ transform: IDETextTransform) {
