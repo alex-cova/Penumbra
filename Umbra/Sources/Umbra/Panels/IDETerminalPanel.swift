@@ -530,7 +530,9 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
         view.feedOutput(takeAgentFeed())
     }
 
-    func dismantleNSView(_ nsView: IDETerminalHostView, coordinator: Coordinator) {
+    /// `static`, as `NSViewRepresentable` declares it: an instance method of this name is never called, and the
+    /// shell of a view SwiftUI drops would run on with nothing showing it.
+    static func dismantleNSView(_ nsView: IDETerminalHostView, coordinator: Coordinator) {
         nsView.terminateProcess()
     }
 

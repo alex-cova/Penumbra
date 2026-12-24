@@ -194,6 +194,24 @@ final class IDERetentionGuardTests: XCTestCase, @unchecked Sendable {
         }
     }
 
+    /// SwiftUI only calls the `static` `dismantleNSView`. An instance method of that name compiles, is never
+    /// called, and whatever it was meant to end (a shell, a monitor) runs on.
+    func testEveryDismantleIsTheStaticOneSwiftUICalls() throws {
+        let file = URL(fileURLWithPath: #filePath)
+        let sources = file.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Umbra", isDirectory: true)
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        var found = 0
+        for case let url as URL in files where url.pathExtension == "swift" {
+            for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+            where line.contains("func dismantleNSView(") {
+                found += 1
+                XCTAssertTrue(line.contains("static func"), "\(url.lastPathComponent): \(line)")
+            }
+        }
+        XCTAssertGreaterThan(found, 0)
+    }
+
     func testATerminalHostViewIsFreedWhenNothingReferencesIt() {
         weak var weakView: IDETerminalHostView?
         autoreleasepool {
