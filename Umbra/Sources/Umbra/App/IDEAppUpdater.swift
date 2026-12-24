@@ -13,11 +13,6 @@ enum IDEAppUpdater {
             && (Bundle.main.infoDictionary?["SUFeedURL"] as? String)?.isEmpty == false
     }
 
-    /// Whether the user can manually check for updates right now.
-    static var canCheckForUpdates: Bool {
-        isEnabled && controller?.updater.canCheckForUpdates == true
-    }
-
     static var automaticallyChecksForUpdates: Bool {
         get { controller?.updater.automaticallyChecksForUpdates ?? false }
         set { controller?.updater.automaticallyChecksForUpdates = newValue }
@@ -37,16 +32,23 @@ enum IDEAppUpdater {
         // this launch; it waits until the window has had the CPU.
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
-            guard !IDEACPUITestLaunch.isEnabled, controller == nil, isEnabled else { return }
-            controller = SPUStandardUpdaterController(
-                startingUpdater: true,
-                updaterDelegate: nil,
-                userDriverDelegate: nil
-            )
+            start()
         }
     }
 
+    private static func start() {
+        guard !IDEACPUITestLaunch.isEnabled, isEnabled, controller == nil else { return }
+        controller = SPUStandardUpdaterController(
+            startingUpdater: true,
+            updaterDelegate: nil,
+            userDriverDelegate: nil
+        )
+    }
+
+    /// Starts Sparkle first when the user asks before the delayed start. The menu item is enabled by `isEnabled`
+    /// alone: SwiftUI builds the menu once and is not told when Sparkle's own state changes.
     static func checkForUpdates(_ sender: Any?) {
+        start()
         controller?.checkForUpdates(sender)
     }
 }
