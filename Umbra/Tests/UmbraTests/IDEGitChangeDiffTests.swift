@@ -176,6 +176,9 @@ final class IDEGitChangeDiffSessionTests: XCTestCase, @unchecked Sendable {
         let viewer = IDEDiffViewerView(frame: CGRect(x: 0, y: 0, width: 800, height: 400))
         viewer.show(session, preferences: IDEPreferences.shared)
         await waitForCondition("chunks") { session.chunks.count == 1 }
+        // Centering the change waits for a view that has a height, so without this the first layout pass,
+        // whenever it came, would scroll during the reload.
+        viewer.layoutSubtreeIfNeeded()
         viewer.rightTextView.selectedRange = NSRange(location: 8, length: 0)
         let offset = viewer.rightTextView.contentOffset
         let loaded = loads
