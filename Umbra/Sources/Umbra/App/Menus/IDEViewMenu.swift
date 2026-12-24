@@ -56,7 +56,7 @@ struct IDEViewMenu: View {
         Button(workspace?.mode.isTerminalMode == true ? "Back to the Editor" : "Terminal Mode", systemImage: "terminal", action: { workspace?.mode.toggleTerminalMode() })
             .keyboardShortcut("t", modifiers: [.command, .control])
             .disabled(workspace == nil)
-        Button("AI Mode: Changes, Plan and Browser", systemImage: "sidebar.right", action: { workspace?.mode.toggleAIInspector() })
+        Button("Toggle AI Mode Inspector", systemImage: "sidebar.right", action: { workspace?.mode.toggleAIInspector() })
             .disabled(workspace == nil)
         Menu("Appearance") {
             Button("Zoom In", systemImage: "plus.magnifyingglass", action: { workspace?.zoomIn() })
@@ -68,7 +68,7 @@ struct IDEViewMenu: View {
                 .disabled(IDEPreferences.shared.zoomPercent == 100)
             Divider()
             Toggle("Typewriter Scrolling", isOn: binding(\.isTypewriterScrollingEnabledBinding))
-            Toggle("Distraction Free", isOn: binding(\.isDistractionFreeModeEnabledBinding))
+            Toggle("Distraction-Free Mode", isOn: binding(\.isDistractionFreeModeEnabledBinding))
             Toggle("Focus Mode", isOn: binding(\.isFocusModeEnabledBinding))
             Toggle("Fade Toolbars in Focus Mode", isOn: binding(\.isFocusModeToolbarFadeEnabledBinding))
         }

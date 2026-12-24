@@ -35,7 +35,30 @@ public extension CommandRegistry {
         .applyInlayHint, .followInlayHintLink, .toggleInlayHints
     ]
 
+    /// Names other editors use for the same command. They are searched, never shown.
     private static let searchAliases: [EditorActionID: [String]] = [
+        .findAction: ["Find Action", "Show All Commands"],
+        .quickOpenFile: ["Quick Open", "Go to Anything"],
+        .goToFileSymbol: ["Go to Symbol in File", "Document Outline"],
+        .goToSymbol: ["Go to Symbol in Workspace"],
+        .goToDefinition: ["Go to Declaration", "Jump to Definition"],
+        .findUsages: ["Find All References"],
+        .goToNextProblem: ["Next Error"],
+        .goToPreviousProblem: ["Previous Error"],
+        .goToMatchingBracket: ["Go to Bracket"],
+        .quickDocumentation: ["Show Hover"],
+        .showErrorDescription: ["Show Problem at Caret"],
+        .showParameterInfo: ["Signature Help", "Parameter Hints"],
+        .showContextActions: ["Quick Fix", "Code Action"],
+        .triggerCompletion: ["Autocomplete", "Trigger Suggest"],
+        .insertLiveTemplate: ["Insert Snippet"],
+        .reformatCode: ["Format Document"],
+        .rename: ["Rename Symbol"],
+        .collapseRegion: ["Fold"],
+        .expandRegion: ["Unfold"],
+        .collapseAllRegions: ["Fold All"],
+        .expandAllRegions: ["Unfold All"],
+        .toggleColumnSelectionMode: ["Block Selection"],
         .selectNextOccurrence: ["Select Next Match", "Add Selection to Next Find Match"],
         .selectPreviousOccurrence: ["Select Previous Match", "Add Selection to Previous Find Match"],
         .selectAllOccurrences: ["Select All Matches"],

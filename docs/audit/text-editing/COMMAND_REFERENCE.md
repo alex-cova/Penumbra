@@ -13,20 +13,20 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Back | `navigateBack` | ⌘[ | ⌘[ | ⌃- | ⌘[ |
 | Call Hierarchy | `callHierarchy` |  |  | ⌥⇧H | ⌃⌥H |
 | Change Method Signature… | `changeSignature` |  |  |  | ⌃F6 |
-| Collapse | `collapseRegion` | ⌥⌘[ | ⌥⌘[ | ⌥⌘[ | ⌘- |
-| Collapse All | `collapseAllRegions` | ⌘K ⌘1 | ⌘K ⌘1 | ⌘K ⌘0 | ⇧⌘- |
-| Collapse Recursively | `collapseRegionRecursively` |  |  | ⌘K ⌘[ | ⌥⌘- |
-| Column Selection Mode | `toggleColumnSelectionMode` |  |  |  | ⇧⌘8 |
-| Complete | `triggerCompletion` | ⌃Space | ⌃Space | ⌃Space | ⌃Space |
+| Code Completion | `triggerCompletion` | ⌃Space | ⌃Space | ⌃Space | ⌃Space |
+| Collapse All Code Blocks | `collapseAllRegions` | ⌘K ⌘1 | ⌘K ⌘1 | ⌘K ⌘0 | ⇧⌘- |
+| Collapse Code Block | `collapseRegion` | ⌥⌘[ | ⌥⌘[ | ⌥⌘[ | ⌘- |
+| Collapse Code Block Recursively | `collapseRegionRecursively` |  |  | ⌘K ⌘[ | ⌥⌘- |
+| Command Palette… | `findAction` | ⇧⌘P | ⇧⌘P | ⇧⌘P | ⇧⌘A |
 | Complete Current Statement | `completeStatement` |  |  |  | ⇧⌘↩ |
 | Copy Reference | `copyReference` |  |  |  |  |
-| Delete Line(s) | `deleteLines` | ⌘⌫ | ⌘⌫ | ⇧⌘K | ⌘⌫ |
+| Delete Line | `deleteLines` | ⌘⌫ | ⌘⌫ | ⇧⌘K | ⌘⌫ |
 | Dismiss Inline Proposal | `dismissInlineProposal` |  |  |  |  |
-| Duplicate Line(s) | `duplicateLines` | ⌘D | ⇧⌘D | ⌥⇧↓ | ⌘D |
+| Duplicate Line | `duplicateLines` | ⌘D | ⇧⌘D | ⌥⇧↓ | ⌘D |
 | Encapsulate Field | `encapsulateField` |  |  |  | ⌥⌘E |
-| Expand | `expandRegion` | ⌥⌘] | ⌥⌘] | ⌥⌘] | ⌘= |
-| Expand All | `expandAllRegions` | ⌘K ⌘J | ⌘K ⌘J | ⌘K ⌘J | ⇧⌘= |
-| Expand Recursively | `expandRegionRecursively` |  |  | ⌘K ⌘] | ⌥⌘= |
+| Expand All Code Blocks | `expandAllRegions` | ⌘K ⌘J | ⌘K ⌘J | ⌘K ⌘J | ⇧⌘= |
+| Expand Code Block | `expandRegion` | ⌥⌘] | ⌥⌘] | ⌥⌘] | ⌘= |
+| Expand Code Block Recursively | `expandRegionRecursively` |  |  | ⌘K ⌘] | ⌥⌘= |
 | Extend Selection | `expandSelection` |  |  | ⌃⇧⌘→ | ⌥↑ |
 | Extract Constant… | `extractConstant` |  |  |  | ⌥⌘C |
 | Extract Field… | `extractField` |  |  |  | ⌥⇧⌘F |
@@ -34,7 +34,6 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Extract Method… | `extractMethod` |  |  |  | ⌥⌘M |
 | Extract Variable… | `extractVariable` |  |  |  | ⌥⌘V |
 | File Structure… | `goToFileSymbol` | ⌘F12 | ⌘F12 | ⇧⌘O | ⌘F12 |
-| Find Action… | `findAction` | ⇧⌘P | ⇧⌘P | ⇧⌘P | ⇧⌘A |
 | Find in Files… | `findInFiles` |  | ⇧⌘F | ⇧⌘F | ⇧⌘F |
 | Find Next | `findNext` | ⌘G | ⌥⌘G | ⌘G | ⌘G |
 | Find Previous | `findPrevious` | ⇧⌘G | ⌥⇧⌘G | ⇧⌘G | ⇧⌘G |
@@ -46,7 +45,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Generate… | `generate` |  |  |  |  |
 | Go to Definition | `goToDefinition` | F12 | F12 | F12 | F12 |
 | Go to File… | `quickOpenFile` | ⌘P | ⌘P | ⌘P | ⇧⌘O |
-| Go to Implementation(s) | `goToImplementation` |  |  | ⌘F12 | ⌥⌘B |
+| Go to Implementation | `goToImplementation` |  |  | ⌘F12 | ⌥⌘B |
 | Go to Line… | `goToLine` | ⌘L | ⌘G / ⌘L | ⌃G | ⌘L |
 | Go to Next Problem | `goToNextProblem` | F4 | F4 | F8 | F2 |
 | Go to Previous Problem | `goToPreviousProblem` | ⇧F4 | ⇧F4 | ⇧F8 | ⇧F2 |
@@ -54,8 +53,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Go to Symbol… | `goToSymbol` |  | ⌘R | ⌘T | ⌥⌘O |
 | Go to Tool Window… | `goToTool` |  |  |  |  |
 | Go to Type Declaration | `goToTypeDefinition` |  |  |  | ⌃⇧B |
-| Highlight Occurrences of Selection | `toggleOccurrenceHighlighting` |  |  |  |  |
-| Indent Line(s) | `indentLines` |  |  | ⌘] |  |
+| Indent Lines | `indentLines` |  |  | ⌘] |  |
 | Inline Assist (Rewrite with AI) | `inlineAssist` | ⌃↩ | ⌃↩ | ⌃↩ | ⌃\ |
 | Inline Method | `inlineMethod` |  |  |  |  |
 | Inline Variable | `inlineVariable` |  |  |  | ⌥⌘N |
@@ -67,9 +65,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Insert Live Template | `insertLiveTemplate` |  |  |  | ⌘J |
 | Join Lines | `joinLines` |  |  | ⌃J | ⌃⇧J |
 | Last Edit Location | `lastEditLocation` |  |  |  | ⇧⌘⌫ |
-| Markdown Preview | `toggleMarkdownPreview` | ⌘B | ⌘B | ⇧⌘V | ⌘B |
 | Method Hierarchy | `methodHierarchy` |  |  |  | ⇧⌘H |
-| Method Separators | `toggleMethodSeparators` |  |  |  |  |
 | Move Caret to Code Block End | `moveToCodeBlockEnd` |  |  |  | ⌥⌘] |
 | Move Caret to Code Block End with Selection | `selectToCodeBlockEnd` |  |  |  | ⌥⇧⌘] |
 | Move Caret to Code Block Start | `moveToCodeBlockStart` |  |  |  | ⌥⌘[ |
@@ -98,7 +94,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Select All Occurrences | `selectAllOccurrences` | ⇧⌘L | ⇧⌘L | ⇧⌘L | ⇧⌘L / ⌃⌘G |
 | Select Inside Brackets or Quotes | `selectInsidePair` |  |  |  |  |
 | Select In… | `selectIn` |  |  |  |  |
-| Select Line(s) | `selectLines` |  |  | ⌘L |  |
+| Select Line | `selectLines` |  |  | ⌘L |  |
 | Select Next Occurrence | `selectNextOccurrence` | ⇧⌘D | ⌘D | ⌘D | ⇧⌘D / ⌃G |
 | Select Next Syntax Node | `selectNextSyntaxNode` |  |  |  |  |
 | Select Previous Occurrence | `selectPreviousOccurrence` |  | ⌃⌘D | ⌃⌘D |  |
@@ -116,11 +112,15 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Surround With… | `surroundWith` |  |  |  | ⌥⌘T |
 | Toggle Block Comment | `toggleBlockComment` |  |  | ⌥⇧A | ⌥⌘/ |
 | Toggle Case | `toggleCase` | ⇧⌘U | ⇧⌘U |  | ⇧⌘U |
+| Toggle Column Selection Mode | `toggleColumnSelectionMode` |  |  |  | ⇧⌘8 |
+| Toggle Highlighting of Occurrences | `toggleOccurrenceHighlighting` |  |  |  |  |
 | Toggle Inlay Hints | `toggleInlayHints` |  |  |  |  |
 | Toggle Line Comment | `toggleComment` | ⌘/ | ⌘/ | ⌘/ | ⌘/ |
+| Toggle Markdown Preview | `toggleMarkdownPreview` | ⌘B | ⌘B | ⇧⌘V | ⌘B |
+| Toggle Method Separators | `toggleMethodSeparators` |  |  |  |  |
 | Type Hierarchy | `typeHierarchy` |  |  |  | ⌃H |
 | Undo Last Caret Change | `undoLastCaretChange` | ⌘U | ⌘U | ⌘U |  |
-| Unindent Line(s) | `outdentLines` |  |  | ⌘[ |  |
+| Unindent Lines | `outdentLines` |  |  | ⌘[ |  |
 | Unselect Last Occurrence | `unselectLastOccurrence` |  |  |  | ⌃⇧G |
 | Unwrap Brackets or Quotes | `unwrapSelection` |  |  |  |  |
 

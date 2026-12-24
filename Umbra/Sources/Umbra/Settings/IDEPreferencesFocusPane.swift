@@ -12,9 +12,9 @@ struct IDEPreferencesFocusPane: View {
                 detail: "Keeps the active line vertically centered."
             )
             IDESettingsToggle(
-                "Distraction Free",
+                "Distraction-Free Mode",
                 isOn: $preferences.isDistractionFreeModeEnabled,
-                detail: "Fades chrome after a short idle period."
+                detail: "Fades everything around the text after a short idle period."
             )
             IDESettingsToggle(
                 "Focus Mode",
@@ -22,7 +22,7 @@ struct IDEPreferencesFocusPane: View {
                 detail: "Dims text outside the current sentence or paragraph."
             )
             IDESettingsToggle(
-                "Fade toolbars",
+                "Fade Toolbars in Focus Mode",
                 isOn: $preferences.isFocusModeToolbarFadeEnabled,
                 detail: "While Focus Mode is on, typing fades the toolbar and status bar out; moving the mouse or pausing brings them back."
             )

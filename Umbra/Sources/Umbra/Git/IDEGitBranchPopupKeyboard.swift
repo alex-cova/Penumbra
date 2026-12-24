@@ -15,7 +15,7 @@ enum IDEGitBranchPopupKeyboard {
 
         var title: String {
             switch self {
-            case .update: "Update Project…"
+            case .update: "Update Project (Pull)…"
             case .fetch: "Fetch"
             case .push: "Push…"
             case .newBranch: "New Branch…"

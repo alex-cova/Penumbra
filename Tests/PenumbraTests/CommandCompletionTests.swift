@@ -43,7 +43,7 @@ final class CommandCompletionTests: XCTestCase {
         let provider = EditorCommandCompletionProvider(settingsBox: box)
         let items = await provider.commandItems(context: context("foo.", caret: 4, mode: .readOnly))
         let labels = Set(items.map(\.label))
-        XCTAssertEqual(labels, ["Go to Definition", "Go to Implementation(s)", "Go to Type Declaration", "Find Usages", "Type Hierarchy", "Quick Documentation", "Copy Reference"])
+        XCTAssertEqual(labels, ["Go to Definition", "Go to Implementation", "Go to Type Declaration", "Find Usages", "Type Hierarchy", "Quick Documentation", "Copy Reference"])
     }
 
     func testReadOnlyDisabledByDefault() async {

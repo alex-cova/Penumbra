@@ -12,7 +12,7 @@ struct IDEBuildMenu: View {
 
     var body: some View {
         if workspace?.menuContributions(for: .build).isEmpty ?? true {
-            Button("No Build Actions") {}
+            Button("Nothing to Build in This Folder") {}
                 .disabled(true)
         } else {
             IDEMenuContributions(menu: .build, ref: ref, leadingDivider: false)

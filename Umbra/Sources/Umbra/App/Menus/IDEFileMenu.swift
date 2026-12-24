@@ -90,12 +90,16 @@ private struct IDEOpenRecentMenu: View {
 
     private var appState: IDEAppState { IDEAppState.shared }
 
+    private func titled(_ urls: [URL]) -> [(url: URL, title: String)] {
+        zip(urls, IDERecentTitle.titles(for: urls)).map { (url: $0, title: $1) }
+    }
+
     var body: some View {
         if !appState.recentProjects.isEmpty || !appState.recentFiles.isEmpty {
             Menu("Open Recent") {
                 if !appState.recentProjects.isEmpty {
-                    ForEach(appState.recentProjects, id: \.path) { url in
-                        Button(url.lastPathComponent, systemImage: "folder") {
+                    ForEach(titled(appState.recentProjects), id: \.url.path) { url, title in
+                        Button(title, systemImage: "folder") {
                             IDEWindowRegistry.shared.open(urls: [url], origin: origin)
                         }
                     }
@@ -103,8 +107,8 @@ private struct IDEOpenRecentMenu: View {
                         Divider()
                     }
                 }
-                ForEach(appState.recentFiles, id: \.path) { url in
-                    Button(url.lastPathComponent, systemImage: "doc") {
+                ForEach(titled(appState.recentFiles), id: \.url.path) { url, title in
+                    Button(title, systemImage: "doc") {
                         if case .window(let id) = origin,
                            let target = IDEWindowRegistry.shared.workspace(withID: id) {
                             target.recents.openFile(url)
