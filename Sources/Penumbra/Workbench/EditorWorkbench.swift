@@ -126,13 +126,27 @@ public final class EditorWorkbench: Identifiable, @unchecked Sendable {
     /// and splice `id`, `documentID`, selection, scroll, and `isDirty` onto the loaded instance
     /// (loaded `pendingState` / `rangeReader` / `isFileBacked` win). Dirty mmap edits are discarded.
     ///
+    /// A file that is there but cannot be read leaves its tab marked
+    /// ``WorkbenchDocument/isContentUnavailable``, so the tab cannot be saved over the file. A tab
+    /// edited, saved or renamed while the files load keeps what it has.
+    ///
+    /// `largeFilePolicy` is the host's for opening a file, so a very large one comes back as plain
+    /// text as it was opened; the default applies none.
+    ///
     /// `languageProvider` resolves the languages a grammar injects (JSON in an `.http` body,
     /// JavaScript in HTML, Markdown fences); without it those regions stay uncolored.
     public func reloadFileBackedDocuments(
         languageResolver: (WorkbenchDocument) -> TreeSitterLanguage? = { _ in nil },
-        languageProvider: TreeSitterLanguageProvider? = nil
+        languageProvider: TreeSitterLanguageProvider? = nil,
+        largeFilePolicy: @MainActor @Sendable (URL) -> LargeFilePolicy = { _ in .disabled }
     ) async throws {
-        var replacements: [UUID: WorkbenchDocument] = [:]
+        struct Replacement: Sendable {
+            var document: WorkbenchDocument
+            var wasDirty: Bool
+            var generation: UInt64
+            var url: URL
+        }
+        var replacements: [UUID: Replacement] = [:]
         for document in allDocuments() {
             // A clean tab's stored text can only be older than the file, so disk wins. A dirty
             // tab that is not file-backed keeps its stored text: it is the only copy of the edits.
@@ -140,13 +154,17 @@ public final class EditorWorkbench: Identifiable, @unchecked Sendable {
                   document.isFileBacked || !document.isDirty else {
                 continue
             }
+            let wasDirty = document.isDirty
+            let generation = document.contentGeneration
             // One missing or unreadable file must not leave every other tab on stale text.
             guard let loaded = try? await WorkbenchDocument.load(
                 contentsOf: url,
                 language: languageResolver(document) ?? document.language,
                 languageIdentifier: document.languageIdentifier,
-                languageProvider: languageProvider
+                languageProvider: languageProvider,
+                largeFilePolicy: await largeFilePolicy(url)
             ) else {
+                document.isContentUnavailable = FileManager.default.fileExists(atPath: url.path)
                 continue
             }
             let spliced = WorkbenchDocument(
@@ -165,13 +183,29 @@ public final class EditorWorkbench: Identifiable, @unchecked Sendable {
             spliced.isFileBacked = loaded.isFileBacked
             spliced.rangeReader = loaded.rangeReader
             spliced.contentKind = document.contentKind
-            replacements[document.id] = spliced
+            spliced.encoding = loaded.encoding
+            spliced.largeFileNotice = loaded.largeFileNotice
+            replacements[document.id] = Replacement(document: spliced, wasDirty: wasDirty, generation: generation, url: url)
         }
         guard !replacements.isEmpty else {
             return
         }
-        for pane in panes {
-            pane.documents = pane.documents.map { replacements[$0.id] ?? $0 }
+        let loaded = replacements
+        // Where editing happens: nothing can be typed between a tab's check and its replacement.
+        await MainActor.run {
+            for pane in panes {
+                pane.documents = pane.documents.map { document in
+                    guard let replacement = loaded[document.id] else { return document }
+                    guard document.isDirty == replacement.wasDirty, document.contentGeneration == replacement.generation,
+                          document.url == replacement.url
+                    else {
+                        // A file-backed tab's text never came from the file it names.
+                        document.isContentUnavailable = document.isFileBacked && document.url == replacement.url
+                        return document
+                    }
+                    return replacement.document
+                }
+            }
         }
     }
 

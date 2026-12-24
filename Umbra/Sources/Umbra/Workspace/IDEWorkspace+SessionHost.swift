@@ -144,7 +144,8 @@ extension IDEWorkspace: IDESessionHost {
             sessionRestoreTask = Task {
                 try? await workbench.reloadFileBackedDocuments(
                     languageResolver: IDELanguageSupport.fileBackedLanguageResolver,
-                    languageProvider: Self.languageProvider
+                    languageProvider: Self.languageProvider,
+                    largeFilePolicy: { largeFilePolicy(for: $0) }
                 )
                 // The unsaved text of the previous run goes back over what the files hold.
                 await restoreRecoveredDocuments()
