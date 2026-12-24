@@ -873,6 +873,16 @@ private struct IDEExternalLibraryRow: View {
         }
     }
 
+    private func click() {
+        guard item.kind != .message else { return }
+        onSelect()
+        if item.isOpenable {
+            onOpen()
+        } else if item.canDisclose {
+            onToggle()
+        }
+    }
+
     private var iconName: String? {
         switch item.kind {
         case .section: "books.vertical"
