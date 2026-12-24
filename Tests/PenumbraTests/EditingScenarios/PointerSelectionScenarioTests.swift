@@ -49,6 +49,22 @@ final class PointerSelectionScenarioTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 3))
     }
 
+    func testShiftClickAfterADoubleClickKeepsTheWordAndGoesOnByWords() {
+        let textView = makeFocusedTextView(text: "one two three four")
+        func click(_ location: Int, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
+            mouse(.leftMouseDown, point(location, in: textView), in: textView, clicks: clicks, flags: flags)
+            mouse(.leftMouseUp, point(location, in: textView), in: textView, clicks: clicks, flags: flags)
+        }
+        click(5, clicks: 2)
+        click(1, flags: .shift)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 0, length: 7), "one two")
+        click(9, flags: .shift)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 9), "two three")
+        textView.selectedRange = NSRange(location: 4, length: 4)
+        click(9, flags: .shift)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 5), "another selection is extended by character")
+    }
+
     func testADragAfterATripleClickSelectsWholeLines() {
         let textView = makeFocusedTextView(text: "aaa\nbbb\nccc\nddd")
         drag(from: 5, to: 9, in: textView, clicks: 3)
@@ -265,21 +281,5 @@ final class ClipboardPiecesScenarioTests: XCTestCase {
         XCTAssertNil(EditorPasteboard.general.pieces)
         EditorPasteboard.general.string = "a\nb"
         XCTAssertNil(EditorPasteboard.general.pieces, "a plain copy clears them")
-    }
-
-    func testShiftClickAfterADoubleClickKeepsTheWordAndGoesOnByWords() {
-        let textView = makeFocusedTextView(text: "one two three four")
-        func click(_ location: Int, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
-            mouse(.leftMouseDown, point(location, in: textView), in: textView, clicks: clicks, flags: flags)
-            mouse(.leftMouseUp, point(location, in: textView), in: textView, clicks: clicks, flags: flags)
-        }
-        click(5, clicks: 2)
-        click(1, flags: .shift)
-        XCTAssertEqual(textView.selectedRange, NSRange(location: 0, length: 7), "one two")
-        click(9, flags: .shift)
-        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 9), "two three")
-        textView.selectedRange = NSRange(location: 4, length: 4)
-        click(9, flags: .shift)
-        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 5), "another selection is extended by character")
     }
 }
