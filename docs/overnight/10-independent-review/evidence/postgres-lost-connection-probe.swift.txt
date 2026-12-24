@@ -1,0 +1,66 @@
+import DBK
+import DatabaseCore
+import Foundation
+let mode = CommandLine.arguments[1]
+let port = Int(CommandLine.arguments[2])!
+var login = SQLLogin(engine: .postgres, host: "127.0.0.1", port: port, username: "postgres", database: "postgres")
+@Sendable func run(_ s: PostgresSession, _ sql: String) async throws -> ExecutionSummary {
+    let store = ResultStore(columns: [])
+    let r = try await s.execute(sql, into: store)
+    await store.close()
+    return r
+}
+func bounded(_ label: String, _ seconds: Int, _ work: @escaping @Sendable () async -> String) async {
+    let start = ContinuousClock.now
+    let result = await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
+        let once = Once(c)
+        Task { let r = await work(); once.go(r) }
+        Task { try? await Task.sleep(for: .seconds(seconds)); once.go("STILL WAITING after \(seconds) s") }
+    }
+    print("\(label): \(result)  [\((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])))]")
+}
+final class Once: @unchecked Sendable {
+    let l = NSLock(); var c: CheckedContinuation<String, Never>?
+    init(_ c: CheckedContinuation<String, Never>) { self.c = c }
+    func go(_ s: String) { l.lock(); let k = c; c = nil; l.unlock(); k?.resume(returning: s) }
+}
+let s = try await PostgresSession.connect(login: login, readOnly: false)
+@Sendable func attempt(_ f: @Sendable () async throws -> Void) async -> String { do { try await f(); return "ok" } catch { return "threw: \(error.localizedDescription)" } }
+if ["idle", "rollbackfirst", "midquery"].contains(mode) {
+    let killer = try await PostgresSession.connect(login: login, readOnly: false)
+    if mode == "rollbackfirst" { try await s.begin() }
+    if mode == "midquery" { Task { await bounded("midquery: running pg_sleep(20)", 15) { await attempt { _ = try await run(s, "SELECT pg_sleep(20)") } } }; try await Task.sleep(for: .seconds(1)) }
+    _ = try await run(killer, "SELECT pg_terminate_backend(\(s.backendPID))")
+    await killer.close()
+    try await Task.sleep(for: .seconds(1))
+    if mode == "rollbackfirst" { await bounded("rollbackfirst: ROLLBACK", 15) { await attempt { try await s.rollback() } }; print("  isOpen=\(await s.transaction.isOpen)") }
+    else { await bounded("\(mode): next statement", 15) { await attempt { _ = try await run(s, "SELECT 1") } }
+      await bounded("\(mode): Cancel", 15) { await s.cancelRunning(); return "returned" } }
+    try await Task.sleep(for: .seconds(1)); await bounded("\(mode): close()", 10) { await s.close(); return "returned" }
+    exit(0)
+}
+if mode == "lost" {
+    try await s.begin()
+    print("after BEGIN: state=\(await s.transaction) isOpen=\(await s.transaction.isOpen)")
+    let killer = try await PostgresSession.connect(login: login, readOnly: false)
+    _ = try await run(killer, "SELECT pg_terminate_backend(\(s.backendPID))")
+    await killer.close()
+    try await Task.sleep(for: .seconds(1))
+    print("server ended the connection: state=\(await s.transaction) isOpen=\(await s.transaction.isOpen)")
+    await bounded("statement", 10) { do { _ = try await run(s, "SELECT 1"); return "ok" } catch { return "threw: \(error.localizedDescription)" } }
+    print("  state=\(await s.transaction) isOpen=\(await s.transaction.isOpen)")
+    await bounded("COMMIT button", 10) { do { try await s.commit(); return "ok" } catch { return "threw: \(error.localizedDescription)" } }
+    for i in 1...2 { await bounded("ROLLBACK button \(i)", 10) { do { try await s.rollback(); return "ok" } catch { return "threw: \(error.localizedDescription)" } } }
+    print("  state=\(await s.transaction) isOpen=\(await s.transaction.isOpen)")
+    await s.close()
+    print("after close(): state=\(await s.transaction) isOpen=\(await s.transaction.isOpen)")
+} else {
+    // The proxy in front of the server goes silent (like a dropped VPN) once it sees the file.
+    Task { _ = await bounded("statement pg_sleep(3)", 42) { do { let r = try await run(s, "SELECT pg_sleep(3)"); return "returned cancelled=\(r.wasCancelled)" } catch { return "threw: \(error.localizedDescription)" } } }
+    try await Task.sleep(for: .seconds(1))
+    FileManager.default.createFile(atPath: "/tmp/w/blackhole", contents: nil)
+    print("network goes silent")
+    await bounded("Cancel", 35) { await s.cancelRunning(); return "returned" }
+    try await Task.sleep(for: .seconds(33))
+}
+exit(0)

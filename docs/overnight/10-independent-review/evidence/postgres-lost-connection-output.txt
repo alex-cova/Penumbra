@@ -1,0 +1,35 @@
+Output of postgres-lost-connection-probe on 2026-12-24 (Linux x86_64, Swift 6.2, debug build, PostgreSQL 16.16 on localhost).
+PostgresSession.swift: byte-identical to deef0def. Drivers, pinned to the repository's versions (postgres-nio 39ce38a9 is 1.33.1):
+postgres-nio None 39ce38a9
+swift-log 1.16.1 4038b6a4
+swift-nio 2.104.0 6db9d9ab
+swift-nio-ssl 2.37.5 322f3c2a
+swift-log: one attribute (@nonexhaustive) removed in the throwaway checkout so that it compiles with Swift 6.2.
+
+## idle
+idle: next statement: STILL WAITING after 15 s  [15,001 ms]
+idle: Cancel: returned  [4 ms]
+idle: close(): returned  [1 ms]
+## rollbackfirst
+rollbackfirst: ROLLBACK: STILL WAITING after 15 s  [15,001 ms]
+  isOpen=true
+rollbackfirst: close(): returned  [0 ms]
+## midquery
+midquery: running pg_sleep(20): threw: terminating connection due to administrator command  [1,004 ms]
+midquery: next statement: STILL WAITING after 15 s  [15,001 ms]
+midquery: Cancel: returned  [5 ms]
+midquery: close(): returned  [1 ms]
+## lost
+after BEGIN: state=active(readOnly: false) isOpen=true
+server ended the connection: state=active(readOnly: false) isOpen=true
+statement: STILL WAITING after 10 s  [10,001 ms]
+  state=active(readOnly: false) isOpen=true
+COMMIT button: threw: A statement is running; cancel it first.  [0 ms]
+ROLLBACK button 1: threw: A statement is running; cancel it first.  [0 ms]
+ROLLBACK button 2: threw: A statement is running; cancel it first.  [0 ms]
+  state=active(readOnly: false) isOpen=true
+after close(): state=lost isOpen=false
+## silent
+network goes silent
+Cancel: returned  [10,001 ms]
+statement pg_sleep(3): STILL WAITING after 42 s  [42,001 ms]
