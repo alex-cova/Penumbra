@@ -66,7 +66,7 @@ struct IDEIconButton: View {
                 isEnabled: isEnabled
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IDEChromeButtonStyle())
         .focused($isFocused)
         .overlay {
             if isFocused {
@@ -116,11 +116,20 @@ struct IDEIconMenu<Content: View>: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .overlay(alignment: .topTrailing) { IDEIconBadge(count: badge) }
+        // No opacity of its own: a borderless menu already draws a disabled label at half strength.
         .disabled(isDisabled)
-        .opacity(isEnabled ? 1 : IDEAppearance.Opacity.disabled)
         .onHover { isHovering = $0 }
         .help(help)
         .accessibilityLabel(badge > 0 ? "\(help), \(badge) new" : help)
+    }
+}
+
+/// Hands its label the pressed state and draws nothing itself. Unlike `.plain` it does not dim a disabled
+/// label either: `.plain` halves it, and on top of `Opacity.disabled` that left glyphs at a fifth of their
+/// strength, close to invisible.
+struct IDEChromeButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.environment(\.ideIsPressed, configuration.isPressed)
     }
 }
 
@@ -131,6 +140,7 @@ private struct IDEIconChrome: View {
     var isActive: Bool
     var isHovering: Bool
     var isEnabled: Bool
+    @Environment(\.ideIsPressed) private var isPressed
 
     var body: some View {
         Image(systemName: systemImage)
@@ -142,9 +152,18 @@ private struct IDEIconChrome: View {
             .contentShape(Rectangle())
     }
 
-    private var background: Color {
-        if isActive { return size == .titlebar ? IDEAppearance.ColorToken.card : IDEAppearance.ColorToken.selection }
-        return isHovering && isEnabled ? IDEAppearance.ColorToken.controlHover : Color.clear
+    @ViewBuilder
+    private var background: some View {
+        ZStack {
+            if isActive { size == .titlebar ? IDEAppearance.ColorToken.frameFill : IDEAppearance.ColorToken.selection }
+            if isEnabled {
+                if isPressed {
+                    IDEAppearance.ColorToken.pressedWash
+                } else if isHovering, !isActive {
+                    IDEAppearance.ColorToken.hoverWash
+                }
+            }
+        }
     }
 }
 
@@ -155,7 +174,7 @@ private struct IDEIconBadge: View {
         if count > 0 {
             Text(count > 99 ? "99+" : "\(count)")
                 .font(.system(size: IDEAppearance.IconSize.badgeText, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(IDEAppearance.ColorToken.onAccent)
                 .padding(.horizontal, IDEAppearance.Spacing.xs)
                 .frame(minWidth: IDEAppearance.Spacing.md)
                 .background(IDEAppearance.ColorToken.accent, in: Capsule())
@@ -171,6 +190,9 @@ private struct IDEIconButtonSizeKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// The enclosing `IDEChromeButtonStyle` button is held down.
+    @Entry var ideIsPressed = false
+
     var ideIconButtonSize: IDEIconButton.Size {
         get { self[IDEIconButtonSizeKey.self] }
         set { self[IDEIconButtonSizeKey.self] = newValue }
