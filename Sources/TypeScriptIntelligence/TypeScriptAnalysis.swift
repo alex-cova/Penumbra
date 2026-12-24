@@ -51,6 +51,15 @@ public enum TypeScriptAnalysis {
         return TypeScriptParsed(tree: tree, text: text, model: TypeScriptFileModel.build(tree: tree, text: text))
     }
 
+    /// ``parse(_:fileURL:)`` for the providers that get the edited buffer as a bare string (colours, the
+    /// outline, the breadcrumbs): after an edit each asks for the same text.
+    static func parseShared(_ source: String) -> TypeScriptParsed? {
+        if let cached = TypeScriptParseMemo.shared.cached(for: source, usesTSX: false) { return cached }
+        guard let parsed = parse(source) else { return nil }
+        TypeScriptParseMemo.shared.store(parsed, for: source, usesTSX: false)
+        return parsed
+    }
+
     /// The cache serves TypeScript files that have a URL. JSX and TSX are parsed with the TSX grammar.
     /// An untitled buffer is parsed directly.
     public static func parse(document: Document, cache: DocumentParseCache) async -> TypeScriptParsed? {

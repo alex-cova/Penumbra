@@ -6,20 +6,20 @@ public struct TypeScriptStructureProvider: StructureProviding, BreadcrumbProvidi
     public init() {}
 
     public func structure(forSource source: String, atUTF16Offset utf16Offset: Int) async -> StructureNode? {
-        guard let parsed = TypeScriptAnalysis.parse(source) else { return nil }
+        guard let parsed = TypeScriptAnalysis.parseShared(source) else { return nil }
         let match = innermostType(in: parsed.model.declarations, offset: utf16Offset, text: parsed.text)
             ?? parsed.model.declarations.first { $0.kind.isType }
         return match.map { node(for: $0, text: parsed.text) }
     }
 
     public func allStructure(forSource source: String) async -> [StructureNode]? {
-        guard let parsed = TypeScriptAnalysis.parse(source) else { return nil }
+        guard let parsed = TypeScriptAnalysis.parseShared(source) else { return nil }
         return parsed.model.declarations.map { node(for: $0, text: parsed.text) }
     }
 
     public func breadcrumbs(for document: Document) async -> [BreadcrumbSegment]? {
         guard TypeScriptAnalysis.accepts(document.languageIdentifier) else { return nil }
-        guard !document.contentSnapshot.isElided, let parsed = TypeScriptAnalysis.parse(document.text) else { return [] }
+        guard !document.contentSnapshot.isElided, let parsed = TypeScriptAnalysis.parseShared(document.text) else { return [] }
         let offset = document.cursor.position.utf16Offset
         var chain: [TypeScriptFileModel.Declaration] = []
         func visit(_ declaration: TypeScriptFileModel.Declaration) {

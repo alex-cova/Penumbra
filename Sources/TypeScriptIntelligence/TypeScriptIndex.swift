@@ -123,21 +123,39 @@ public actor TypeScriptIndex {
         storage.contains(url)
     }
 
+    /// The declarations, imports and bindings of `url`: of the text the editor shows for it, else as indexed.
     public func model(for url: URL) async -> TypeScriptFileModel? {
-        if let source = await source(for: url) {
-            return TypeScriptAnalysis.parse(source, fileURL: url)?.model
+        let key = url.standardizedFileURL
+        guard let text = await openBufferText(for: url) else {
+            openModels.removeAll { $0.url == key }
+            return storage.file(at: key)
         }
-        return storage.file(at: url)
+        // Resolving one import asks for the same file more than once.
+        if let index = openModels.firstIndex(where: { $0.url == key && $0.text == text }) {
+            return openModels[index].model
+        }
+        guard let model = storage.parse(text, url: key) else { return nil }
+        openModels.removeAll { $0.url == key }
+        openModels.append((key, text, model))
+        if openModels.count > 4 { openModels.removeFirst() }
+        return model
+    }
+
+    /// The last few open buffers ``model(for:)`` parsed.
+    private var openModels: [(url: URL, text: String, model: TypeScriptFileModel)] = []
+
+    /// The open buffer is tried at the standardized URL, then at `url` itself.
+    private func openBufferText(for url: URL) async -> String? {
+        guard let openBuffer = storage.openBuffer else { return nil }
+        let standardized = url.standardizedFileURL
+        if let text = await openBuffer(standardized) { return text }
+        return standardized == url ? nil : await openBuffer(url)
     }
 
     /// The text the editor shows for `url`, else the file on disk when it is indexed.
-    /// The open buffer is tried at the standardized URL, then at `url` itself.
     public func source(for url: URL) async -> String? {
+        if let text = await openBufferText(for: url) { return text }
         let standardized = url.standardizedFileURL
-        if let openBuffer = storage.openBuffer {
-            if let text = await openBuffer(standardized) { return text }
-            if standardized != url, let text = await openBuffer(url) { return text }
-        }
         guard storage.contains(standardized) else { return nil }
         return SourceFileIndex<TypeScriptFileModel>.readDisk(standardized, maxBytes: storage.configuration.maxBytes)
     }
@@ -367,7 +385,7 @@ private extension SourceFileIndex.Configuration where Model == TypeScriptFileMod
             maxBytes: TypeScriptPaths.maxBytes,
             isSourceFile: { TypeScriptPaths.isSourceFile($0) },
             isSkipped: { TypeScriptPaths.isSkipped($0) },
-            parse: { source, url in TypeScriptAnalysis.parse(source, fileURL: url)?.model }
+            parse: { source, url in TypeScriptAnalysis.parse(source, fileURL: url)?.model.indexed() }
         )
     }
 }
