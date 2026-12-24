@@ -190,6 +190,42 @@ final class IDELocalHistoryStoreTests: XCTestCase {
         XCTAssertNil(again)
     }
 
+    /// A save costs one line, not the whole history again.
+    func testAnEventIsAddedToTheIndexInPlace() async throws {
+        let store = store()
+        let index = directory.appendingPathComponent("index.jsonl")
+        func inode() throws -> Int? {
+            try FileManager.default.attributesOfItem(atPath: index.path)[.systemFileNumber] as? Int
+        }
+        await store.record(path: "A", text: "0", source: .save, at: t0)
+        let file = try inode()
+        let start = try Data(contentsOf: index)
+        for change in 1...5 {
+            await store.record(path: "A", text: "\(change)", source: .save, at: t0.addingTimeInterval(Double(change)))
+        }
+        XCTAssertEqual(try inode(), file, "the file was replaced")
+        let grown = try Data(contentsOf: index)
+        XCTAssertTrue(grown.starts(with: start))
+        XCTAssertEqual(grown.filter { $0 == UInt8(ascii: "\n") }.count, 6)
+        let reopened = await self.store().events(forPath: "A")
+        let events = await store.events(forPath: "A")
+        XCTAssertEqual(reopened, events)
+    }
+
+    func testAnEventThatCouldNotBeWrittenIsWrittenWithTheNext() async throws {
+        let store = store()
+        await store.record(path: "A", text: "1", source: .save, at: t0)
+        // The index cannot be written while a folder is in its place.
+        let index = directory.appendingPathComponent("index.jsonl")
+        try FileManager.default.removeItem(at: index)
+        try FileManager.default.createDirectory(at: index.appendingPathComponent("x"), withIntermediateDirectories: true)
+        await store.record(path: "A", text: "2", source: .save, at: t0.addingTimeInterval(1))
+        try FileManager.default.removeItem(at: index)
+        await store.record(path: "A", text: "3", source: .save, at: t0.addingTimeInterval(2))
+        let count = await self.store().events(forPath: "A").count
+        XCTAssertEqual(count, 3)
+    }
+
     func testALabelPinsTheRevisionEvenWhenNothingChanged() async throws {
         let store = store()
         await store.record(path: "A", text: "v1", source: .save, at: t0)
