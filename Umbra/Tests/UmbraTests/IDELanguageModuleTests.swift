@@ -238,10 +238,13 @@ final class IDELanguageModuleTests: XCTestCase {
         )
         XCTAssertEqual(IDESidebarTab.breakpoints.systemImage, "circle.fill")
         XCTAssertEqual(IDESidebarTabs.descriptor(for: .breakpoints)?.iconSize, 8)
-        XCTAssertEqual(IDESidebarTabs.descriptor(for: .explorer)?.shortcut, "⌘0")
-        XCTAssertEqual(IDESidebarTabs.descriptor(for: .structure)?.shortcut, "⌘7")
-        XCTAssertEqual(IDESidebarTabs.descriptor(for: .changes)?.shortcut, "⌃⌘G")
-        XCTAssertNil(IDESidebarTabs.descriptor(for: .breakpoints)?.shortcut)
+        func key(_ tab: IDESidebarTab) -> String? {
+            IDESidebarTabs.descriptor(for: tab)?.menuCommand.flatMap { IDEMenuShortcuts.displayString(for: $0, in: .sublime) }
+        }
+        XCTAssertEqual(key(.explorer), "⌘0")
+        XCTAssertEqual(key(.structure), "⌘7")
+        XCTAssertEqual(key(.changes), "⌃⌘G")
+        XCTAssertNil(IDESidebarTabs.descriptor(for: .breakpoints)?.menuCommand)
         XCTAssertEqual(IDESidebarTabs.all.map(\.order), IDESidebarTabs.all.map(\.order).sorted())
     }
 
