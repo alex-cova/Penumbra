@@ -65,4 +65,11 @@ final class KeymapOverrideTests: XCTestCase {
             XCTAssertTrue(unknown.isEmpty, "\(name) binds actions with no built-in title: \(unknown.map(\.rawValue).sorted())")
         }
     }
+
+    func testRemovingABracketKeyRemovesThePresetsBinding() {
+        var map = Keymap.sublime
+        XCTAssertEqual(map.applyOverrides([("cmd+opt+[", "-"), ("cmd+k cmd+[", "-")]).map(\.kind), [.nothingToRemove])
+        XCTAssertNil(map.action(for: KeyStroke(KeyChord(code: 0x21, [.command, .option]))))
+        XCTAssertEqual(map.action(for: KeyStroke(KeyChord(code: 0x1E, [.command, .option]))), .expandRegion)
+    }
 }

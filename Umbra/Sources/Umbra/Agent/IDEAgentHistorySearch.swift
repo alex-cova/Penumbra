@@ -143,6 +143,7 @@ struct IDEAgentHistoryPopover: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .contextMenu {
             Button("Open") { open(summary) }
             Button("Delete…", role: .destructive) { deleting = summary }

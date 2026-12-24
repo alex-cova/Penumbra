@@ -193,4 +193,38 @@ final class KeymapTests: XCTestCase {
         detector.noteOtherInput()
         XCTAssertFalse(flags(.shift, 0.15), "A key press between taps must cancel the double-Shift")
     }
+
+    // MARK: - Keys whose event does not carry the character the preset names
+
+    func testBracketKeysReachTheirBindings() {
+        // A real ⌥⌘[ reports the character "[", while the presets bind the key by position.
+        var dispatcher = KeymapDispatcher()
+        XCTAssertEqual(dispatcher.resolve(event: event("[", [.command, .option], keyCode: 0x21), keymap: .sublime), .action(.collapseRegion))
+        XCTAssertEqual(dispatcher.resolve(event: event("]", [.command, .option], keyCode: 0x1E), keymap: .intelliJ), .action(.moveToCodeBlockEnd))
+        XCTAssertEqual(dispatcher.resolve(event: event("]", .command, keyCode: 0x1E), keymap: .vsCode), .action(.indentLines))
+        XCTAssertEqual(dispatcher.resolve(event: event("k", .command, keyCode: 0x28), keymap: .vsCode), .pendingChord)
+        XCTAssertEqual(dispatcher.resolve(event: event("[", .command, keyCode: 0x21), keymap: .vsCode), .action(.collapseRegionRecursively))
+        XCTAssertEqual(dispatcher.resolve(event: event("[", [], keyCode: 0x21), keymap: .sublime), .unhandled, "typing a bracket")
+    }
+
+    func testAShiftedSymbolReachesTheBindingOfItsUnshiftedKey() {
+        func resolve(_ shifted: String, _ unshifted: String, _ modifiers: KeyChord.Modifiers, code: UInt16, in keymap: Keymap) -> KeymapDispatcher.Resolution {
+            var dispatcher = KeymapDispatcher()
+            let chords = KeyChord.candidates(for: KeyChord(shifted, modifiers), keyCode: code, unshifted: unshifted)
+            return dispatcher.resolve(candidates: chords, keymap: keymap, now: 0)
+        }
+        XCTAssertEqual(resolve("_", "-", [.command, .shift], code: 0x1B, in: .intelliJ), .action(.collapseAllRegions))
+        XCTAssertEqual(resolve("+", "=", [.command, .shift], code: 0x18, in: .intelliJ), .action(.expandAllRegions))
+        XCTAssertEqual(resolve("*", "8", [.command, .shift], code: 0x1C, in: .intelliJ), .action(.toggleColumnSelectionMode))
+        XCTAssertEqual(resolve("{", "[", [.command, .option, .shift], code: 0x21, in: .intelliJ), .action(.selectToCodeBlockStart))
+    }
+
+    func testABindingForTheCharacterTheEventReportsStillWins() {
+        var keymap = Keymap.intelliJ
+        keymap.applyOverrides([("cmd+shift+*", "duplicateLines"), ("cmd+opt+[", "reformatCode")], knownActions: [.duplicateLines, .reformatCode])
+        var dispatcher = KeymapDispatcher()
+        let star = KeyChord.candidates(for: KeyChord("*", [.command, .shift]), keyCode: 0x1C, unshifted: "8")
+        XCTAssertEqual(dispatcher.resolve(candidates: star, keymap: keymap, now: 0), .action(.duplicateLines))
+        XCTAssertEqual(dispatcher.resolve(event: event("[", [.command, .option], keyCode: 0x21), keymap: keymap), .action(.reformatCode))
+    }
 }

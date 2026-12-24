@@ -22,6 +22,7 @@ struct IDECoveragePanel: View {
                 list(controller)
             }
         }
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     // swiftlint:disable:next function_body_length
@@ -145,6 +146,7 @@ struct IDECoveragePanel: View {
                     .onKeyPress(phases: [.down, .repeat]) { press in
                         handleKey(press, rows: rows)
                     }
+                    .ideSpeaksSelection(selectedID, isListFocused: isListFocused) { id in rows.first { $0.id == id }?.title }
                     .onChange(of: selectedID) { _, id in
                         if let id { proxy.scrollTo(id) }
                     }
@@ -307,8 +309,19 @@ private struct IDECoverageTreeRow<Menu: View>: View {
         .help(row.depth == 1 ? "\(row.linesCovered) of \(row.linesTotal) lines covered" : row.title)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.title)
-        .accessibilityValue(row.canDisclose ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(accessibilityState)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(select: onSelect, open: onActivate)
+    }
+
+    /// The bar and the columns in words.
+    private var accessibilityState: String {
+        [
+            row.linePercent.map { "\($0)% of lines" },
+            row.depth == 1 ? row.branchPercent.map { "\($0)% of branches" } : nil,
+            row.depth == 1 ? row.methodPercent.map { "\($0)% of methods" } : nil,
+            row.canDisclose ? (row.isExpanded ? "Expanded" : "Collapsed") : nil
+        ].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func percentText(_ percent: Int?, label: String) -> some View {

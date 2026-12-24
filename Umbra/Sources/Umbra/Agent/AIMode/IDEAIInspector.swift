@@ -156,6 +156,7 @@ private struct IDEAIInspectorTabItem: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(badge.map { "\(tab.title), \($0)" } ?? tab.title)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onSelect)
         .focusable(false)
     }
 }

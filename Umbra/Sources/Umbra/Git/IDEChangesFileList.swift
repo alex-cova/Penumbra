@@ -128,6 +128,12 @@ struct IDEChangesFileList: View, Equatable {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleListKey(press)
             }
+            .ideSpeaksSelection(selectedChange, isListFocused: isListFocused.wrappedValue) { row in
+                changes.first { $0.path == row.path }.map {
+                    IDEGitChangePresentation.make(entry: $0.statusEntry(), side: row.section == .staged ? .index : .worktree)
+                        .accessibilityLabel(path: $0.relativePath, section: row.section)
+                }
+            }
             .onChange(of: selectedChange) { _, row in
                 guard let row else { return }
                 proxy.scrollTo(row.scrollID)

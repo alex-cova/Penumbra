@@ -16,13 +16,17 @@ struct IDEAgentSuggestionList: View {
                         row(suggestion, isSelected: index == state.selectedIndex)
                             .id(suggestion.id)
                             .contentShape(Rectangle())
-                            .accessibilityAddTraits(.isButton)
                             .onTapGesture { accept(index) }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(index == state.selectedIndex ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { accept(index) }
                     }
                 }
             }
             .onChange(of: state.selectedIndex) {
                 if let selected = state.selected { proxy.scrollTo(selected.id) }
+                // The keyboard stays in the message field, so the list has to speak for itself.
+                IDEListSpeech.say(state.selected.map { [$0.title, $0.detail].compactMap { $0 }.joined(separator: ", ") })
             }
         }
         .frame(maxHeight: CGFloat(min(state.suggestions.count, Self.maxVisibleRows)) * Self.rowHeight)
@@ -60,6 +64,5 @@ struct IDEAgentSuggestionList: View {
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .frame(height: Self.rowHeight)
         .background(isSelected ? IDEAppearance.ColorToken.controlHover : .clear)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

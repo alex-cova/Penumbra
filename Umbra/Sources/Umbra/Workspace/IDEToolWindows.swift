@@ -22,6 +22,8 @@ struct IDEToolWindow: Identifiable {
     /// Where it sits in the list the stripe and Recent Files show, lowest first. A module's windows
     /// slot in among the built-in ones by this number (see ``Order``).
     var order = 0
+    /// Moves the keyboard into the window when it is already open. Nil where opening is all there is.
+    var focus: (() -> Void)?
 
     /// The positions of the windows in the order the stripe has always shown them. Sparse, so a
     /// module can add one between two others.
@@ -109,7 +111,7 @@ extension IDEWorkspace {
                 id: "find", systemImage: "magnifyingglass", title: "Find in Files",
                 shortcut: IDEMenuShortcuts.displayString(for: .findInFiles),
                 tint: .secondary, placement: .leadingTop, isOpen: findInFiles.isVisible, toggle: toggleFindInFiles,
-                order: IDEToolWindow.Order.findInFiles
+                order: IDEToolWindow.Order.findInFiles, focus: showFindInFiles
             ))
             for descriptor in IDEBottomToolWindowDescriptor.builtIn where descriptor.isAvailable(self) {
                 windows.append(bottomToolWindow(
@@ -124,11 +126,15 @@ extension IDEWorkspace {
             .map(\.element)
     }
 
-    /// Opens (`true`) or hides (`false`) a tool window; no-op when it is already in that state or
-    /// no longer available. Unlike the stripe buttons, choosing an open tool window keeps it open.
+    /// Opens (`true`) or hides (`false`) a tool window; no-op when it is no longer available. Unlike
+    /// the stripe buttons, choosing an open tool window keeps it open and moves the keyboard into it.
     func setToolWindow(_ id: String, open: Bool) {
-        guard let window = toolWindows.first(where: { $0.id == id }), window.isOpen != open else { return }
-        window.toggle()
+        guard let window = toolWindows.first(where: { $0.id == id }) else { return }
+        if window.isOpen != open {
+            window.toggle()
+        } else if open {
+            window.focus?()
+        }
     }
 
     /// The sidebar's tabs are tool windows too: open while the sidebar is showing that tab.
@@ -140,7 +146,8 @@ extension IDEWorkspace {
             tint: descriptor?.tint ?? .secondary, placement: .leadingTop,
             isOpen: sidebar.showsSidebar && sidebar.activeSidebarTab == tab,
             toggle: { [weak self] in self?.sidebar.toggleSidebarTab(tab) },
-            order: order
+            order: order,
+            focus: { [weak self] in self?.sidebar.showAndFocusSidebarTab(tab) }
         )
     }
 
@@ -158,7 +165,8 @@ extension IDEWorkspace {
             id: "\(tab)", systemImage: systemImage, title: title, shortcut: shortcut, tint: tint,
             placement: placement, isOpen: bottomTabs.isToolWindowOpen(tab),
             toggle: { [weak self] in self?.bottomTabs.toggleToolWindow(tab) },
-            order: order
+            order: order,
+            focus: { [weak self] in self?.bottomTabs.showAndFocus(tab) }
         )
     }
 }

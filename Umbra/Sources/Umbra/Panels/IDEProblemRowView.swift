@@ -74,5 +74,6 @@ struct IDEProblemRowView: View {
             }
         }
         .accessibilityLabel("\(IDEProblemStyle.label(for: row.diagnostic.severity)) at line \(row.diagnostic.range.start.line + 1): \(row.diagnostic.message)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

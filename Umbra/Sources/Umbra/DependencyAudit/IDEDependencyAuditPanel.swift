@@ -151,6 +151,7 @@ private struct IDEDependencyAuditResult: View {
             .width(min: 140, ideal: 160)
         }
         .tableStyle(.inset)
+        .ideBottomTabFocus()
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let finding = report.findings.first(where: { $0.id == id }) {
                 Button("Copy group:artifact:version") { workspace?.copyDependencyText("\(finding.package.name):\(finding.package.version)") }

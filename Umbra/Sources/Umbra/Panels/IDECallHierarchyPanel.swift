@@ -189,6 +189,7 @@ struct IDECallHierarchyPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ideBottomTabFocus(on: $isFocused)
     }
 
     private func header(_ store: IDECallHierarchyStore, root: HierarchyItem) -> some View {
@@ -224,45 +225,63 @@ struct IDECallHierarchyPanel: View {
 
     private func tree(_ store: IDECallHierarchyStore) -> some View {
         let rows = store.rows
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
-                    HStack(spacing: IDEAppearance.Spacing.xs) {
-                        Color.clear.frame(width: CGFloat(row.depth) * 14)
-                        Button {
-                            if row.canExpand { store.toggle(row.node) }
-                        } label: {
-                            Image(systemName: row.isExpanded ? "chevron.down" : "chevron.right")
-                                .opacity(row.canExpand ? 1 : 0.3)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        HStack(spacing: IDEAppearance.Spacing.xs) {
+                            Color.clear.frame(width: CGFloat(row.depth) * 14)
+                            Button {
+                                if row.canExpand { store.toggle(row.node) }
+                            } label: {
+                                Image(systemName: row.isExpanded ? "chevron.down" : "chevron.right")
+                                    .opacity(row.canExpand ? 1 : 0.3)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(row.isExpanded ? "Collapse" : "Expand")
+                            .frame(width: 12)
+                            Text(row.node.name)
+                                .font(IDEAppearance.Typography.body)
+                                .foregroundStyle(store.selectedID == row.node.id ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.foreground)
+                            Spacer()
+                            if row.isLoading {
+                                ProgressView().controlSize(.small)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .frame(width: 12)
-                        Text(row.node.name)
-                            .font(IDEAppearance.Typography.body)
-                            .foregroundStyle(store.selectedID == row.node.id ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.foreground)
-                        Spacer()
-                        if row.isLoading {
-                            ProgressView().controlSize(.small)
+                        .padding(.horizontal, IDEAppearance.Spacing.sm)
+                        .padding(.vertical, IDEAppearance.Spacing.xxs)
+                        .contentShape(Rectangle())
+                        // Double-tap first, or the single tap consumes the click.
+                        .onTapGesture(count: 2) { workspace.hierarchies.openCallHierarchyNode(row.node, in: store) }
+                        .onTapGesture {
+                            store.selectedID = row.node.id
+                            isFocused = true
                         }
-                    }
-                    .padding(.horizontal, IDEAppearance.Spacing.sm)
-                    .padding(.vertical, IDEAppearance.Spacing.xxs)
-                    .contentShape(Rectangle())
-                    // Double-tap first, or the single tap consumes the click.
-                    .onTapGesture(count: 2) { workspace.hierarchies.openCallHierarchyNode(row.node, in: store) }
-                    .accessibilityAddTraits(.isButton)
-                    .onTapGesture {
-                        store.selectedID = row.node.id
-                        isFocused = true
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(row.node.name)
+                        .accessibilityValue(row.canExpand ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
+                        .accessibilityAddTraits(store.selectedID == row.node.id ? [.isButton, .isSelected] : .isButton)
+                        .ideRowActions(
+                            select: {
+                                store.selectedID = row.node.id
+                                isFocused = true
+                            },
+                            open: { workspace.hierarchies.openCallHierarchyNode(row.node, in: store) }
+                        )
+                        .id(row.id)
                     }
                 }
             }
-        }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .onKeyPress(phases: [.down, .repeat]) { press in
-            handleKey(press, store: store, rows: rows)
+            .focusable()
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                handleKey(press, store: store, rows: rows)
+            }
+            .onChange(of: store.selectedID) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+            .ideSpeaksSelection(store.selectedID, isListFocused: isFocused) { id in rows.first { $0.id == id }?.node.name }
         }
     }
 

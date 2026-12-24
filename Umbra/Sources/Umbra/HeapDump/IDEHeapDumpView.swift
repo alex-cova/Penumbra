@@ -55,6 +55,7 @@ struct IDEHeapDumpView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .help("More")
+            .accessibilityLabel("Heap dump actions")
         }
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)

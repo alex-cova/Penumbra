@@ -69,6 +69,13 @@ final class IDESidebarControllerTests: XCTestCase {
         XCTAssertFalse(sidebar.consumeSidebarFocusIfNeeded(for: .explorer))
     }
 
+    func testAPaneThatFillsLongAfterItWasAskedForDoesNotTakeTheKeyboard() {
+        sidebar.requestSidebarFocus()
+        let later = ContinuousClock.now + IDESidebarController.sidebarFocusRequestLifetime + .seconds(1)
+        XCTAssertFalse(sidebar.consumeSidebarFocusIfNeeded(for: .explorer, at: later))
+        XCTAssertNil(sidebar.pendingSidebarFocusTab, "the old request is dropped, not kept for the next mount")
+    }
+
     func testNothingShowsWithoutContent() {
         host.hasSidebarContent = false
         sidebar.isSidebarVisible = true
@@ -99,5 +106,16 @@ final class IDESidebarControllerTests: XCTestCase {
         XCTAssertTrue(host.bottomPanel.isVisible)
         XCTAssertTrue(host.bottomPanel.isExpanded)
         XCTAssertEqual(host.terminalLeaves, 2)
+    }
+
+    func testChoosingTheOpenProjectPanelReturnsTheKeyboardWithoutHidingIt() {
+        sidebar.isProjectSidebarVisible = true
+        sidebar.showAndFocusProjectSidebar()
+        XCTAssertTrue(sidebar.isProjectSidebarVisible)
+        XCTAssertTrue(sidebar.consumeProjectSidebarFocusIfNeeded())
+        sidebar.isProjectSidebarVisible = false
+        sidebar.showAndFocusProjectSidebar()
+        XCTAssertTrue(sidebar.isProjectSidebarVisible)
+        XCTAssertTrue(sidebar.consumeProjectSidebarFocusIfNeeded())
     }
 }

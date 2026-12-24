@@ -19,6 +19,7 @@ struct IDEHexGoToOffsetSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { session.showsGoToOffset = false }
+                    .keyboardShortcut(.cancelAction)
                 Button("Go") { go() }
                     .keyboardShortcut(.defaultAction)
             }

@@ -188,6 +188,7 @@ struct IDEDatabaseSidebar: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleKey(press, rows: rows, scroller: scroller)
             }
+            .ideSpeaksSelection(selectedID, isListFocused: isListFocused) { id in rows.first { $0.id == id }?.title }
             .onChange(of: selectedID) { _, id in
                 if let id { scroller.scrollTo(id) }
             }

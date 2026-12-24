@@ -6,6 +6,7 @@ struct IDESpringBeansView: View {
     let store: IDESpringStore
     @Environment(IDEWorkspace.self) private var workspace
     @FocusState private var searchFocused: Bool
+    @FocusState private var isListFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,6 +88,8 @@ struct IDESpringBeansView: View {
             }
         }
         .listStyle(.plain)
+        .focused($isListFocused)
+        .ideSidebarFocus(.spring, on: $isListFocused)
         .onKeyPress(.return) {
             guard let id = store.selectedBeanID else { return .ignored }
             workspace.spring.openBean(id, in: store)

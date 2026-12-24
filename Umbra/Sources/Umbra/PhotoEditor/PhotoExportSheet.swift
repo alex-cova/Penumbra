@@ -60,6 +60,7 @@ struct PhotoExportSheet: View {
                     .disabled(isWorking)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Save…", action: save)
                     .buttonStyle(.borderedProminent)
                     .disabled(isWorking || !session.hasImage)

@@ -102,6 +102,7 @@ private struct IDETerminalTabItem: View {
             return NSItemProvider(object: (IDETerminalPanes.dragPrefix + tab.id.uuidString) as NSString)
         }
         .contextMenu { IDETerminalTabMenu(tabID: tab.id) }
+        .accessibilityAction(named: "Close Tab", onClose)
     }
 }
 

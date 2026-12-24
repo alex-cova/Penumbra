@@ -43,7 +43,8 @@ final class IDEBottomPanelController {
     }
 
     /// Selects `tab` and reveals the bottom panel. Every tab, built in or contributed by a language
-    /// module, is shown this way.
+    /// module, is shown this way. The keyboard stays where it is: a click on the tab strip and output
+    /// that brings its own tab forward both come here, and neither may interrupt typing.
     func show(_ tab: IDEBottomPanelTab) {
         if tab == .problems, host?.isBottomTabAvailable(.problems) != true {
             return
@@ -64,6 +65,27 @@ final class IDEBottomPanelController {
         if tab == .sourceControl {
             host?.refreshGitStatus()
         }
+        // A request for a tab that is no longer in front must not be answered later.
+        if bottomPanel.pendingFocusTab != tab {
+            bottomPanel.cancelFocusRequest()
+        }
+    }
+
+    /// Shows `tab` and moves the keyboard into it: a shortcut, a menu command, Go to Tool Window.
+    /// Never hides it, so it also returns the keyboard to a tab that is already showing.
+    func showAndFocus(_ tab: IDEBottomPanelTab) {
+        guard tab == .terminal else {
+            show(tab)
+            if isToolWindowOpen(tab) { bottomPanel.requestFocus() }
+            return
+        }
+        bottomPanel.selectedTab = .terminal
+        if let id = bottomPanel.selectedTabID ?? bottomPanel.tabs.first?.id {
+            terminal.selectTerminalTab(id)
+            revealPanel()
+        } else {
+            terminal.addTerminalTab()
+        }
     }
 
     /// Takes `tab` out of the selection (it closed): back to the shell if it was the selected one.
@@ -80,23 +102,12 @@ final class IDEBottomPanelController {
     }
 
     /// Tool-window stripe behavior (IntelliJ): clicking the open tab's button hides the bottom
-    /// panel, clicking any other one shows the panel on that tab.
+    /// panel, clicking any other one shows the panel on that tab, with the keyboard in it.
     func toggleToolWindow(_ tab: IDEBottomPanelTab) {
         if isToolWindowOpen(tab) {
             terminal.hideTerminal()
-            return
-        }
-        switch tab {
-        case .terminal:
-            bottomPanel.selectedTab = .terminal
-            if let id = bottomPanel.selectedTabID ?? bottomPanel.tabs.first?.id {
-                terminal.selectTerminalTab(id)
-                revealPanel()
-            } else {
-                terminal.addTerminalTab()
-            }
-        default:
-            show(tab)
+        } else {
+            showAndFocus(tab)
         }
     }
 

@@ -58,6 +58,16 @@ enum IDENotificationSeverity: Equatable {
     case success
     case warning
     case error
+
+    /// The severity in words, for VoiceOver: the views show it only as a colored icon.
+    var spokenName: String {
+        switch self {
+        case .info: "Information"
+        case .success: "Success"
+        case .warning: "Warning"
+        case .error: "Error"
+        }
+    }
 }
 
 struct IDENotification: Identifiable, Equatable {
@@ -68,6 +78,11 @@ struct IDENotification: Identifiable, Equatable {
     let title: String
     let detail: String?
     let action: IDENotificationAction?
+
+    /// "Error: Build failed. 3 errors in Main.java"
+    var spokenText: String {
+        "\(severity.spokenName): \(title)" + (detail.map { ". \($0)" } ?? "")
+    }
 }
 
 /// The bell's list plus the toast that announces a new entry. Live progress (a sync running) is
@@ -90,6 +105,8 @@ final class IDENotificationCenter {
     /// `toastDuration`.
     private(set) var toast: IDENotification?
     private(set) var isPanelPresented = false
+    /// Told when the panel opens or closes, so the window can hand the keyboard over and take it back.
+    @ObservationIgnored var onPanelPresentedChange: ((Bool) -> Void)?
     /// Entries posted while the panel was closed and not yet seen. Opening the panel sees them all.
     private var unseenIDs: Set<IDENotification.ID> = []
 
@@ -213,7 +230,9 @@ final class IDENotificationCenter {
     }
 
     func setPanelPresented(_ presented: Bool) {
+        let changed = isPanelPresented != presented
         isPanelPresented = presented
+        if changed { onPanelPresentedChange?(presented) }
         if presented {
             unseenIDs.removeAll()
             dismissToast()

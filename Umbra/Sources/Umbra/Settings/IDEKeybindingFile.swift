@@ -1,11 +1,13 @@
 import Foundation
 import OSLog
 import Penumbra
+import SwiftUI
 
 /// Bindings in `~/Library/Application Support/Umbra/keybindings.json`, applied after the chosen
 /// preset. Each entry is `{ "key": "cmd+shift+k", "command": "toggleFindPanel" }`. A command of
 /// `"-"` removes that key. A command of `menu.find` (any ``IDEMenuCommand`` name) changes that
 /// menu item's shortcut instead of the editor keymap; a key of `"-"` removes the menu shortcut.
+/// A key the file binds is taken from any other menu item that has it in the preset.
 /// A missing file leaves the preset unchanged.
 enum IDEKeybindingFile {
     private struct Entry: Decodable {
@@ -22,6 +24,9 @@ enum IDEKeybindingFile {
     nonisolated(unsafe) private(set) static var lastIssues: [KeymapOverrideIssue] = []
     /// Menu commands named in the last `apply`, keyed by `menu.find`. An empty value removes the shortcut.
     nonisolated(unsafe) private(set) static var menuOverrides: [String: String] = [:]
+    /// Keys the file gives to a menu item, or to an editor action that did not have them: no other menu
+    /// item may keep one, because menus see a key before the editor does.
+    nonisolated(unsafe) private(set) static var claimedMenuShortcuts: Set<KeyboardShortcut> = []
     /// Set when the file exists but is not a JSON array of `{ "key", "command" }` entries.
     nonisolated(unsafe) private(set) static var lastFileProblem: String?
 
@@ -32,10 +37,12 @@ enum IDEKeybindingFile {
         lastFileProblem = nil
         guard let url, let data = try? Data(contentsOf: url) else {
             menuOverrides = [:]
+            claimedMenuShortcuts = []
             return
         }
         guard let entries = try? JSONDecoder().decode([Entry].self, from: data) else {
             menuOverrides = [:]
+            claimedMenuShortcuts = []
             lastFileProblem = "keybindings.json is not a JSON array of { \"key\", \"command\" } entries; it was ignored."
             log.warning("\(lastFileProblem ?? "", privacy: .public)")
             return
@@ -99,6 +106,7 @@ enum IDEKeybindingFile {
         var menu: [String: String] = [:]
         var editor: [(key: String, command: String)] = []
         var issues: [KeymapOverrideIssue] = []
+        var claimed: Set<KeyboardShortcut> = []
         for entry in entries {
             guard let command = IDEMenuCommand.command(bindingID: entry.command) else {
                 editor.append(entry)
@@ -107,14 +115,20 @@ enum IDEKeybindingFile {
             if entry.key == "-" {
                 menu[command.bindingID] = ""
             } else if let stroke = KeyStroke(binding: entry.key), !stroke.isChorded,
-                      IDEMenuShortcuts.keyboardShortcut(for: stroke.chords[0]) != nil {
+                      let shortcut = IDEMenuShortcuts.keyboardShortcut(for: stroke.chords[0]) {
                 menu[command.bindingID] = entry.key
+                claimed.insert(shortcut)
             } else {
                 issues.append(KeymapOverrideIssue(key: entry.key, command: entry.command, kind: .invalidKey))
             }
         }
         menuOverrides = menu
+        let preset = map
         issues += map.applyOverrides(editor)
+        for (stroke, action) in map.bindings where preset.action(for: stroke) != action {
+            if let shortcut = IDEMenuShortcuts.keyboardShortcut(for: stroke.chords[0]) { claimed.insert(shortcut) }
+        }
+        claimedMenuShortcuts = claimed
         lastIssues = issues
         for issue in issues {
             log.warning("keybindings.json: \(issue.message, privacy: .public)")

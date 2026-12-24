@@ -35,8 +35,7 @@ struct IDEAgentSchedulesSheet: View {
 
             HStack {
                 Spacer()
-                Button("Done", action: dismiss)
-                    .keyboardShortcut(.defaultAction)
+                IDESheetDoneButton(dismiss: dismiss)
             }
         }
         .padding(IDEAppearance.Spacing.lg)

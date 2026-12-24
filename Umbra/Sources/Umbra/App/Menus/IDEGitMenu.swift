@@ -16,7 +16,7 @@ struct IDEGitMenu: View {
         if IDEGitPreferences.workspaceEnabled {
             Button(workspace?.gitWorkspace.isShown == true ? "Back to the Editor" : "Git Workspace", systemImage: "circle.hexagongrid",
                    action: { workspace?.gitWorkspace.toggle() })
-                .keyboardShortcut("v", modifiers: [.command, .control])
+                .menuShortcut(.gitWorkspace, in: preset)
                 .disabled(!(workspace?.gitStatus.isRepository ?? false))
             Divider()
         }
@@ -82,7 +82,7 @@ struct IDEGitMenu: View {
         }
         .disabled(!(workspace?.gitStatus.isRepository ?? false))
         Divider()
-        Button("Show Changes", action: { workspace?.showSourceControl() })
+        Button("Show Changes", action: { workspace?.sidebar.showAndFocusSidebarTab(.changes) })
             .disabled(!(workspace?.gitStatus.isRepository ?? false))
         IDEMenuContributions(menu: .git, ref: ref)
     }

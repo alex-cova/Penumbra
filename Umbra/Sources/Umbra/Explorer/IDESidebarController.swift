@@ -38,7 +38,13 @@ final class IDESidebarController {
     /// Bumped when a shortcut or Go to Tool Window wants the visible sidebar pane to take the keyboard.
     var sidebarFocusRequestID: UInt64 = 0
     /// The tab that should consume ``sidebarFocusRequestID``; nil after the pane focuses or the sidebar hides.
-    var pendingSidebarFocusTab: IDESidebarTab?
+    var pendingSidebarFocusTab: IDESidebarTab? {
+        didSet { sidebarFocusRequestedAt = .now }
+    }
+    /// How long a pane has to show its list and take the keyboard it was asked to take.
+    static let sidebarFocusRequestLifetime = Duration.seconds(3)
+    /// When ``pendingSidebarFocusTab`` was last set.
+    @ObservationIgnored private var sidebarFocusRequestedAt = ContinuousClock.now
     /// Bumped when the Gradle / project sidebar should take the keyboard.
     var projectSidebarFocusRequestID: UInt64 = 0
     var wantsProjectSidebarFocus = false
@@ -97,13 +103,16 @@ final class IDESidebarController {
     }
 
     /// True when this tab should take the keyboard; clears the pending request so a later remount
-    /// (clicking the tab) does not steal it back.
-    func consumeSidebarFocusIfNeeded(for tab: IDESidebarTab) -> Bool {
+    /// (clicking the tab) does not steal it back. A pane that was empty when it was asked for may show
+    /// its list much later (the first bookmark, a finished Spring analysis); by then the user is typing
+    /// elsewhere, so an old request is dropped instead.
+    func consumeSidebarFocusIfNeeded(for tab: IDESidebarTab, at now: ContinuousClock.Instant = .now) -> Bool {
         guard pendingSidebarFocusTab == tab else {
             return false
         }
+        let age = now - sidebarFocusRequestedAt
         pendingSidebarFocusTab = nil
-        return true
+        return age <= Self.sidebarFocusRequestLifetime
     }
 
     func requestProjectSidebarFocus() {
@@ -179,6 +188,15 @@ final class IDESidebarController {
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
             selectedSidebarTab = .explorer
             isSidebarVisible = true
+        }
+    }
+
+    /// Shows the project panel, or returns the keyboard to it when it already shows.
+    func showAndFocusProjectSidebar() {
+        if isProjectSidebarVisible {
+            requestProjectSidebarFocus()
+        } else {
+            toggleProjectSidebar()
         }
     }
 

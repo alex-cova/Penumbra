@@ -33,6 +33,7 @@ struct IDESourceControlPanel: View {
             switch subTab {
             case .log:
                 historyContent
+                    .ideBottomTabFocus(on: $isListFocused)
             case .stashes:
                 IDEGitStashPanel(gitStatus: gitStatus)
             case .compare:
@@ -170,8 +171,13 @@ struct IDESourceControlPanel: View {
                         .background(history.selectedHash == entry.commit.hash ? IDEAppearance.ColorToken.selection : Color.clear)
                         .gitRowFocusStroke(isOn: isListFocused && history.selectedHash == entry.commit.hash)
                         .contentShape(Rectangle())
-                        .accessibilityAddTraits(.isButton)
                         .onTapGesture {
+                            isListFocused = true
+                            gitStatus.lineHistory?.selectedHash = entry.commit.hash
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(history.selectedHash == entry.commit.hash ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction {
                             isListFocused = true
                             gitStatus.lineHistory?.selectedHash = entry.commit.hash
                         }
@@ -185,6 +191,9 @@ struct IDESourceControlPanel: View {
             .focusEffectDisabled()
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleLineHistoryKey(press, hashes: hashes, subjects: history.entries.map(\.commit.subject))
+            }
+            .ideSpeaksSelection(history.selectedHash, isListFocused: isListFocused) { hash in
+                history.entries.first { $0.commit.hash == hash }?.commit.subject
             }
             .onChange(of: history.selectedHash) { _, hash in
                 if let hash { proxy.scrollTo(hash) }
@@ -278,6 +287,7 @@ struct IDESourceControlPanel: View {
                 if !gitStatus.historySearch.isEmpty {
                     Button { gitStatus.historySearch = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
             }
@@ -397,6 +407,10 @@ struct IDESourceControlPanel: View {
             .focusEffectDisabled()
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleCommitFilesKey(press, files: files)
+            }
+            .ideSpeaksSelection(gitStatus.selectedCommitFile ?? "", isListFocused: isCommitFilesFocused) { path in
+                files.first { $0.path == path }
+                    .map { IDEGitChangePresentation.spoken($0.status, path: $0.path, from: $0.oldPath) } ?? "All changes"
             }
             .onChange(of: gitStatus.selectedCommitFile) { _, path in
                 proxy.scrollTo(path ?? "all")
@@ -560,6 +574,9 @@ struct IDESourceControlPanel: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleHistoryKey(press)
             }
+            .ideSpeaksSelection(gitStatus.selectedCommitHash, isListFocused: isListFocused) { hash in
+                gitStatus.commits.first { $0.hash == hash }?.subject
+            }
             .onChange(of: gitStatus.selectedCommitHash) { _, hash in
                 if let hash { proxy.scrollTo(hash) }
             }
@@ -681,10 +698,12 @@ private struct IDECommitAllChangesRow: View {
         .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
         .gitRowFocusStroke(isOn: showsFocus)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
         .help("Show the whole commit")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onSelect)
     }
 }
 
@@ -719,11 +738,14 @@ private struct IDECommitFileRow: View {
         .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
         .gitRowFocusStroke(isOn: showsFocus)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
         .onTapGesture(count: 2, perform: onOpenInTab)
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
         .help("Show Diff")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(IDEGitChangePresentation.spoken(file.status, path: file.path, from: file.oldPath))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: "Open in Diff Tab", select: onSelect, open: onOpenInTab)
     }
 
     private var statusColor: Color {
@@ -818,9 +840,11 @@ private struct IDESourceControlCommitRow: View {
         .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
         .gitRowFocusStroke(isOn: showsFocus)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onSelect)
     }
 
     private var refsPrefix: String {

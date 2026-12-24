@@ -84,6 +84,7 @@ struct IDEGitBranchPopup: View {
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleListKey(press)
                 }
+                .ideSpeaksSelection(selectedID, isListFocused: isListFocused || isSearchFocused) { titlesByID[$0] }
                 .onChange(of: selectedID) { _, id in
                     if let id { proxy.scrollTo(id) }
                 }
@@ -154,6 +155,7 @@ struct IDEGitBranchPopup: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .id(action.id)
     }
 
@@ -217,6 +219,7 @@ struct IDEGitBranchPopup: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .id(branch.id)
         .contextMenu { branchMenu(branch) }
     }
@@ -246,6 +249,7 @@ struct IDEGitBranchPopup: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .id(id)
         .contextMenu {
             Button("Checkout") { isPresented = false; gitStatus.checkoutRevision(tag.name) }

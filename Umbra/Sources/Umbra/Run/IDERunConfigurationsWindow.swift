@@ -207,14 +207,18 @@ struct IDERunConfigurationsWindow: View {
         .padding(.vertical, IDEAppearance.Spacing.xs)
         .background(isSelected ? IDEAppearance.ColorToken.accent.opacity(0.22) : Color.clear)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
         .onTapGesture {
             isListFocused = true
             editor.selection = .configuration(configuration.id)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(configuration.displayName)\(configuration.isTemporary ? ", temporary" : "")\(broken ? ", has errors" : "")")
+        .accessibilityValue(editor.isChanged(configuration.id) ? "Changed" : "")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            isListFocused = true
+            editor.selection = .configuration(configuration.id)
+        }
     }
 
     private func templateRow(_ kind: JavaRunConfiguration.Kind) -> some View {
@@ -234,12 +238,17 @@ struct IDERunConfigurationsWindow: View {
         .padding(.vertical, IDEAppearance.Spacing.xs)
         .background(isSelected ? IDEAppearance.ColorToken.accent.opacity(0.22) : Color.clear)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
         .onTapGesture {
             isListFocused = true
             editor.selection = .template(kind)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("\(kind.title) template")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            isListFocused = true
+            editor.selection = .template(kind)
+        }
     }
 
     private func icon(for kind: JavaRunConfiguration.Kind) -> String {

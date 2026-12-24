@@ -42,7 +42,7 @@ enum IDEMenuCommand: CaseIterable, Hashable {
     // Database
     case executeDatabaseStatement, executeAllDatabaseStatements, cancelDatabaseStatement
     // Agent
-    case runMarkdownWithAgent
+    case runMarkdownWithAgent, newAgentChat, nextAgentChat, previousAgentChat
     // View
     case splitRight, splitDown
     case toggleSidebar, toggleStructure, revealActiveFile, markdownPreview
@@ -54,6 +54,8 @@ enum IDEMenuCommand: CaseIterable, Hashable {
     case nextTab, previousTab, nextSplit, previousSplit
     case toggleDebugTool, hideAllToolWindows
     case zoomIn, zoomOut, resetZoom
+    // Window modes
+    case aiMode, terminalMode, gitWorkspace
 }
 
 /// The menu shortcut of each ``IDEMenuCommand`` under each ``KeymapPreset``.
@@ -101,18 +103,64 @@ enum IDEMenuShortcuts {
         if goToFile?.menuShortcut != nil, presetShortcut == goToFile?.menuShortcut {
             return nil
         }
+        // So does a binding in `keybindings.json`: menus run before the editor, so a menu item
+        // that kept the key would leave the user's binding dead.
+        if let presetShortcut, IDEKeybindingFile.claimedMenuShortcuts.contains(presetShortcut) {
+            return nil
+        }
         return presetShortcut
     }
 
-    /// A single chord as a menu shortcut. A hardware key (arrows, function keys) has no menu equivalent here.
+    /// Keys `KeyChord` matches by hardware code: the name `keybindings.json` uses and the menu key equivalent.
+    private struct HardwareKey {
+        let name: String
+        let code: UInt16
+        let key: KeyEquivalent
+        var isFunctionKey = false
+    }
+
+    private static let hardwareKeys: [HardwareKey] = {
+        var keys = [
+            HardwareKey(name: "space", code: 0x31, key: .space),
+            HardwareKey(name: "return", code: 0x24, key: .return),
+            HardwareKey(name: "tab", code: 0x30, key: .tab),
+            HardwareKey(name: "escape", code: 0x35, key: .escape),
+            HardwareKey(name: "delete", code: 0x33, key: .delete),
+            HardwareKey(name: "forwarddelete", code: 0x75, key: .deleteForward),
+            HardwareKey(name: "up", code: 0x7E, key: .upArrow),
+            HardwareKey(name: "down", code: 0x7D, key: .downArrow),
+            HardwareKey(name: "left", code: 0x7B, key: .leftArrow),
+            HardwareKey(name: "right", code: 0x7C, key: .rightArrow),
+            HardwareKey(name: "home", code: 0x73, key: .home),
+            HardwareKey(name: "end", code: 0x77, key: .end),
+            HardwareKey(name: "pageup", code: 0x74, key: .pageUp),
+            HardwareKey(name: "pagedown", code: 0x79, key: .pageDown)
+        ]
+        let functionKeyCodes: [UInt16] = [0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F]
+        for (index, code) in functionKeyCodes.enumerated() {
+            let key = functionKey(NSF1FunctionKey + index, name: "F\(index + 1)")
+            keys.append(HardwareKey(name: "f\(index + 1)", code: code, key: key, isFunctionKey: true))
+        }
+        return keys
+    }()
+
+    /// A single chord as a menu shortcut. Return, Tab, the arrows and the like need ⌘, ⌃ or ⌥: a
+    /// menu item on the bare key would take it from every text field in the app. Function keys do not.
     static func keyboardShortcut(for chord: KeyChord) -> KeyboardShortcut? {
         var modifiers: EventModifiers = []
         if chord.modifiers.contains(.command) { modifiers.insert(.command) }
         if chord.modifiers.contains(.shift) { modifiers.insert(.shift) }
         if chord.modifiers.contains(.option) { modifiers.insert(.option) }
         if chord.modifiers.contains(.control) { modifiers.insert(.control) }
-        guard case .character(let text) = chord.key, let character = text.first else { return nil }
-        return KeyboardShortcut(KeyEquivalent(character), modifiers: modifiers)
+        switch chord.key {
+        case .character(let text):
+            guard let character = text.first else { return nil }
+            return KeyboardShortcut(KeyEquivalent(character), modifiers: modifiers)
+        case .code(let code):
+            guard let hardware = hardwareKeys.first(where: { $0.code == code }) else { return nil }
+            guard hardware.isFunctionKey || !chord.modifiers.isDisjoint(with: [.command, .control, .option]) else { return nil }
+            return KeyboardShortcut(hardware.key, modifiers: modifiers)
+        }
     }
 
     /// `cmd+shift+y`, in the same words `keybindings.json` accepts. Empty when the item has no shortcut.
@@ -123,7 +171,8 @@ enum IDEMenuShortcuts {
         if shortcut.modifiers.contains(.shift) { parts.append("shift") }
         if shortcut.modifiers.contains(.option) { parts.append("opt") }
         if shortcut.modifiers.contains(.control) { parts.append("ctrl") }
-        parts.append(String(shortcut.key.character).lowercased())
+        parts.append(hardwareKeys.first { $0.key.character == shortcut.key.character }?.name
+            ?? String(shortcut.key.character).lowercased())
         return parts.joined(separator: "+")
     }
 
@@ -225,6 +274,14 @@ enum IDEMenuShortcuts {
         .cancelDatabaseStatement: KeyboardShortcut(".", modifiers: [.control, .command]),
         // ⌃⌘↩ is bound by no preset's `Keymap`, so one key serves all of them.
         .runMarkdownWithAgent: KeyboardShortcut(.return, modifiers: [.control, .command]),
+        .newAgentChat: KeyboardShortcut("t", modifiers: [.command, .option]),
+        // ⌥⌘[ and ⌥⌘] fold and unfold, or move by code block in IntelliJ.
+        .nextAgentChat: KeyboardShortcut("]", modifiers: [.control, .command]),
+        .previousAgentChat: KeyboardShortcut("[", modifiers: [.control, .command]),
+        .aiMode: KeyboardShortcut("i", modifiers: [.control, .command]),
+        .terminalMode: KeyboardShortcut("t", modifiers: [.control, .command]),
+        // ⌃⌘G is Toggle Changes.
+        .gitWorkspace: KeyboardShortcut("v", modifiers: [.control, .command]),
         .splitRight: KeyboardShortcut("\\", modifiers: .command),
         .splitDown: KeyboardShortcut("\\", modifiers: [.command, .shift]),
         .toggleSidebar: KeyboardShortcut("0", modifiers: .command),
@@ -346,7 +403,9 @@ enum IDEMenuShortcuts {
         // ⌥⌘E is Encapsulate Field in IntelliJ; Select In Project View is ⌥F1.
         .revealActiveFile: KeyboardShortcut(functionKey1, modifiers: .option),
         // Recent Changes. Sublime and Default leave it unbound; ⌥⇧C is free in the editor keymap.
-        .recentChanges: KeyboardShortcut("c", modifiers: [.option, .shift])
+        .recentChanges: KeyboardShortcut("c", modifiers: [.option, .shift]),
+        // ⌥⌘T is Surround With.
+        .newAgentChat: KeyboardShortcut("n", modifiers: [.control, .command])
     ]
 }
 
@@ -372,7 +431,9 @@ enum IDESecondaryShortcutMonitor {
     static func install() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard let workspace = IDEWindowRegistry.shared.activeWorkspace else { return event }
+            // Only in the project's own window: Settings, a panel or a sheet has the keyboard otherwise.
+            guard let workspace = IDEWindowRegistry.shared.activeWorkspace,
+                  let window = workspace.window, event.window === window, window.attachedSheet == nil else { return event }
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
             let key = event.charactersIgnoringModifiers ?? ""
             // IntelliJ's ⌃1 … ⌃0 go to the bookmark with that mnemonic. A digit nobody named is

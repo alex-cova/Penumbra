@@ -23,6 +23,10 @@ final class IDEHexViewerView: NSView {
         isHidden = false
         layer?.backgroundColor = IDEAppearance.NSToken.editor.cgColor
         self.session = session
+        session.onFindClosed = { [weak self, weak session] in
+            guard let self, self.session === session else { return }
+            self.focus()
+        }
         let root = IDEHexRootView(session: session)
         if let hosting {
             hosting.rootView = root
@@ -52,8 +56,18 @@ final class IDEHexViewerView: NSView {
         isHidden = true
     }
 
+    private static func canvas(in view: NSView) -> IDEHexCanvasView? {
+        if let canvas = view as? IDEHexCanvasView { return canvas }
+        for subview in view.subviews {
+            if let canvas = canvas(in: subview) { return canvas }
+        }
+        return nil
+    }
+
     func focus() {
         guard let hosting else { return }
-        window?.makeFirstResponder(hosting)
+        // The bytes, not the SwiftUI view around them: arrows and typing go to the canvas.
+        hosting.layoutSubtreeIfNeeded()
+        window?.makeFirstResponder(Self.canvas(in: hosting) ?? hosting)
     }
 }

@@ -9,6 +9,7 @@ struct IDEHTTPResponseView: NSViewRepresentable {
     let fontName: String
     let fontSize: Double
     let themeID: String
+    @Environment(\.ideBottomTabFocus) private var focusRequest
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -77,6 +78,7 @@ struct IDEHTTPResponseView: NSViewRepresentable {
             isDark: isDark,
             fullReplace: fullReplace
         )
+        if let textView = context.coordinator.textView { focusRequest?.focusIfRequested(textView) }
     }
 
     func makeCoordinator() -> Coordinator {

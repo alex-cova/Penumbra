@@ -120,6 +120,7 @@ public final class NavigationChoicesView: NSView {
         let current = tableView.selectedRow
         let next = current < 0 ? (delta > 0 ? 0 : count - 1) : ((current + delta) % count + count) % count
         selectRow(next)
+        VoiceOverSpeech.say(model.rows[next].title, from: self)
     }
 
     /// Host colors for this popup; see ``PaletteChromeTheme``.

@@ -51,5 +51,6 @@ struct IDEBuildMessageRowView: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .accessibilityLabel("Build \(IDEProblemStyle.label(for: severity)): \(text)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

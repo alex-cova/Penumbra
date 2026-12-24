@@ -143,4 +143,32 @@ final class IDESidebarFocusTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(workspace.sidebar.wantsProjectSidebarFocus)
         XCTAssertEqual(workspace.sidebar.projectSidebarFocusRequestID, 0)
     }
+
+    func testGoToToolWindowFocusesABottomTabAndKeepsItOpen() {
+        let problems = workspace.toolWindowEntries().first { $0.id == "problems" }
+        XCTAssertNotNil(problems)
+        problems?.action()
+        XCTAssertTrue(workspace.bottomTabs.isToolWindowOpen(.problems))
+        XCTAssertTrue(workspace.bottomPanel.consumeFocusRequest(for: .problems))
+
+        problems?.action()
+        XCTAssertTrue(workspace.bottomTabs.isToolWindowOpen(.problems), "choosing an open window never hides it")
+        XCTAssertTrue(workspace.bottomPanel.consumeFocusRequest(for: .problems))
+    }
+
+    func testRecentFilesReturnsTheKeyboardToAnOpenToolWindow() {
+        workspace.setToolWindow("structure", open: true)
+        XCTAssertTrue(workspace.sidebar.consumeSidebarFocusIfNeeded(for: .structure))
+        workspace.setToolWindow("structure", open: true)
+        XCTAssertTrue(workspace.sidebar.isSidebarVisible)
+        XCTAssertTrue(workspace.sidebar.consumeSidebarFocusIfNeeded(for: .structure))
+        workspace.setToolWindow("structure", open: false)
+        XCTAssertFalse(workspace.sidebar.isSidebarVisible)
+    }
+
+    func testViewBreakpointsPutsTheKeyboardInTheList() {
+        workspace.viewBreakpoints()
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .breakpoints)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .breakpoints)
+    }
 }

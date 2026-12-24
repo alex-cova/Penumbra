@@ -305,6 +305,7 @@ struct IDETestResultsPanel: View {
                 }
             }
         }
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     private func toolbar(_ store: IDETestResultsStore) -> some View {
@@ -381,6 +382,9 @@ struct IDETestResultsPanel: View {
             .focusEffectDisabled()
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleKey(press, rows: rows, store: store)
+            }
+            .ideSpeaksSelection(highlight, isListFocused: isListFocused) { id in
+                rows.first { $0.id == id }.map { "\($0.title), \($0.status.spokenName)" }
             }
             .onChange(of: highlight) { _, id in
                 if let id { proxy.scrollTo(id) }
@@ -556,6 +560,18 @@ struct IDETestResultsPanel: View {
     }
 }
 
+private extension IDETestCaseResult.Status {
+    /// The result in words: the views show it only as a colored icon.
+    var spokenName: String {
+        switch self {
+        case .passed: "Passed"
+        case .failed: "Failed"
+        case .aborted: "Aborted"
+        case .skipped: "Ignored"
+        }
+    }
+}
+
 private struct IDETestResultsTreeRow<StatusIcon: View, Duration: View, Menu: View>: View {
     let row: IDETestResultsTree.Row
     let isSelected: Bool
@@ -594,8 +610,12 @@ private struct IDETestResultsTreeRow<StatusIcon: View, Duration: View, Menu: Vie
         .contextMenu { menu() }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.depth == 0 ? row.className : "\(row.className).\(row.title)")
-        .accessibilityValue(row.canDisclose ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(
+            [row.status.spokenName, row.canDisclose ? (row.isExpanded ? "Expanded" : "Collapsed") : nil]
+                .compactMap { $0 }.joined(separator: ", ")
+        )
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: row.canDisclose ? "Expand or Collapse" : "Jump to Source", select: onSelect, open: onActivate)
     }
 }
 

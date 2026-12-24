@@ -181,8 +181,10 @@ final class IDETerminalController {
             if terminalTabs.isEmpty && isTerminalTabSelected {
                 addTerminalTab(saveSession: false)
             }
-            requestTerminalFocus()
+            // Whatever tab is showing: the panel was asked for, not necessarily a shell.
+            bottomPanel.requestFocus()
         } else {
+            bottomPanel.cancelFocusRequest()
             window.focusActiveEditor()
         }
         window.saveSession()
@@ -268,7 +270,10 @@ final class IDETerminalController {
         bottomPanel.updateDirectory(id, to: url)
     }
 
+    /// Moves the keyboard into the selected shell. Nothing happens while another bottom tab is in
+    /// front (closing a waiting shell from the tab bar does not move the keyboard).
     func requestTerminalFocus() {
+        guard isTerminalTabSelected else { return }
         bottomPanel.requestFocus()
     }
 
@@ -285,7 +290,7 @@ final class IDETerminalController {
         if isBottomPanelExpanded {
             // Otherwise keystrokes keep going to the editor hidden under the panel.
             window.resignEditorFirstResponder()
-            requestTerminalFocus()
+            bottomPanel.requestFocus()
         }
     }
 }

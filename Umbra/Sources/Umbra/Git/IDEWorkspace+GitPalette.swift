@@ -60,7 +60,7 @@ extension IDEWorkspace {
                 action: { [weak self] in
                     guard let self else { return }
                     self.gitStatus.selectCommit(commit.hash)
-                    self.bottomTabs.show(.sourceControl)
+                    self.bottomTabs.showAndFocus(.sourceControl)
                 },
                 icon: PaletteIcon(systemName: "circle.dotted", tint: .secondary),
                 location: commit.shortHash,

@@ -156,6 +156,9 @@ struct IDEBreakpointsPanel: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleListKey(press)
             }
+            .ideSpeaksSelection(workspace.debugger.selectedBreakpointID, isListFocused: isListFocused) { id in
+                groups.lazy.flatMap(\.breakpoints).first { $0.id == id }?.title
+            }
             .onChange(of: workspace.debugger.selectedBreakpointID) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
@@ -370,7 +373,6 @@ private struct IDEBreakpointRow: View {
         .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onOpen)
-        .accessibilityAddTraits(.isButton)
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
         .contextMenu {
@@ -380,6 +382,15 @@ private struct IDEBreakpointRow: View {
             }
             Button("Remove", action: onRemove)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(breakpoint.isLineBreakpoint ? "Line \(breakpoint.line)" : breakpoint.title)
+        .accessibilityValue(
+            [isMuted ? "Muted" : (breakpoint.isEnabled ? "Enabled" : "Disabled"), breakpoint.activeCondition]
+                .compactMap { $0 }.joined(separator: ", ")
+        )
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: "Go to Source", select: onSelect, open: onOpen)
+        .accessibilityAction(named: "Remove Breakpoint", onRemove)
     }
 
     private var symbol: String {

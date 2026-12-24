@@ -27,9 +27,14 @@ extension IDEWorkspace {
     }
 
     func dismissStructuralSearch() {
+        closeStructuralSearch()
+        focusActiveEditor()
+    }
+
+    /// Closes the sheet and leaves the keyboard to whatever the caller shows next.
+    private func closeStructuralSearch() {
         structuralSearch.cancel()
         structuralSearch.isPresented = false
-        focusActiveEditor()
     }
 
     /// The files of the dialog's language that the scope names, as the Explorer sees the project: what git ignores is left out.
@@ -116,10 +121,10 @@ extension IDEWorkspace {
                     return
                 }
                 usages.show(result.locations)
-                bottomTabs.show(.usages)
                 model.finish("\(result.count) match\(result.count == 1 ? "" : "es") in \(result.files) file\(result.files == 1 ? "" : "s")"
                     + (result.isTruncated ? " (stopped at the limit)" : "") + ".")
-                dismissStructuralSearch()
+                closeStructuralSearch()
+                bottomTabs.showAndFocus(.usages)
             } catch {
                 model.finish(error.localizedDescription)
             }

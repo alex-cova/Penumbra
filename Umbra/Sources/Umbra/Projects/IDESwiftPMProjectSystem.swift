@@ -633,7 +633,8 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
                 id: "swiftpm", systemImage: "swift", title: "SwiftPM", shortcut: nil, tint: .orange,
                 placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
                 toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
-                order: IDEToolWindow.Order.gradleSidebar
+                order: IDEToolWindow.Order.gradleSidebar,
+                focus: { [weak workspace] in workspace?.sidebar.showAndFocusProjectSidebar() }
             ))
         }
         if showsConsole {

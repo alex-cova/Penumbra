@@ -53,6 +53,7 @@ public final class CodeActionView: NSView, NSTableViewDataSource, NSTableViewDel
         let current = tableView.selectedRow
         let next = current < 0 ? (delta > 0 ? 0 : count - 1) : ((current + delta) % count + count) % count
         selectRow(next)
+        VoiceOverSpeech.say(model.actions[next].title, from: self)
     }
 
     public override init(frame frameRect: NSRect) {

@@ -281,6 +281,21 @@ final class HexWorkspaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(workspace.agentBridge.agentInsertAtCaret("nope"))
     }
 
+    func testFindAsksForTheKeyboardEachTimeAndClosingGivesItBackToTheBytes() throws {
+        let session = IDEHexSession(documentID: UUID(), document: HexDocument(bytes: [1, 2, 3]), fileURL: nil)
+        let viewer = IDEHexViewerView(frame: NSRect(x: 0, y: 0, width: 800, height: 400))
+        let window = NSWindow(contentRect: viewer.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = viewer
+        viewer.show(session)
+        session.beginFind()
+        let first = session.findFocusRequest
+        session.beginFind()
+        XCTAssertNotEqual(session.findFocusRequest, first, "a second Find focuses the field of the open bar")
+        session.closeFindBar()
+        XCTAssertFalse(session.findBarVisible)
+        XCTAssertTrue(window.firstResponder is IDEHexCanvasView)
+    }
+
     func testRowMappingScrollerChromeAndClose() async throws {
         func rows(for count: Int) -> Int64 {
             let document = HexDocument(bytes: [UInt8](repeating: 0x2A, count: count))

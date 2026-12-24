@@ -110,4 +110,37 @@ final class IDETerminalControllerTests: XCTestCase {
         XCTAssertEqual(host.terminalLeaves, [true])
         XCTAssertTrue(panel.isExpanded, "the host leaves Terminal mode; the panel is not toggled here")
     }
+
+    // MARK: - The keyboard
+
+    func testShowingTheTerminalAsksForTheKeyboardOnce() {
+        terminal.toggleTerminal()
+        XCTAssertTrue(panel.consumeFocusRequest(for: .terminal))
+        XCTAssertFalse(panel.consumeFocusRequest(for: .terminal))
+    }
+
+    func testShowingThePanelOnAReadOnlyTabFocusesThatTab() {
+        panel.selectedTab = .problems
+        terminal.toggleTerminal()
+        XCTAssertEqual(panel.pendingFocusTab, .problems)
+        XCTAssertTrue(panel.tabs.isEmpty, "no shell was asked for")
+    }
+
+    func testHidingThePanelDropsARequestNothingAnswered() {
+        terminal.toggleTerminal()
+        terminal.toggleTerminal()
+        XCTAssertNil(panel.pendingFocusTab)
+        XCTAssertFalse(panel.consumeFocusRequest(for: .terminal))
+    }
+
+    func testClosingAWaitingShellLeavesTheKeyboardInTheTabInFront() {
+        terminal.addTerminalTab(saveSession: false)
+        terminal.addTerminalTab(saveSession: false)
+        _ = panel.consumeFocusRequest(for: .terminal)
+        panel.selectedTab = .problems
+        let before = panel.focusRequestID
+        terminal.closeTerminalTab(panel.tabs[0].id)
+        XCTAssertEqual(panel.tabs.count, 1)
+        XCTAssertEqual(panel.focusRequestID, before)
+    }
 }

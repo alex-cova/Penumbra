@@ -87,6 +87,12 @@ public final class CompletionPanelView: NSView {
         if previousSelection != model.selectedIndex || itemsChanged {
             NSAccessibility.post(element: self, notification: .selectedChildrenChanged)
         }
+        // Only when the arrows move through a list that stayed the same: speaking on every refresh
+        // would talk over what is being typed.
+        if !itemsChanged, previousSelection != model.selectedIndex,
+           let selected = model.selectedIndex, model.items.indices.contains(selected) {
+            VoiceOverSpeech.say(Self.accessibilityLabel(for: model.items[selected]), from: self)
+        }
         refreshToolTips()
         if model.isComputing {
             spinner.startAnimation(nil)

@@ -56,7 +56,8 @@ struct IDESourceControlChangeRow: View {
         .onTapGesture(count: 2, perform: onOpen)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(presentation.accessibilityLabel(path: change.relativePath, section: section))
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: "Show Diff", select: onSelect, open: onOpen)
         .onTapGesture(perform: onSelect)
         .onHover { isHovering = $0 }
         .contextMenu {

@@ -208,6 +208,7 @@ struct IDELocalHistoryPanel: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleListKey(press)
             }
+            .ideSpeaksSelection(selection, isListFocused: isListFocused) { typeaheadTitle(for: $0) }
             .onChange(of: selection) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
@@ -236,6 +237,7 @@ struct IDELocalHistoryPanel: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleListKey(press)
             }
+            .ideSpeaksSelection(selection, isListFocused: isListFocused) { typeaheadTitle(for: $0) }
             .onChange(of: selection) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
@@ -313,7 +315,6 @@ struct IDELocalHistoryPanel: View {
         .background(isSelected ? IDEAppearance.ColorToken.controlHover : .clear)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { workspace.localHistoryOpenDiff(event, against: .current) }
-        .accessibilityAddTraits(.isButton)
         .onTapGesture {
             isListFocused = true
             selection = event.id
@@ -321,7 +322,15 @@ struct IDELocalHistoryPanel: View {
         .id(event.id)
         .contextMenu { menu(for: event) }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(
+            openName: "Compare with Current",
+            select: {
+                isListFocused = true
+                selection = event.id
+            },
+            open: { workspace.localHistoryOpenDiff(event, against: .current) }
+        )
     }
 
     private func groupRow(_ group: IDELocalHistoryPresentation.Group) -> some View {

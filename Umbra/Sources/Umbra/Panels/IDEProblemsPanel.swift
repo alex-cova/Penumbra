@@ -25,6 +25,7 @@ struct IDEProblemsPanel: View {
                     typeahead: $typeahead,
                     isListFocused: $isListFocused
                 )
+                .ideBottomTabFocus(on: $isListFocused)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

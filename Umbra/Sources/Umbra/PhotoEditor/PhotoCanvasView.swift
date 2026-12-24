@@ -10,6 +10,7 @@ struct PhotoCanvasView: View {
     @State private var splitFraction: CGFloat = 0.5
     @State private var hoverPoint: CGPoint?
     @State private var optionHeld = false
+    @FocusState private var isCanvasFocused: Bool
 
     @AppStorage("photoEditor.gridStyle") private var gridStyleRaw = PhotoGridStyle.off.rawValue
     @AppStorage("photoEditor.gridSquareSize") private var gridSquareSize = 96.0
@@ -112,6 +113,12 @@ struct PhotoCanvasView: View {
         }
         .gesture(panAndZoom)
         .onTapGesture(count: 2, perform: toggleFitAndActual)
+        .simultaneousGesture(TapGesture().onEnded { isCanvasFocused = true })
+        // Without the keyboard, none of the keys below reach the canvas.
+        .focusable()
+        .focused($isCanvasFocused)
+        .focusEffectDisabled()
+        .onAppear { isCanvasFocused = true }
         .overlay(alignment: .bottomTrailing) {
             viewportHint
                 .padding(PhotoStudio.Spacing.sm)
@@ -121,6 +128,10 @@ struct PhotoCanvasView: View {
         // Note: no ⌘0 / ⌘1 / ⌘9 / ⌘+ / ⌘− bindings here. In Umbra those belong to the
         // window (sidebar toggles, editor zoom) and menu key equivalents win over canvas
         // `.onKeyPress`, so the toolbar buttons are the way to frame the photo.
+        .onKeyPress("r") {
+            session.setCropping(!session.isCropping)
+            return .handled
+        }
         .onKeyPress(.return) {
             guard session.isCropping else { return .ignored }
             session.applyCrop()

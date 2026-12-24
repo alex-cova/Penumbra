@@ -28,23 +28,31 @@ struct KeymapDispatcher {
     }
 
     mutating func resolve(event: NSEvent, keymap: Keymap, now: TimeInterval = Date().timeIntervalSince1970) -> Resolution {
-        let chord = KeyChord(event: event)
+        resolve(candidates: KeyChord.candidates(for: event), keymap: keymap, now: now)
+    }
 
+    /// `candidates` are the chords one key press may be bound as (``KeyChord/candidates(for:)``).
+    mutating func resolve(candidates: [KeyChord], keymap: Keymap, now: TimeInterval) -> Resolution {
         if let pending = pendingPrefix {
             pendingPrefix = nil
-            if now - pending.timestamp < chordWindow,
-               let action = keymap.chordedAction(prefix: pending.chord, second: chord) {
-                return .action(action)
+            if now - pending.timestamp < chordWindow {
+                for chord in candidates {
+                    if let action = keymap.chordedAction(prefix: pending.chord, second: chord) {
+                        return .action(action)
+                    }
+                }
             }
             // Prefix expired or not completed — fall through and let this event be
             // considered on its own merits below.
         }
 
-        if let action = keymap.action(for: KeyStroke(chord)) {
-            return .action(action)
+        for chord in candidates {
+            if let action = keymap.action(for: KeyStroke(chord)) {
+                return .action(action)
+            }
         }
 
-        if keymap.isChordPrefix(chord) {
+        for chord in candidates where keymap.isChordPrefix(chord) {
             pendingPrefix = (chord: chord, timestamp: now)
             return .pendingChord
         }

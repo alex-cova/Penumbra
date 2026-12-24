@@ -18,6 +18,9 @@ extension IDEWorkspace {
         gitStatus.hasUnsavedEditors = { [weak self] in
             self?.hasUnsavedEditorsInRepository() ?? false
         }
+        notifications.onPanelPresentedChange = { [weak self] isPresented in
+            self?.notificationPanelChanged(isPresented: isPresented)
+        }
         gitStatus.onWorkingTreeChanged = { [weak self] in
             self?.reloadOpenEditorsAfterGitChange()
         }

@@ -37,10 +37,6 @@ struct IDEPreferencesSidebar: View {
             selectedDomain = IDEPreferencesDomain.moving(from: shownDomain, in: visibleDomains, by: 1)
             return .handled
         }
-        .onKeyPress(.tab) {
-            searchFocused = true
-            return .handled
-        }
         .onKeyPress(.escape) {
             searchFocused = true
             return .handled

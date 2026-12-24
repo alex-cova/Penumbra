@@ -118,6 +118,9 @@ public final class IDEWorkspace {
     let previews = IDEPreviewController()
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
+    @ObservationIgnored private var focusBeforeNotifications: KeyboardFocusBookmark?
+    @ObservationIgnored private var focusBeforeFirstRunGuide: KeyboardFocusBookmark?
+    @ObservationIgnored private var modeBeforeNotifications: IDEWindowMode?
     private(set) var agentContext: IDEAgentProjectContext
     var agent: IDEAgentController { agentContext.agent }
     var agentBridge: IDEAgentBridge { agentContext.bridge }
@@ -755,6 +758,7 @@ public final class IDEWorkspace {
     // MARK: - Commands
 
     public func showFirstRunGuide() {
+        focusBeforeFirstRunGuide = KeyboardFocusBookmark(window: window)
         showsFirstRunGuide = true
     }
 
@@ -763,6 +767,9 @@ public final class IDEWorkspace {
         preferences.hasCompletedFirstRunGuide = true
         // The guide's first page chose a startup mode: the window it was shown in follows it.
         mode.applyChosenStartupModeAfterFirstRun()
+        // The guide's buttons had the keyboard; without this it would end up nowhere.
+        if focusBeforeFirstRunGuide?.restore() != true, mode.current == .editor { focusActiveEditor() }
+        focusBeforeFirstRunGuide = nil
     }
 
     /// A file is being opened: the empty tab from `openEmptyFileIfNeeded` goes away if it is still
@@ -849,9 +856,13 @@ public final class IDEWorkspace {
     }
 
     /// Shows an agent command's output on a tab of its own, opened on the first line and not given
-    /// the keyboard. The user's shell tabs are left alone. `nil` ends the command.
+    /// the keyboard. The user's shell tabs are left alone, and a shell being typed in stays in front.
+    /// `nil` ends the command.
     func showAgentCommand(id: UUID, title: String, line: String?) {
-        if bottomPanel.showAgentCommand(id: id, title: title, line: line, directory: defaultTerminalDirectory()) {
+        let isTypingInShell = IDETerminalHostView.owning(window?.firstResponder) != nil
+        if bottomPanel.showAgentCommand(
+            id: id, title: title, line: line, inBackground: isTypingInShell, directory: defaultTerminalDirectory()
+        ) {
             persistence.save()
         }
     }
@@ -865,12 +876,9 @@ public final class IDEWorkspace {
         bottomTabs.show(.problems)
     }
 
+    /// The menu's Problems command: shows the list with the keyboard in it, or hides it again.
     func toggleProblems() {
-        if bottomPanel.isVisible && bottomTabs.isSelected(.problems) {
-            terminal.hideTerminal()
-        } else {
-            showProblems()
-        }
+        bottomTabs.toggleToolWindow(.problems)
     }
 
     func cancelGradleSync() {
@@ -983,15 +991,15 @@ public final class IDEWorkspace {
         notifications.dismissToast()
         switch notification.action {
         case .showGradleOutput:
-            showGradleOutput()
+            bottomTabs.showAndFocus(.gradle)
         case .showMavenOutput:
-            showMavenOutput()
+            bottomTabs.showAndFocus(.maven)
         case .showSourceControl:
-            showSourceControl()
+            sidebar.showAndFocusSidebarTab(.changes)
         case .showProblems:
-            showProblems()
+            bottomTabs.showAndFocus(.problems)
         case .showCoverage:
-            showCoverageTab()
+            bottomTabs.showAndFocus(.coverage)
         case .showAgentChat(let id):
             agent.select(id)
             agent.showPanel()
@@ -1009,6 +1017,18 @@ public final class IDEWorkspace {
 
     func showNotifications() {
         notifications.setPanelPresented(true)
+    }
+
+    /// The bell's list takes the keyboard when it opens; closing it gives the keyboard back to the view
+    /// that had it. A change of window mode closes the list too, and places the keyboard itself.
+    func notificationPanelChanged(isPresented: Bool) {
+        if isPresented {
+            focusBeforeNotifications = KeyboardFocusBookmark(window: window)
+            modeBeforeNotifications = mode.current
+        } else {
+            if mode.current == modeBeforeNotifications { focusBeforeNotifications?.restore() }
+            focusBeforeNotifications = nil
+        }
     }
 
     func notifyMavenSync(_ outcome: IDEProjectSyncOutcome) {

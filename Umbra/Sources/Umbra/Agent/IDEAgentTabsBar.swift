@@ -87,6 +87,7 @@ private struct IDEAgentTabItem: View {
             IDEChromeTabCloseButton(side: 14, onClose: onClose)
         }
         .frame(maxWidth: 220)
+        .accessibilityAction(named: "Close Tab", onClose)
         // What it is doing, its last reply, what it changed and cost (a native tooltip: a popover on
         // hover would take the keyboard from the message field).
         .help(IDEAgentTabPreview.text(for: conversation, saved: saved))

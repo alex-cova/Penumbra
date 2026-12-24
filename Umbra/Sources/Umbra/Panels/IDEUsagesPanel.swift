@@ -95,9 +95,12 @@ struct IDEUsagesPanel: View {
                 }
                 .focusable()
                 .focused($isListFocused)
+                // On the list, not the tab: while the first search runs there is nothing to focus.
+                .ideBottomTabFocus(on: $isListFocused)
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleListKey(press, flat: flat)
                 }
+                .ideSpeaksSelection(selectedLocationID, isListFocused: isListFocused) { id in flat.first { $0.id == id }.map(usageTypeaheadTitle) }
                 .onChange(of: selectedLocationID) { _, id in
                     if let id { proxy.scrollTo(id) }
                 }
@@ -202,6 +205,8 @@ private struct IDEUsageRowView: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .accessibilityLabel("Line \((location.usage?.line ?? 0) + 1): \(location.usage?.lineText ?? location.displayName)")
+        .accessibilityValue(location.usage?.isAmbiguous == true ? "May belong to another overload" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     /// The source line with leading whitespace trimmed and the matched identifier in bold.

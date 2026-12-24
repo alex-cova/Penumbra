@@ -711,8 +711,7 @@ struct IDEHeapMergedPathsSheet: View {
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
                 Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+                IDESheetDoneButton { dismiss() }
             }
             .padding(IDEAppearance.Spacing.md)
             Divider()

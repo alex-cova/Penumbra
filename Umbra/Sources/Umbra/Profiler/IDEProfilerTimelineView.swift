@@ -295,6 +295,11 @@ private struct IDEProfilerTimelineEventPanel: View {
                         .onTapGesture(count: 2) {
                             session.openSource(ofMethod: symbols.frame(frame).method, line: Int(symbols.frame(frame).line))
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction {
+                            session.openSource(ofMethod: symbols.frame(frame).method, line: Int(symbols.frame(frame).line))
+                        }
                     }
                 }
                 .listStyle(.plain)

@@ -152,6 +152,8 @@ struct IDEProfilerView: View {
                     .controlSize(.small)
                 Button { session.selectedMethod = nil } label: { Image(systemName: "xmark") }
                     .buttonStyle(.plain)
+                    .help("Close")
+                    .accessibilityLabel("Close method details")
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.snug)
@@ -386,8 +388,10 @@ private struct IDEProfilerHotMethods: View {
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
                 .contentShape(Rectangle())
-                .accessibilityAddTraits(.isButton)
                 .onTapGesture { session.selectedMethod = neighbour.method }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { session.selectedMethod = neighbour.method }
             }
         }
         .listStyle(.plain)
@@ -867,7 +871,10 @@ private struct IDEProfilerTreeNodeView: View {
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onActivate)
         .simultaneousGesture(TapGesture().onEnded(onSelect))
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(row.canDisclose ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(select: onSelect, open: onActivate)
         .contextMenu {
             if frame >= 0 {
                 Button("Open Source") { openSource(frame: frame) }

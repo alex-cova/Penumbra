@@ -116,6 +116,8 @@ extension IDEWorkspace {
         Task {
             do {
                 try await reloadDocumentFromDisk(document)
+                // The banner that had the keyboard is gone.
+                if workbench.activePane.selectedDocument === document { focusActiveEditor() }
             } catch {
                 presentError(error)
             }

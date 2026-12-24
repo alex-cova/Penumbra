@@ -80,6 +80,7 @@ struct IDESpringPanel: View {
 struct IDESpringApplicationsView: View {
     let store: IDESpringStore
     @Environment(IDEWorkspace.self) private var workspace
+    @FocusState private var isListFocused: Bool
 
     var body: some View {
         let snapshot = store.snapshot
@@ -96,6 +97,8 @@ struct IDESpringApplicationsView: View {
             }
         }
         .listStyle(.sidebar)
+        .focused($isListFocused)
+        .ideSidebarFocus(.spring, on: $isListFocused)
         .overlay {
             if snapshot?.contexts.isEmpty == true { IDEEmptyState(symbol: "app.badge", title: "No applications found",
                                                                      message: "A Spring Boot application has a class marked @SpringBootApplication.") }

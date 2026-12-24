@@ -5,6 +5,7 @@ import SwiftUI
 struct IDEHexFindBar: View {
     @Bindable var session: IDEHexSession
     @State private var replacement = ""
+    @FocusState private var isFindFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -16,8 +17,8 @@ struct IDEHexFindBar: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 180)
-                IDESearchField(text: $session.findText, placeholder: placeholder) {
-                    session.updateFind()
+                IDESearchField(text: $session.findText, placeholder: placeholder, focused: $isFindFocused) {
+                    session.findNext()
                 }
                 modeOptions
                 Button("Next") { session.findNext() }
@@ -37,6 +38,8 @@ struct IDEHexFindBar: View {
             }
         }
         .padding(6)
+        .task(id: session.findFocusRequest) { isFindFocused = true }
+        .onExitCommand { session.closeFindBar() }
         .onChange(of: session.findText) { _, _ in session.updateFind() }
         .onChange(of: session.findMode) { _, _ in session.updateFind() }
         .onChange(of: session.findCaseInsensitive) { _, _ in session.updateFind() }

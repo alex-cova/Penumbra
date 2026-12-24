@@ -138,6 +138,30 @@ public struct KeyChord: Hashable, Sendable {
         }
     }
 
+    /// Every chord a binding may use for this key press, the most specific first.
+    ///
+    /// `charactersIgnoringModifiers` still applies Shift, so ⇧⌘- arrives as `_` and ⇧⌘8 as `*`, and
+    /// the bracket keys arrive as characters although the presets bind them by position. A press
+    /// with ⌘, ⌃ or ⌥ therefore also stands for its unshifted character and for its key code.
+    static func candidates(for event: NSEvent) -> [KeyChord] {
+        let chord = KeyChord(event: event)
+        guard case .character(let character) = chord.key,
+              !chord.modifiers.isDisjoint(with: [.command, .control, .option]) else { return [chord] }
+        let isShiftedSymbol = chord.modifiers.contains(.shift) && character.first?.isLetter == false
+        return candidates(for: chord, keyCode: event.keyCode,
+                          unshifted: isShiftedSymbol ? event.characters(byApplyingModifiers: []) : nil)
+    }
+
+    static func candidates(for chord: KeyChord, keyCode: UInt16, unshifted: String?) -> [KeyChord] {
+        var result = [chord]
+        if let unshifted, unshifted.count == 1 {
+            let alternative = KeyChord(unshifted, chord.modifiers)
+            if alternative != chord { result.append(alternative) }
+        }
+        result.append(KeyChord(code: keyCode, chord.modifiers))
+        return result
+    }
+
     public var displayString: String {
         modifiers.displayString + Self.keyDisplayString(key)
     }

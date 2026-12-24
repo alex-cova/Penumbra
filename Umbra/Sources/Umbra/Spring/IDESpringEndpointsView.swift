@@ -7,6 +7,7 @@ struct IDESpringEndpointsView: View {
     let store: IDESpringStore
     @Environment(IDEWorkspace.self) private var workspace
     @FocusState private var searchFocused: Bool
+    @FocusState private var isListFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,6 +100,8 @@ struct IDESpringEndpointsView: View {
             }
         }
         .listStyle(.plain)
+        .focused($isListFocused)
+        .ideSidebarFocus(.spring, on: $isListFocused)
         .onKeyPress(.return) {
             workspace.spring.openSelectedEndpoint(in: store) ? .handled : .ignored
         }
