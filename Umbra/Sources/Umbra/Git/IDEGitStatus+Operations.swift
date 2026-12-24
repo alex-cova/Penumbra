@@ -37,7 +37,10 @@ extension IDEGitStatusModel {
             switch outcome {
             case .completed: return report
             case .restoredWithConflicts: return "Merged \(branch); your local changes conflict (see Changes)"
-            case .keptInStash: return "Merged \(branch); your local changes are kept in the stash"
+            case .keptInStash:
+                return repo.state().operation == nil
+                    ? "Merged \(branch); your local changes are kept in the stash"
+                    : "Merge stopped on conflicts; your local changes are kept in the stash"
             }
         }, journal: "Merge", onSuccess: { [weak self] in
             self?.onWorkingTreeChanged?()

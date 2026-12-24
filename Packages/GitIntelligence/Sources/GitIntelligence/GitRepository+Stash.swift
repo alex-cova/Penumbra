@@ -162,24 +162,40 @@ extension GitRepository {
 
     /// Runs `operation` with the working tree's changes set aside and put back afterwards:
     /// IntelliJ's "smart" checkout and update. When the operation fails the changes are restored
-    /// before the error is rethrown, so a refused checkout leaves the tree as it was.
+    /// before the error is rethrown, so a refused checkout leaves the tree as it was; when they cannot be,
+    /// the error says they are in the stash. Cancelling the calling task stops `operation` only.
     public func preservingLocalChanges(
         message: String = "Umbra: local changes saved for a smart operation",
         _ operation: @Sendable () async throws -> String
     ) async throws -> (report: String, outcome: GitPreserveOutcome) {
-        let saved = try await stashPush(message: message, includeUntracked: true)
-        guard saved else {
+        let saved: GitStash? = try await uncancellable {
+            guard try await stashPush(message: message, includeUntracked: true) else { return nil }
+            // By commit: the operation, or a terminal, may add a stash of its own meanwhile.
+            return try await stashes().first
+        }
+        guard let saved else {
             return (try await operation(), .completed)
         }
         let result: String
         do {
             result = try await operation()
         } catch {
-            _ = try? await stashPop()
+            do {
+                _ = try await uncancellable { try await stashPop(saved) }
+            } catch let restoreError {
+                let reason = error is CancellationError
+                    ? "The operation was cancelled." : (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                throw GitError.invalidRequest(
+                    "\(reason)\nYour local changes could not be put back and are kept in the stash “\(saved.title)”: "
+                        + ((restoreError as? LocalizedError)?.errorDescription ?? "\(restoreError)")
+                )
+            }
             throw error
         }
+        // The operation stopped on conflicts of its own: git cannot put the changes on top of them.
+        if state().operation != nil { return (result, .keptInStash) }
         do {
-            _ = try await stashPop()
+            _ = try await uncancellable { try await stashPop(saved) }
             return (result, .completed)
         } catch {
             // A pop that conflicts applied what it could and kept the stash; one that could not
