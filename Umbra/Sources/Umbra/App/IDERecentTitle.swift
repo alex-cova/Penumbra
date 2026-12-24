@@ -1,8 +1,17 @@
 import Foundation
 
-/// What Open Recent calls a file or folder: its name, and the folder it is in when another entry has
+/// An entry of Open Recent and what it is called: its name, and the folder it is in when another entry has
 /// the same name ("app — client", "app — server"), so two checkouts can be told apart.
-enum IDERecentTitle {
+struct IDERecentTitle: Identifiable {
+    let url: URL
+    let title: String
+
+    var id: String { url.path }
+
+    static func entries(for urls: [URL]) -> [IDERecentTitle] {
+        zip(urls, titles(for: urls)).map { IDERecentTitle(url: $0, title: $1) }
+    }
+
     static func titles(for urls: [URL]) -> [String] {
         let names = Dictionary(grouping: urls, by: \.lastPathComponent)
         return urls.map { url in

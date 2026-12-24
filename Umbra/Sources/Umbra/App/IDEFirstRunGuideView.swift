@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// First-launch overlay that teaches the keyboard-first workflow. Auto-shows until dismissed,
-/// and can be reopened from Help ▸ Welcome to Umbra.
+/// and can be reopened from Help ▸ Welcome Tour.
 ///
 /// The keymap comes before the pages that teach keys, so they show the keys of the chosen one.
 /// Opening a folder is last because it closes the tour.
@@ -380,7 +380,7 @@ private struct IDEFirstRunGetStartedPage: View {
                 .buttonStyle(IDEFirstRunPrimaryButtonStyle())
                 .accessibilityHint(IDEMenuShortcuts.displayString(for: .openFolder).map { "Keyboard shortcut \($0)" } ?? "")
 
-            Text("You can also open a single file, clone a repository or create a project from the welcome page. This tour stays under Help ▸ Welcome to Umbra.")
+            Text("You can also open a single file, clone a repository or create a project from the welcome page. This tour stays under Help ▸ Welcome Tour.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)
