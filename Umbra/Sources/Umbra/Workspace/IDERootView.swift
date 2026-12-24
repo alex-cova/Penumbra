@@ -418,6 +418,7 @@ public struct IDERootView: View {
                         .accessibilityLabel("Dismiss notifications")
                         .accessibilityAddTraits(.isButton)
                         .onTapGesture { workspace.notifications.setPanelPresented(false) }
+                        .accessibilityAction { workspace.notifications.setPanelPresented(false) }
                     IDENotificationPanel()
                         .padding(.top, topChromeHeight + IDEAppearance.Spacing.xs)
                         .padding(.trailing, IDEAppearance.Spacing.panelGap + IDEAppearance.Spacing.xs)
@@ -434,6 +435,8 @@ public struct IDERootView: View {
             // The editors stay mounted under the other modes, so they get no mouse-exited event.
             for host in workspace.editorHosts.existing { host.textView.dismissHoverPreviews() }
         }
+        // Tab stays inside the guide while it covers the window.
+        .disabled(workspace.showsFirstRunGuide)
         .overlay {
             if workspace.showsFirstRunGuide {
                 IDEFirstRunGuideOverlay()
