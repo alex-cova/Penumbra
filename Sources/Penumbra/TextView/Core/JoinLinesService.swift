@@ -30,21 +30,22 @@ struct JoinLinesService {
         let firstContent = stringView.substring(in: firstContentRange) ?? ""
         let secondContent = stringView.substring(in: secondContentRange) ?? ""
 
-        let firstTrimmedLength = firstContent.count - trailingWhitespaceCount(firstContent)
+        // Offsets are UTF-16 units, like every range in the buffer; a `Character` count comes out short
+        // as soon as a line has an emoji or a combining accent, and the join would then delete text.
+        let firstTrimmedLength = firstContent.utf16.count - trailingWhitespaceCount(firstContent)
         let joinStart = firstLine.location + firstTrimmedLength
 
         let secondLeading = leadingWhitespaceCount(secondContent)
         var joinEnd = secondLine.location + secondLeading
 
-        let firstTrimmed = String(firstContent.prefix(firstTrimmedLength))
-        var secondTrimmed = String(secondContent.dropFirst(secondLeading))
+        let firstTrimmed = firstContent.utf16.prefix(firstTrimmedLength)
+        var secondTrimmed = secondContent.utf16.dropFirst(secondLeading)
 
         // Two adjacent `//` line comments: drop the second `//` so the text reads as one comment.
-        if firstTrimmed.hasPrefix("//"), secondTrimmed.hasPrefix("//") {
+        if firstTrimmed.drop(while: Self.isBlank).starts(with: "//".utf16), secondTrimmed.starts(with: "//".utf16) {
             let afterSlashes = secondTrimmed.dropFirst(2)
-            let extraLeading = afterSlashes.prefix { $0 == " " || $0 == "\t" }.count
-            joinEnd += 2 + extraLeading
-            secondTrimmed = String(afterSlashes.dropFirst(extraLeading))
+            secondTrimmed = afterSlashes.drop(while: Self.isBlank)
+            joinEnd += 2 + afterSlashes.count - secondTrimmed.count
         }
 
         let replacement = separator(firstTrimmed: firstTrimmed, secondTrimmed: secondTrimmed)
@@ -52,24 +53,26 @@ struct JoinLinesService {
         return JoinOperation(range: range, replacement: replacement, caretLocation: joinStart)
     }
 
-    private func separator(firstTrimmed: String, secondTrimmed: String) -> String {
-        if firstTrimmed.isEmpty || secondTrimmed.isEmpty {
+    private func separator(firstTrimmed: Substring.UTF16View, secondTrimmed: Substring.UTF16View) -> String {
+        guard let last = firstTrimmed.last, let first = secondTrimmed.first else {
             return ""
         }
-        if let opener = firstTrimmed.last, "([{".contains(opener) {
-            return ""
-        }
-        if let closer = secondTrimmed.first, ")]},;".contains(closer) {
+        if "([{".utf16.contains(last) || ")]},;".utf16.contains(first) {
             return ""
         }
         return " "
     }
 
+    /// The length of the blanks at the start of `string`. A blank is one UTF-16 unit.
     private func leadingWhitespaceCount(_ string: String) -> Int {
-        string.prefix { $0 == " " || $0 == "\t" }.count
+        string.utf16.prefix(while: Self.isBlank).count
     }
 
     private func trailingWhitespaceCount(_ string: String) -> Int {
-        string.reversed().prefix { $0 == " " || $0 == "\t" }.count
+        string.utf16.reversed().prefix(while: Self.isBlank).count
+    }
+
+    private static func isBlank(_ unit: UInt16) -> Bool {
+        unit == 0x20 || unit == 0x09
     }
 }
