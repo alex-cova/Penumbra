@@ -188,6 +188,17 @@ final class IDEAIChatTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(controller.selected.modelChoice, claude)
     }
 
+    func testArrowingThroughTheChatListLeavesTheKeyboardInTheList() {
+        let controller = makeController([])
+        let requests = controller.composerFocusRequest
+
+        controller.select(controller.selectedID, focusingComposer: false)
+        XCTAssertEqual(controller.composerFocusRequest, requests)
+
+        controller.select(controller.selectedID)
+        XCTAssertEqual(controller.composerFocusRequest, requests + 1)
+    }
+
     func testClosingTheSelectedChatSelectsANeighbourAndTheLastOneIsEmptied() async throws {
         let controller = makeController([MockLLMClient(turns: [.text("r")])])
         controller.choose(claude)

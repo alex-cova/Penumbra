@@ -218,7 +218,7 @@ struct IDEAISidebar: View {
         case .open(let id):
             highlightedSavedID = nil
             switch workspace.mode.aiTab {
-            case .chat: workspace.aiChat.select(id)
+            case .chat: workspace.aiChat.select(id, focusingComposer: false)
             case .code:
                 workspace.aiMode.presentedThread = nil
                 workspace.agent.select(id)
@@ -229,7 +229,14 @@ struct IDEAISidebar: View {
     }
 
     private func activate(_ row: IDEAISidebarKeyboard.Row?) {
-        guard case .saved(let id) = row else { return }
+        guard case .saved(let id) = row else {
+            // The chat is already showing: Return goes on to its message field.
+            switch workspace.mode.aiTab {
+            case .chat: workspace.aiChat.composerFocusRequest += 1
+            case .code: workspace.agent.composerFocusRequest += 1
+            }
+            return
+        }
         highlightedSavedID = nil
         switch workspace.mode.aiTab {
         case .chat:

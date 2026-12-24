@@ -110,10 +110,13 @@ final class IDEAIChatController {
         select(created.id)
     }
 
-    func select(_ id: UUID) {
+    /// Shows a chat and puts the caret in its message field. The chat list's arrow keys pass `false`:
+    /// the keyboard has to stay in the list to reach the row after this one.
+    func select(_ id: UUID, focusingComposer: Bool = true) {
         guard let conversation = conversations.first(where: { $0.id == id }) else { return }
         selectedID = id
         conversation.isUnread = false
+        guard focusingComposer else { return }
         composerFocusRequest += 1
     }
 
