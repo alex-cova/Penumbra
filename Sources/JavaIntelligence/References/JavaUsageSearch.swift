@@ -74,7 +74,7 @@ public enum JavaUsageSearch {
                 guard let (file, targets) = files.next() else { return }
                 group.addTask {
                     if let stored = await storedUsages(of: Array(targets), in: file, environment: environment) { return stored }
-                    guard !Task.isCancelled, let text = await readText(of: file, environment: environment) else { return [:] }
+                    guard !Task.isCancelled, let text = await environment.text(of: file) else { return [:] }
                     return await JavaFileUsageResolver.usages(of: Array(targets), source: text, url: file, environment: environment)
                 }
             }
@@ -153,16 +153,16 @@ public enum JavaUsageSearch {
                     if let graph = environment.referenceGraph,
                        let stored = await graph.storedUsages(
                            of: id, in: file, openText: { await environment.openBuffer?(file) },
-                           text: { await readText(of: file, environment: environment) },
+                           text: { await environment.text(of: file) },
                            resolveDamaged: { ranges in
-                               guard let text = await readText(of: file, environment: environment) else { return [] }
+                               guard let text = await environment.text(of: file) else { return [] }
                                return await JavaFileUsageResolver.usages(of: id, source: text, url: file, environment: environment)
                                    .filter { usage in ranges.contains { $0.lowerBound < usage.byteRange.upperBound && usage.byteRange.lowerBound < $0.upperBound } }
                            }
                        ) {
                         return stored
                     }
-                    guard let text = await readText(of: file, environment: environment) else { return [] }
+                    guard let text = await environment.text(of: file) else { return [] }
                     return await JavaFileUsageResolver.usages(of: id, source: text, url: file, environment: environment)
                 }
                 return true
@@ -187,9 +187,9 @@ public enum JavaUsageSearch {
         var result: [JavaSymbolID: [JavaUsage]] = [:]
         for target in targets {
             guard let usages = await graph.storedUsages(
-                of: target, in: file, openText: { await environment.openBuffer?(file) }, text: { await readText(of: file, environment: environment) },
+                of: target, in: file, openText: { await environment.openBuffer?(file) }, text: { await environment.text(of: file) },
                 resolveDamaged: { ranges in
-                    guard let text = await readText(of: file, environment: environment) else { return [] }
+                    guard let text = await environment.text(of: file) else { return [] }
                     return await JavaFileUsageResolver.usages(of: target, source: text, url: file, environment: environment)
                         .filter { usage in ranges.contains { $0.lowerBound < usage.byteRange.upperBound && usage.byteRange.lowerBound < $0.upperBound } }
                 }
@@ -197,11 +197,6 @@ public enum JavaUsageSearch {
             result[target] = usages
         }
         return result
-    }
-
-    private static func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {
-        if let reader = environment.openBuffer, let text = await reader(file) { return text }
-        return try? String(contentsOf: file, encoding: .utf8)
     }
 
     private static func directoryPrefix(_ url: URL) -> String {

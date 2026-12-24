@@ -38,11 +38,11 @@ enum JavaEqualsHashCodePairInspection: JavaNodeInspection {
         let hashCode = methods.first(where: JavaTypeMembers.isHashCode)
         switch (equals, hashCode) {
         case (let equals?, nil):
-            guard !superclassMayDefine(node, context: context, matching: JavaTypeMembers.isHashCode),
+            guard !superclassMayDefine(node, matching: JavaTypeMembers.isHashCode),
                   let name = equals.child(byFieldName: "name") else { return }
             report(JavaInspectionSupport.inspection(rule, message: "Class defines 'equals()' but not 'hashCode()'", node: name))
         case (nil, let hashCode?):
-            guard !superclassMayDefine(node, context: context, matching: JavaTypeMembers.isEqualsObject),
+            guard !superclassMayDefine(node, matching: JavaTypeMembers.isEqualsObject),
                   let name = hashCode.child(byFieldName: "name") else { return }
             report(JavaInspectionSupport.inspection(rule, message: "Class defines 'hashCode()' but not 'equals()'", node: name))
         default:
@@ -55,7 +55,7 @@ extension JavaEqualsHashCodePairInspection {
     /// Whether an inherited method could be the missing half: a superclass the file does not
     /// declare is unknown, so it counts; one it declares is searched up the chain.
     fileprivate static func superclassMayDefine(
-        _ type: SyntaxNode, context: JavaInspectionContext, matching isMethod: (SyntaxNode) -> Bool
+        _ type: SyntaxNode, matching isMethod: (SyntaxNode) -> Bool
     ) -> Bool {
         var current = type
         var seen = Set<String>()

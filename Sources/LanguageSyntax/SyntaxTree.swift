@@ -128,8 +128,8 @@ public final class SyntaxParser {
 }
 
 /// A single tree-sitter node, addressed by byte range into its owning ``SyntaxTree``'s source.
-/// Value type wrapping the underlying `TSNode` (itself a small value struct); the tree it points
-/// into must be kept alive by the caller for as long as any of its nodes are used.
+/// Value type wrapping the underlying `TSNode` (itself a small value struct); it keeps the tree it
+/// points into alive.
 public struct SyntaxNode {
     private let raw: TSNode
     package let tree: SyntaxTree

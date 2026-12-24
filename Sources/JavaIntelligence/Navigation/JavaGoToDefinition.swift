@@ -131,7 +131,7 @@ struct JavaNavigationSession {
             packageName: file.packageName,
             imports: file.imports,
             enclosingTypeQualifiedNames: qualified,
-            typeParameterNames: enclosing.typeParameterNames.union(Self.methodTypeParameters(in: tree, atByteOffset: byteOffset)),
+            typeParameterNames: enclosing.typeParameterNames.union(JavaCompletionProvider.methodTypeParameters(in: tree, atByteOffset: byteOffset)),
             typeParameterBounds: JavaCompletionProvider.typeParameterBounds(in: tree, atByteOffset: byteOffset)
         )
     }
@@ -143,14 +143,14 @@ struct JavaNavigationSession {
         case .type(let token):
             return await typeHits(components: JavaReferenceClassifier.typeComponents(endingAt: token))
         case .constructor(let token, let argumentCount):
-            let arguments = Self.ancestor(of: token, type: "object_creation_expression")?.child(byFieldName: "arguments")
+            let arguments = token.ancestor(ofType: "object_creation_expression")?.child(byFieldName: "arguments")
             return await constructorHits(
                 components: JavaReferenceClassifier.typeComponents(endingAt: token), argumentCount: argumentCount,
                 arguments: arguments
             )
         case .explicitConstructor(let isSuper, let argumentCount):
             guard let owner = await constructorOwner(isSuper: isSuper) else { return [] }
-            let invocation = Self.ancestor(of: tree.node(atByteOffset: byteOffset), type: "explicit_constructor_invocation")
+            let invocation = tree.node(atByteOffset: byteOffset).ancestor(ofType: "explicit_constructor_invocation")
             return await constructorHits(type: owner, argumentCount: argumentCount, arguments: invocation?.child(byFieldName: "arguments"))
         case .methodCall(let invocation):
             return await methodCallHits(invocation)
@@ -741,22 +741,5 @@ struct JavaNavigationSession {
             let key = "\(hit.url?.standardizedFileURL.path ?? "")#\(hit.range.start.utf16Offset)-\(hit.range.end.utf16Offset)"
             return seen.insert(key).inserted
         }
-    }
-
-    static func methodTypeParameters(in tree: JavaSyntaxTree, atByteOffset byteOffset: Int) -> Set<String> {
-        var names = Set<String>()
-        var current: SyntaxNode? = tree.node(atByteOffset: byteOffset)
-        while let node = current {
-            if node.type == "method_declaration" || node.type == "constructor_declaration",
-               let parameters = node.child(byFieldName: "type_parameters") {
-                for parameter in parameters.namedChildren(ofType: "type_parameter") {
-                    if let name = parameter.child(byFieldName: "name") ?? parameter.namedChild(at: 0) {
-                        names.insert(name.text)
-                    }
-                }
-            }
-            current = node.parent
-        }
-        return names
     }
 }

@@ -162,7 +162,7 @@ enum JavaUnimplementedAbstractMethodInspection: JavaTypedInspection {
             guard let body = node.children.first(where: { $0.type == "class_body" }), let typeNode = node.child(byFieldName: "type") else { return nil }
             return Target(
                 body: body, reportNode: typeNode, displayName: "Anonymous class derived from \(typeNode.text)", includesSelfMembers: true,
-                bodyMethods: declaredMethods(in: body), selfRef: { session in await createdType(typeNode, at: node, session: session) })
+                bodyMethods: declaredMethods(in: body), selfRef: { session in await createdType(typeNode, session: session) })
         default:
             return nil
         }
@@ -183,7 +183,7 @@ enum JavaUnimplementedAbstractMethodInspection: JavaTypedInspection {
             outer: nil)
     }
 
-    private static func createdType(_ typeNode: SyntaxNode, at node: SyntaxNode, session: JavaNavigationSession) async -> JavaTypeRef? {
+    private static func createdType(_ typeNode: SyntaxNode, session: JavaNavigationSession) async -> JavaTypeRef? {
         let raw = JavaTypeNodeConverter.convert(typeNode)
         let resolved = await JavaTypeResolver.resolve(raw, context: session.context, index: session.index)
         guard case .classType(let name, let arguments, _) = resolved else { return nil }

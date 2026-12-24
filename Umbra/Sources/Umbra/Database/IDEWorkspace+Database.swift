@@ -178,23 +178,6 @@ extension IDEWorkspace {
         diagrams.open(IDEDatabaseDiagram.request(connection: connection))
     }
 
-    /// Copies one table's `CREATE TABLE` to the clipboard.
-    func copyCreateTable(_ connection: DatabaseConnection, table: String) {
-        guard let session = databaseSupport.sqlSession(for: connection.id) else {
-            databaseSupport.banner = "Connect to \(connection.name) first."
-            return
-        }
-        Task {
-            do {
-                let sql = try await session.createTableStatement(table)
-                copyDatabaseSQLToClipboard(sql)
-                notifications.post("Copied CREATE TABLE \(table).", category: .general)
-            } catch {
-                databaseSupport.banner = error.localizedDescription
-            }
-        }
-    }
-
     func openDatabaseDeclaration(name: String, column: String?, documentID: DocumentID) {
         guard let binding = databaseSupport.consolesByDocumentID[documentID.uuid],
               let session = databaseSupport.sqlSession(for: binding.connectionID),

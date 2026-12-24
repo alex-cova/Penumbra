@@ -174,7 +174,7 @@ struct SpringEndpointExtractor {
         return a
     }
 
-    private func aliasTarget(_ element: JavaDeclaredAnnotationElement, _ ctx: Ctx) -> (annotation: String, attribute: String)? {
+    private func aliasTarget(_ element: JavaDeclaredAnnotationElement) -> (annotation: String, attribute: String)? {
         guard let alias = element.annotations.first(where: { $0.simpleName == "AliasFor" }),
               let target = alias["annotation"]?.classLiterals.first else { return nil }
         let attribute = alias["attribute"]?.scalarText ?? alias["value"]?.scalarText ?? element.name
@@ -193,7 +193,7 @@ struct SpringEndpointExtractor {
             var merged = meta.arguments
             let metaSimple = meta.simpleName
             for element in e.type.annotationElements {
-                guard let target = aliasTarget(element, e.ctx), target.annotation == metaSimple,
+                guard let target = aliasTarget(element), target.annotation == metaSimple,
                       let value = use[element.name] ?? element.defaultValue else { continue }
                 merged[target.attribute] = value
             }
@@ -257,7 +257,7 @@ struct SpringEndpointExtractor {
     ]
     static let reactiveTypes: Set<String> = ["Mono", "Flux", "Publisher", "Single", "Maybe", "Observable", "Flowable"]
 
-    private func response(of m: JavaDeclaredMethod, type: SpringType, hasResponseBody: Bool, status: String?) -> SpringEndpointResponse {
+    private func response(type: SpringType, hasResponseBody: Bool, status: String?) -> SpringEndpointResponse {
         var current = type
         var wrappers: [String] = []
         var stream = false
@@ -542,7 +542,7 @@ struct SpringEndpointExtractor {
             let statusUse = m.annotations.first { webSimple($0, implEntry.ctx) == "ResponseStatus" }
             let status = statusUse.flatMap { ($0["value"] ?? $0["code"])?.scalarText }.map { $0.split(separator: ".").last.map(String.init) ?? $0 }
             let hasBody = isRest || typeAnnotationsResponseBody || m.annotations.contains { webSimple($0, implEntry.ctx) == "ResponseBody" }
-            let responseShape = response(of: m, type: returnType, hasResponseBody: hasBody, status: status)
+            let responseShape = response(type: returnType, hasResponseBody: hasBody, status: status)
 
             // Request body type, skeleton and validations.
             var requestBodyType: String?, skeletonText: String?

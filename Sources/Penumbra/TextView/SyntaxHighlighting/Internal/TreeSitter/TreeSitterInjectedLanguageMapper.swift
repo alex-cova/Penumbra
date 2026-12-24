@@ -20,7 +20,6 @@ final class TreeSitterInjectedLanguageMapper {
     weak var delegate: TreeSitterInjectedLanguageMapperDelegate?
 
     private let captures: [TreeSitterCapture]
-    private var languageNameToTextRangeMap: [String: [TreeSitterTextRange]] = [:]
     private var languageNamePendingContent: String?
 
     init(captures: [TreeSitterCapture]) {

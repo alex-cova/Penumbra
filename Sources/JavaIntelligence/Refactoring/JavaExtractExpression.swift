@@ -49,7 +49,7 @@ enum JavaExtractExpression {
     }
 
     static func suggestedMethodName(
-        source: String, selection: Selection, url: URL
+        source: String, selection: Selection
     ) -> String? {
         guard let trimmed = trimmedSelectionRange(in: source, selection: selection),
               let tree = JavaSyntaxParser().parse(source) else { return nil }

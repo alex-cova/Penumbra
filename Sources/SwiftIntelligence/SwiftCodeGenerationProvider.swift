@@ -107,7 +107,7 @@ public struct SwiftCodeGenerationProvider: CodeGenerationProviding {
         }
 
         let insertion = layout.insertionPoint(kind: kind, site: site)
-        let text = layout.render(block, leadingBlankLine: insertion.needsBlankLine, site: site)
+        let text = layout.render(block, leadingBlankLine: insertion.needsBlankLine)
         var entries = [entry(url: url, byte: insertion.byte, text: text, site: site, description: "generate")]
         for extra in extraEdits {
             entries.append(entry(url: url, byte: extra.byte, text: extra.text, site: site, description: extra.description))
@@ -148,11 +148,6 @@ public struct SwiftCodeGenerationProvider: CodeGenerationProviding {
     }
 
     // MARK: Site
-
-    private struct Field: Hashable {
-        var name: String
-        var typeText: String
-    }
 
     private struct Site {
         var type: SwiftFileModel.Declaration
@@ -224,7 +219,7 @@ public struct SwiftCodeGenerationProvider: CodeGenerationProviding {
             return (blank ? max(lineStart - 1, site.type.bodyBytes.lowerBound) : close, true)
         }
 
-        func render(_ lines: [String], leadingBlankLine: Bool, site: Site) -> String {
+        func render(_ lines: [String], leadingBlankLine: Bool) -> String {
             let body = lines.map { $0.isEmpty ? $0 : memberIndent + $0 }.joined(separator: "\n")
             return (leadingBlankLine ? "\n\n" : "\n") + body
         }

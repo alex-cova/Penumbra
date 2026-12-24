@@ -5,15 +5,6 @@ import TreeSitter
 private let cursorLog = Logger(subsystem: "Penumbra", category: "TreeSitterQuery")
 
 final class TreeSitterQueryCursor {
-    /// Caps the number of in-progress matches the cursor tracks at once. Without a cap, a
-    /// pathological query/document combination (e.g. deeply nested or highly repetitive syntax)
-    /// can make a single query take an unbounded amount of time. The limit is
-    /// ``TreeSitterPerformanceConstants/matchLimit`` (256 by default) and matches what other
-    /// tree-sitter based editors (e.g. Helix) use.
-    static var defaultMatchLimit: UInt32 {
-        UInt32(TreeSitterPerformanceConstants.matchLimit)
-    }
-
     private let pointer: OpaquePointer
     private let query: TreeSitterQuery
     private let node: TreeSitterNode

@@ -36,7 +36,7 @@ enum JavaCallContracts {
             if Task.isCancelled { return }
             guard let nameNode = site.child(byFieldName: "name") else { continue }
             let receiver = site.child(byFieldName: "object")?.text ?? ""
-            let key = "\(receiver)|\(nameNode.text)|\(JavaSyntaxLists.argumentCount(of: site))|\(enclosingMemberStart(of: site))"
+            let key = "\(receiver)|\(nameNode.text)|\(JavaSyntaxLists.argumentCount(of: site))|\(site.enclosingMemberStart)"
             if let known = seen[key] {
                 if let contract = known { verdicts[nameNode.startByte] = contract }
                 continue
@@ -70,16 +70,5 @@ enum JavaCallContracts {
         guard methods.allSatisfy({ $0.parameters.count == arity && !$0.modifiers.contains(.varargs) }),
               let text = methods.first?.contract, methods.allSatisfy({ $0.contract == text }) else { return nil }
         return JavaContract.parse(text)
-    }
-
-    private static func enclosingMemberStart(of node: SyntaxNode) -> Int {
-        var current = node.parent
-        while let candidate = current {
-            if candidate.type == "method_declaration" || candidate.type == "constructor_declaration" || candidate.type == "lambda_expression" {
-                return candidate.startByte
-            }
-            current = candidate.parent
-        }
-        return -1
     }
 }

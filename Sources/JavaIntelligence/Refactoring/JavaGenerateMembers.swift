@@ -34,8 +34,6 @@ enum JavaGenerateMembers {
         let caretByte: Int
     }
 
-    private static let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
     // MARK: - Context
 
     static func context(source: String, caretUTF16: Int) -> TypeContext? {
@@ -46,7 +44,7 @@ enum JavaGenerateMembers {
               let body = typeDecl.child(byFieldName: "body") else { return nil }
         let isEnum = typeDecl.type == "enum_declaration"
         let container = isEnum ? body.namedChildren.first { $0.type == "enum_body_declarations" } : body
-        let members = (container?.namedChildren ?? []).filter { !commentTypes.contains($0.type) }
+        let members = (container?.namedChildren ?? []).filter { !$0.isComment }
         return TypeContext(
             tree: tree,
             source: source,

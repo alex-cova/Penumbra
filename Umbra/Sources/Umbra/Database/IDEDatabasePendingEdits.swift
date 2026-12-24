@@ -449,9 +449,6 @@ final class IDEDatabasePendingEdits: Equatable {
     var isLocal: Bool { phase == .local }
     var changeCount: Int { edits.count + insertions.count + deletions.count }
     var hasChanges: Bool { changeCount > 0 }
-    var stagedRows: Int {
-        Set(edits.keys.map(\.row)).union(deletions.keys).count + insertions.count
-    }
     var deletedRows: Set<Int> { Set(deletions.keys) }
 
     init(target: IDEDatabaseEditTarget) { self.target = target }
@@ -525,12 +522,6 @@ final class IDEDatabasePendingEdits: Equatable {
             insertions.append(after)
         }
         record([.insertion(after.id, before: existing, after: after)])
-    }
-
-    func removeInsertion(_ id: UUID) {
-        guard phase == .local, let index = insertions.firstIndex(where: { $0.id == id }) else { return }
-        let before = insertions.remove(at: index)
-        record([.insertion(id, before: before, after: nil)])
     }
 
     /// Marks rows for deletion. Cell edits staged for those rows are dropped in the same undo step.

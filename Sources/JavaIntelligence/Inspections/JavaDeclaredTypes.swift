@@ -730,21 +730,6 @@ enum JavaDeclaredTypes {
         return nil
     }
 
-    /// Whether `name` could name a type visible at `node`: a top-level type of the file,
-    /// an enclosing type itself, a member type of an enclosing body, a local class in an
-    /// enclosing block, or a member type of an in-file supertype. Answers "visible" (stay
-    /// silent) when a supertype in the chain is outside the file, because that type may
-    /// bring a nested type of the same name.
-    static func isTypeVisible(named name: String, from node: SyntaxNode) -> Bool {
-        if isFileTypeVisible(named: name, from: node) { return true }
-        var current: SyntaxNode? = node
-        while let scope = current {
-            if typeDeclarations.contains(scope.type), superChainIsOpen(in: scope) { return true }
-            current = scope.parent
-        }
-        return false
-    }
-
     /// Whether `name` names a type this file visibly declares at `node`, without the
     /// open-hierarchy rule: top-level types, enclosing types, member types of enclosing
     /// bodies, local classes in enclosing blocks, and member types of in-file supertypes.
@@ -787,18 +772,6 @@ enum JavaDeclaredTypes {
                   superDeclaration.byteRange != declaration.byteRange else { continue }
             if memberType(named: name, in: superDeclaration) != nil { return true }
             if superChainDeclares(name: name, in: superDeclaration, depth: depth + 1) { return true }
-        }
-        return false
-    }
-
-    /// Whether the supertype chain of `declaration` reaches outside the file, whose types
-    /// may declare a nested type of any name.
-    private static func superChainIsOpen(in declaration: SyntaxNode, depth: Int = 0) -> Bool {
-        guard depth < 8 else { return false }
-        for superName in supertypeNames(of: declaration) {
-            guard let superDeclaration = typeDeclaration(named: superName, from: declaration),
-                  superDeclaration.byteRange != declaration.byteRange else { return true }
-            if superChainIsOpen(in: superDeclaration, depth: depth + 1) { return true }
         }
         return false
     }
@@ -869,9 +842,5 @@ enum JavaDeclaredTypes {
         guard let qualified = importedQualifiedName(of: simpleName, in: root) else { return true }
         return ["java.", "javax.", "jakarta.", "jdk.", "org.slf4j.", "org.apache.logging.", "org.apache.commons.logging.", "org.jboss.logging."]
             .contains(where: qualified.hasPrefix)
-    }
-
-    static func typeBody(named name: String, in root: SyntaxNode) -> SyntaxNode? {
-        typeDeclaration(named: name, in: root)?.child(byFieldName: "body")
     }
 }

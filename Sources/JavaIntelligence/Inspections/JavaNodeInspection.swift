@@ -278,11 +278,6 @@ enum JavaInspectionRegistry {
         typedInspections.first { $0.rule == rule }
     }
 
-    /// Whether a registered inspection (node or typed) can produce fixes for `rule`.
-    static func isRegistered(_ rule: JavaInspectionRule) -> Bool {
-        inspection(for: rule) != nil || typedInspection(for: rule) != nil
-    }
-
     /// Quick fixes for a `java-inspection` diagnostic whose rule is a registered node inspection.
     static func fixes(for diagnostic: Diagnostic, tree: JavaSyntaxTree, source: String) -> [CodeAction] {
         guard let code = diagnostic.code, let rule = JavaInspectionRule(code: code) else { return [] }

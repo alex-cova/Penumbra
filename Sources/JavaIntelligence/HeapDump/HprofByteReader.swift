@@ -59,13 +59,6 @@ final class HprofByteReader {
 
     @inline(__always) func u1() throws -> UInt8 { try take(1).load(as: UInt8.self) }
     @inline(__always) func u2() throws -> UInt16 { Self.u2(try take(2), 0) }
-    @inline(__always) func u4() throws -> UInt32 { Self.u4(try take(4), 0) }
-    @inline(__always) func u8() throws -> UInt64 { Self.u8(try take(8), 0) }
-
-    /// Bytes as `Data`, for the rare variable-length values (names).
-    func data(_ count: Int) throws -> Data {
-        Data(bytes: try take(count), count: count)
-    }
 
     private func refill(_ count: Int) throws {
         guard position + Int64(count) <= end else { throw HprofError.truncated(at: end) }

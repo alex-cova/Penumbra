@@ -91,8 +91,6 @@ public struct SQLiteSizeInfo: Equatable, Sendable {
     public var freePages: Int
     public var fileBytes: Int64?
     public var walBytes: Int64?
-    public var logicalBytes: Int64 { Int64(pageSize) * Int64(pageCount) }
-    public var reclaimableBytes: Int64 { Int64(pageSize) * Int64(freePages) }
 }
 
 public struct SQLiteForeignKeyViolation: Equatable, Sendable {

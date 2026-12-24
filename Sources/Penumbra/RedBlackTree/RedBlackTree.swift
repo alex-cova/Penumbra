@@ -98,49 +98,6 @@ final class RedBlackTree<NodeID: RedBlackTreeNodeID, NodeValue: RedBlackTreeNode
         }
     }
 
-    func nodePosition(at location: NodeValue) -> RedBlackTreeNodePosition<NodeValue>? {
-        guard location >= minimumValue && location <= root.nodeTotalValue else {
-            return nil
-        }
-        if location == root.nodeTotalValue {
-            let node = root.rightMost
-            let nodeStartLocation = root.nodeTotalValue - node.nodeTotalValue
-            let offset = location - nodeStartLocation
-            return RedBlackTreeNodePosition(
-                nodeStartLocation: nodeStartLocation,
-                index: node.index,
-                offset: offset,
-                value: node.value)
-        } else {
-            var nodeStartLocation = minimumValue
-            var remainingLocation = location
-            var node = root!
-            while true {
-                if let leftNode = node.left, remainingLocation < leftNode.nodeTotalValue {
-                    node = leftNode
-                } else {
-                    if let leftNode = node.left {
-                        nodeStartLocation += leftNode.nodeTotalValue
-                        remainingLocation -= leftNode.nodeTotalValue
-                    }
-                    nodeStartLocation += node.value
-                    remainingLocation -= node.value
-                    if remainingLocation < minimumValue {
-                        nodeStartLocation -= node.value
-                        let offset = location - nodeStartLocation
-                        return RedBlackTreeNodePosition(
-                            nodeStartLocation: nodeStartLocation,
-                            index: node.index,
-                            offset: offset,
-                            value: node.value)
-                    } else {
-                        node = node.right!
-                    }
-                }
-            }
-        }
-    }
-
     func location(of node: Node) -> NodeValue {
         // No key paths here either (see `node(containingLocation:)`).
         var location = node.left?.nodeTotalValue ?? minimumValue

@@ -119,7 +119,7 @@ extension GitRepository {
         let newID = hashed.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard newID.count >= 40 else { throw GitError.invalidRequest("git did not return a blob id.") }
         // Re-check just before replacing: the lane serializes Umbra's own writes, not a terminal's.
-        guard await indexEntry(path, ignoringErrors: true)?.blobID == request.baseBlobID else {
+        guard (try? await indexEntry(path))?.blobID == request.baseBlobID else {
             throw GitError.invalidRequest("The index changed after this hunk was read. Refresh the diff and try again.")
         }
         let mode = entry?.mode ?? (FileManager.default.isExecutableFile(atPath: root.appendingPathComponent(path).path) ? "100755" : "100644")
@@ -145,10 +145,6 @@ extension GitRepository {
         let fields = records[0].split(separator: "\t", maxSplits: 1)[0].split(separator: " ")
         guard fields.count == 3, fields[2] == "0" else { throw GitError.invalidRequest("This file has unresolved merge conflicts.") }
         return IndexEntry(mode: String(fields[0]), blobID: String(fields[1]))
-    }
-
-    private func indexEntry(_ path: String, ignoringErrors: Bool) async -> IndexEntry? {
-        try? await indexEntry(path)
     }
 
     /// Splits at `\n` only, keeping each line's own break: a bare `\r` is not a line break to git.

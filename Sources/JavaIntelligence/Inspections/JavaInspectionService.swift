@@ -384,14 +384,7 @@ public actor JavaInspectionService: DiagnosticProvider {
     /// request for the same text then read that empty result back.
     private func tree(for document: Document, text: String) async -> JavaSyntaxTree? {
         // The same materialized form the overlay parses, so both share one incremental tree.
-        let materialized = document.contentSnapshot.isElided
-            ? Document(
-                id: document.id, url: document.url, displayName: document.displayName,
-                contentSnapshot: TextSnapshot(version: document.version, text: text),
-                selection: document.selection, cursor: document.cursor, viewport: document.viewport,
-                languageIdentifier: document.languageIdentifier
-            )
-            : document
+        let materialized = document.contentSnapshot.isElided ? document.withText(text) : document
         if let cached = await parseCache.tree(for: materialized, edits: nil) { return cached }
         return JavaSyntaxParser().parse(text)
     }

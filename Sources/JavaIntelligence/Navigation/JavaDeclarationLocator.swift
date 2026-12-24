@@ -161,7 +161,7 @@ enum JavaDeclarationLocator {
             found = nameNode.byteRange
             return
         }
-        visitNested(in: node, package: package, outer: qualified) { child, outerName in
+        visitNested(in: node, outer: qualified) { child, outerName in
             visitType(child, package: package, outer: outerName, target: target, relaxedSimpleName: relaxedSimpleName, found: &found)
         }
     }
@@ -174,7 +174,7 @@ enum JavaDeclarationLocator {
         if isTarget(qualified: qualified, simple: nameNode.text, target: targetClass, relaxedSimpleName: relaxedSimpleName) {
             accept(node)
         }
-        visitNested(in: node, package: package, outer: qualified) { child, outerName in
+        visitNested(in: node, outer: qualified) { child, outerName in
             collect(type: child, package: package, outer: outerName, targetClass: targetClass, relaxedSimpleName: relaxedSimpleName, accept: accept)
         }
     }
@@ -188,7 +188,7 @@ enum JavaDeclarationLocator {
     }
 
     private static func visitNested(
-        in node: SyntaxNode, package: String, outer: String, visit: (SyntaxNode, String) -> Void
+        in node: SyntaxNode, outer: String, visit: (SyntaxNode, String) -> Void
     ) {
         guard let body = node.child(byFieldName: "body") else { return }
         for child in body.namedChildren where typeDeclarations.contains(child.type) {

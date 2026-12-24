@@ -99,9 +99,6 @@ enum IDEAgentMentionResolver {
     static let maxProblems = 100
     static let maxDirectoryEntries = 200
 
-    /// The names that stand for something other than a file.
-    static let specialNames = ["selection", "problems", "changes", "open", "terminal", "notes", "element"]
-
     static func resolve(_ message: String, sources: IDEAgentMentionSources) async -> IDEAgentMentionResolution {
         var resolution = IDEAgentMentionResolution()
         var seen = Set<String>()

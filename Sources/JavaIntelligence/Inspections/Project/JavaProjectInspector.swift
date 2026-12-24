@@ -55,7 +55,7 @@ enum JavaProjectInspector {
                 continue
             }
             guard !outside.isEmpty else { continue }
-            if rules.contains(.declarationAccessCanBeWeaker), canBePrivate(declaration, usages: outside, in: url, tree: tree) {
+            if rules.contains(.declarationAccessCanBeWeaker), canBePrivate(declaration, usages: outside, in: url) {
                 results.append(JavaInspectionSupport.inspection(
                     .declarationAccessCanBeWeaker, message: "\(label(of: declaration)) '\(declaration.name.text)' can be private", node: declaration.name
                 ))
@@ -174,7 +174,7 @@ enum JavaProjectInspector {
 
     // MARK: Access
 
-    private static func canBePrivate(_ declaration: Declaration, usages: [JavaUsage], in url: URL, tree: JavaSyntaxTree) -> Bool {
+    private static func canBePrivate(_ declaration: Declaration, usages: [JavaUsage], in url: URL) -> Bool {
         guard declaration.kind != .type || declaration.enclosingType != nil, declaration.access > .private else { return false }
         // Interface members cannot be private in older sources and enum constants are not covered here.
         if declaration.enclosingType?.type == "interface_declaration" || declaration.enclosingType?.type == "annotation_type_declaration" { return false }
@@ -238,7 +238,7 @@ enum JavaProjectInspector {
             var shared: String?
             var isConstant = true
             for call in calls {
-                let arguments = call.child(byFieldName: "arguments")?.namedChildren.filter { !["line_comment", "block_comment"].contains($0.type) } ?? []
+                let arguments = call.callArguments
                 guard arguments.count == formals.count, literalTypes.contains(arguments[index].type) else { isConstant = false; break }
                 if let shared, shared != arguments[index].text { isConstant = false; break }
                 shared = arguments[index].text

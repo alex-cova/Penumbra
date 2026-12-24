@@ -7,6 +7,16 @@ public enum JavaTestRunScope: Sendable, Equatable {
     case testMethod(JavaTestMethod, taskPath: String)
     /// Several `--tests` filters of one task, e.g. the tests that failed last time.
     case tests(taskPath: String, filters: [String])
+
+    /// The Gradle task that runs these tests.
+    var taskPath: String {
+        switch self {
+        case .allInModule(let taskPath), .testMethod(_, let taskPath), .tests(let taskPath, _):
+            return taskPath
+        case .testClass(let testClass):
+            return testClass.gradleTaskPath
+        }
+    }
 }
 
 /// Parameters for a Gradle-backed test invocation.
@@ -106,7 +116,7 @@ public enum JavaTestRunner {
             let discovered = projectTestTaskPaths(model: model)
             paths = discovered.isEmpty ? [taskPath] : discovered
         default:
-            paths = [primaryTaskPath(scope: scope)]
+            paths = [scope.taskPath]
         }
         guard debug else { return paths }
         let root = URL(fileURLWithPath: "/")
@@ -178,15 +188,6 @@ public enum JavaTestRunner {
             }
         }
         return dirs
-    }
-
-    private static func primaryTaskPath(scope: JavaTestRunScope) -> String {
-        switch scope {
-        case .allInModule(let taskPath): return taskPath
-        case .testClass(let testClass): return testClass.gradleTaskPath
-        case .testMethod(_, let taskPath): return taskPath
-        case .tests(let taskPath, _): return taskPath
-        }
     }
 
     /// `cleanTest` matches ``isTestTask(_:)`` but it does not run tests.

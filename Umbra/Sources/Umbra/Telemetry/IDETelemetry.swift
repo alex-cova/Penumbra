@@ -87,10 +87,6 @@ final class IDETelemetry {
         track("app launched", launchProperties)
     }
 
-    /// Whether events of each kind are being collected right now.
-    var isSendingErrors: Bool { settings.errorTrackingEnabled && client != nil }
-    var isSendingAnalytics: Bool { settings.analyticsEnabled && client != nil }
-
     // MARK: Analytics
 
     /// A usage event. Does nothing unless analytics is on and a project key is set. `properties`

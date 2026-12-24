@@ -5,10 +5,6 @@ import LocalModelStore
 public enum FIMFormat: Sendable, Equatable {
     /// Qwen2.5-Coder: `<|fim_prefix|>…<|fim_suffix|>…<|fim_middle|>`.
     case qwenCoder
-
-    public var prefixToken: String { "<|fim_prefix|>" }
-    public var suffixToken: String { "<|fim_suffix|>" }
-    public var middleToken: String { "<|fim_middle|>" }
 }
 
 /// What an installed model's own files say about it.

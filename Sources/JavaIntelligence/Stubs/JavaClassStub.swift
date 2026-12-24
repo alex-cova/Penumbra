@@ -163,6 +163,22 @@ public struct JavaMethodStub: Hashable, Sendable {
     }
 
     /// A short IntelliJ-style signature for the completion popup, e.g. "(String s, int n)".
+    /// The type an argument at `position` is checked against: a varargs parameter answers with its
+    /// element type, for every position from its own on.
+    func parameterType(at position: Int) -> JavaTypeRef? {
+        if position < parameters.count {
+            let type = parameters[position].type
+            if position == parameters.count - 1, modifiers.contains(.varargs), case .array(let element) = type {
+                return element
+            }
+            return type
+        }
+        if modifiers.contains(.varargs), case .array(let element)? = parameters.last?.type {
+            return element
+        }
+        return nil
+    }
+
     public var parameterListDisplay: String {
         let parts = parameters.map { p -> String in
             let type = p.type.simpleDisplayName
@@ -201,7 +217,7 @@ public struct JavaClassStub: Hashable, Sendable {
     public let packageName: String
     /// The qualified name of the immediately enclosing type, if this is a (non-local, non-anonymous)
     /// nested type.
-    public let outerQualifiedName: String?
+    public private(set) var outerQualifiedName: String?
     public let kind: JavaTypeKind
     public let modifiers: JavaModifiers
     public let typeParameters: [JavaTypeParameter]
@@ -210,7 +226,7 @@ public struct JavaClassStub: Hashable, Sendable {
     public let fields: [JavaFieldStub]
     public let methods: [JavaMethodStub]
     public let innerTypeNames: [String]
-    public let origin: JavaStubOrigin
+    public private(set) var origin: JavaStubOrigin
     public let javadoc: String?
 
     public init(
@@ -252,24 +268,16 @@ public struct JavaClassStub: Hashable, Sendable {
     /// The same stub with a different immediate owner. Local-class stubs are built under a
     /// site-keyed prefix; private access needs the real enclosing type on this chain.
     func withOuterQualifiedName(_ outerQualifiedName: String?) -> JavaClassStub {
-        JavaClassStub(
-            binaryName: binaryName, qualifiedName: qualifiedName, simpleName: simpleName, packageName: packageName,
-            outerQualifiedName: outerQualifiedName, kind: kind, modifiers: modifiers, typeParameters: typeParameters,
-            superclass: superclass, interfaces: interfaces, fields: fields, methods: methods, innerTypeNames: innerTypeNames,
-            origin: origin, javadoc: javadoc
-        )
+        var copy = self
+        copy.outerQualifiedName = outerQualifiedName
+        return copy
     }
-}
 
-extension JavaClassStub {
     /// This stub with another origin, every other field shared. Used when a source stub's byte
     /// range moves because text before it was edited (``JavaStubReuse``).
     func withOrigin(_ origin: JavaStubOrigin) -> JavaClassStub {
-        JavaClassStub(
-            binaryName: binaryName, qualifiedName: qualifiedName, simpleName: simpleName, packageName: packageName,
-            outerQualifiedName: outerQualifiedName, kind: kind, modifiers: modifiers, typeParameters: typeParameters,
-            superclass: superclass, interfaces: interfaces, fields: fields, methods: methods, innerTypeNames: innerTypeNames,
-            origin: origin, javadoc: javadoc
-        )
+        var copy = self
+        copy.origin = origin
+        return copy
     }
 }

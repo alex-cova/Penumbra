@@ -47,7 +47,7 @@ enum JavaExpectedType {
             guard let site = await callSite(at: prefixStart, request: request) else { return [] }
             var types: [JavaTypeRef] = []
             for method in site.candidates {
-                guard let type = parameterType(of: method, at: site.argumentIndex) else { continue }
+                guard let type = method.parameterType(at: site.argumentIndex) else { continue }
                 if !types.contains(type) { types.append(type) }
             }
             var resolved: [JavaTypeRef] = []
@@ -126,20 +126,6 @@ enum JavaExpectedType {
         let name = JavaCompletionContextClassifier.word(endingAt: nameEnd, in: bytes)
         guard let name, name.count >= 2 else { return nil }
         return name
-    }
-
-    static func parameterType(of method: JavaMethodStub, at position: Int) -> JavaTypeRef? {
-        if position < method.parameters.count {
-            let type = method.parameters[position].type
-            if position == method.parameters.count - 1, method.modifiers.contains(.varargs), case .array(let element) = type {
-                return element
-            }
-            return type
-        }
-        if method.modifiers.contains(.varargs), case .array(let element)? = method.parameters.last?.type {
-            return element
-        }
-        return nil
     }
 
     // MARK: - Assignment

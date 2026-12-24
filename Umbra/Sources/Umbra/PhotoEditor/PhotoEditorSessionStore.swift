@@ -61,35 +61,4 @@ struct PhotoEditorSessionStore {
             relativeTo: nil
         )
     }
-
-    struct ResolvedBookmark: Equatable, Sendable {
-        var url: URL
-        /// Bookmark data to persist. Refreshed when the original was stale but still resolvable.
-        var bookmark: Data
-        var wasStale: Bool
-    }
-
-    /// Resolves a security-scoped bookmark and begins access. Caller must eventually
-    /// call `stopAccessingSecurityScopedResource()` on the returned URL. A still-resolvable
-    /// stale bookmark is rewritten in `bookmark` so the next restore does not keep dead data.
-    static func resolveBookmark(_ data: Data) -> ResolvedBookmark? {
-        var isStale = false
-        guard let url = try? URL(
-            resolvingBookmarkData: data,
-            options: [.withSecurityScope],
-            relativeTo: nil,
-            bookmarkDataIsStale: &isStale
-        ) else {
-            return nil
-        }
-        guard url.startAccessingSecurityScopedResource() else { return nil }
-        let bookmark = persistedBookmark(original: data, isStale: isStale, refreshed: makeBookmark(for: url))
-        return ResolvedBookmark(url: url, bookmark: bookmark, wasStale: isStale)
-    }
-
-    /// Stale-but-resolvable bookmarks are replaced when a fresh one can be created.
-    static func persistedBookmark(original: Data, isStale: Bool, refreshed: Data?) -> Data {
-        if isStale, let refreshed { return refreshed }
-        return original
-    }
 }

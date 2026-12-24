@@ -1,8 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
 /// The member (method, constructor, initializer) or lambda body `node` sits in; the file otherwise.
 private func enclosingMember(of node: SyntaxNode) -> SyntaxNode {
     var current = node.parent
@@ -51,7 +49,7 @@ enum JavaSwitchFallThroughInspection: JavaNodeInspection {
         var previous: SyntaxNode?
         var commented = false
         for child in node.namedChildren {
-            if commentTypes.contains(child.type) {
+            if child.isComment {
                 if previous != nil, isFallThroughComment(child.text) { commented = true }
             } else if child.type == "switch_block_statement_group" {
                 if let previous, !commented, !hasLeadingFallThroughComment(child), fallsThrough(previous),
@@ -68,7 +66,7 @@ enum JavaSwitchFallThroughInspection: JavaNodeInspection {
     private static func hasLeadingFallThroughComment(_ group: SyntaxNode) -> Bool {
         for child in group.namedChildren {
             if child.type == "switch_label" { continue }
-            if commentTypes.contains(child.type) {
+            if child.isComment {
                 if isFallThroughComment(child.text) { return true }
                 continue
             }
@@ -79,8 +77,8 @@ enum JavaSwitchFallThroughInspection: JavaNodeInspection {
 
     private static func fallsThrough(_ group: SyntaxNode) -> Bool {
         let parts = group.namedChildren.filter { $0.type != "switch_label" }
-        if let last = parts.last, commentTypes.contains(last.type), isFallThroughComment(last.text) { return false }
-        guard let last = parts.last(where: { !commentTypes.contains($0.type) }) else { return false }
+        if let last = parts.last, last.isComment, isFallThroughComment(last.text) { return false }
+        guard let last = parts.last(where: { !$0.isComment }) else { return false }
         return simpleStatements.contains(last.type)
     }
 
@@ -170,7 +168,7 @@ enum JavaFormatArgumentCountInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name")?.text, let arguments = node.child(byFieldName: "arguments") else { return }
-        let all = arguments.namedChildren.filter { !commentTypes.contains($0.type) }
+        let all = arguments.namedChildren.filter { !$0.isComment }
         let object = node.child(byFieldName: "object")
         var format: SyntaxNode?
         var provided: [SyntaxNode] = []

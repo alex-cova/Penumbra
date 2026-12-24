@@ -38,7 +38,7 @@ public enum SwiftMoveToExtension {
         let leading = file.string(memberRange.lowerBound ..< memberStart.lowerBound)
         let comment = leading.drop { $0 == "\n" || $0 == "\r" }
         let declaration = file.string(memberStart)
-        let body = reindented(String(comment) + declaration, from: memberIndent, to: unit, firstLineAlreadyIndented: true)
+        let body = reindented(String(comment) + declaration, from: memberIndent, to: unit)
 
         let topEnd = SwiftRefactoringFile.trimmed(top).upperBound
         let insertion = "\n\nextension \(path) {\n\(unit)\(body.drop { $0 == " " || $0 == "\t" })\n}"
@@ -189,7 +189,7 @@ public enum SwiftMoveToExtension {
     }
 
     /// `text` re-indented so that lines indented by `old` are indented by `new`.
-    private static func reindented(_ text: String, from old: String, to new: String, firstLineAlreadyIndented: Bool) -> String {
+    private static func reindented(_ text: String, from old: String, to new: String) -> String {
         var lines = text.components(separatedBy: "\n")
         for index in lines.indices {
             if index == 0 {

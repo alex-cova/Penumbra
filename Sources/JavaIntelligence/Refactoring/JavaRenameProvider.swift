@@ -109,7 +109,7 @@ public actor JavaRenameProvider: RenameProviding {
     /// A constructor stands for its type.
     func symbolTarget(for context: NavigationContext, source: String) async -> (Range<Int>, JavaSymbolID)? {
         let offset = context.cursor.position.utf16Offset
-        guard let tokenRange = Self.identifierRange(at: offset, in: source) else { return nil }
+        guard let tokenRange = JavaRefactoringText.identifierToken(atUTF16Offset: offset, in: source)?.0.byteRange else { return nil }
         let environment = makeEnvironment(for: context)
         guard var id = await JavaSymbolIdentity.symbolID(
             at: offset, in: source, url: context.document.url, environment: environment
@@ -126,18 +126,6 @@ public actor JavaRenameProvider: RenameProviding {
             return nil
         }
         return (tokenRange, id)
-    }
-
-    /// The identifier at (or just before) a UTF-16 offset, as a UTF-8 byte range.
-    private static func identifierRange(at offset: Int, in source: String) -> Range<Int>? {
-        guard let tree = JavaSyntaxParser().parse(source) else { return nil }
-        let byteOffset = JavaNavigationText.utf8ByteOffset(forUTF16Offset: offset, in: source)
-        func isName(_ node: SyntaxNode) -> Bool { node.type == "identifier" || node.type == "type_identifier" }
-        let leaf = tree.node(atByteOffset: byteOffset)
-        if leaf.byteRange.contains(byteOffset), isName(leaf) { return leaf.byteRange }
-        let before = tree.node(atByteOffset: max(0, byteOffset - 1))
-        guard isName(before), before.byteRange.upperBound == byteOffset else { return nil }
-        return before.byteRange
     }
 
     // MARK: - Locals
@@ -179,7 +167,7 @@ public actor JavaRenameProvider: RenameProviding {
         var extra = [declaringURL]
         if let documentURL = context.document.url?.standardizedFileURL { extra.append(documentURL) }
         for file in extra where seenFiles.insert(file.path).inserted {
-            guard let text = await readText(of: file, environment: environment) else { continue }
+            guard let text = await environment.text(of: file) else { continue }
             usages += await JavaFileUsageResolver.usages(of: id, source: text, url: file, environment: environment)
         }
 
@@ -196,7 +184,7 @@ public actor JavaRenameProvider: RenameProviding {
         var fileSet = Set(await candidates.candidateFiles(containing: simpleName, in: searchRoots).map(\.standardizedFileURL))
         fileSet.insert(declaringURL)
         for file in fileSet.sorted(by: { $0.path < $1.path }) {
-            guard let text = await readText(of: file, environment: environment), text.contains(simpleName) else { continue }
+            guard let text = await environment.text(of: file), text.contains(simpleName) else { continue }
             for usage in Self.importUsages(qualifiedName: qualifiedName, in: text, url: file) { add(usage) }
             for usage in Self.javadocUsages(of: stub, in: text, url: file) { add(usage) }
         }
@@ -305,11 +293,6 @@ public actor JavaRenameProvider: RenameProviding {
         var directories = readOnlyRoots
         if let gradleModel { directories += gradleModel.existingGeneratedSourceDirectories.map(\.standardizedFileURL) }
         return directories.contains { path.hasPrefix($0.path.hasSuffix("/") ? $0.path : $0.path + "/") }
-    }
-
-    func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {
-        if let reader = environment.openBuffer, let text = await reader(file) { return text }
-        return try? String(contentsOf: file, encoding: .utf8)
     }
 
     func entry(for usage: JavaUsage, url: URL, newName: String, readOnly: Bool) -> RenamePlanEntry {

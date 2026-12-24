@@ -167,7 +167,7 @@ public enum SQLCompletionEngine {
 
         switch clause.name {
         case "SELECT":
-            return finish("select-list", expressionCandidates(model, position, sources, dialect, catalog, selectList: true))
+            return finish("select-list", expressionCandidates(model, position, sources, dialect, selectList: true))
         case "FROM", "JOIN":
             fallthrough
         case "USING" where segment.kind == .select:
@@ -183,10 +183,10 @@ public enum SQLCompletionEngine {
             return finish("after-source", words.map { keyword($0) })
         case "ON":
             if previous == clause.keyword {
-                return finish("join-condition", joinConditionCandidates(model, blockID, segment, segmentIndex, clause, sources, catalog, dialect)
-                    + expressionCandidates(model, position, sources, dialect, catalog, selectList: false))
+                return finish("join-condition", joinConditionCandidates(model, segment, clause, sources, catalog, dialect)
+                    + expressionCandidates(model, position, sources, dialect, selectList: false))
             }
-            return finish("condition", expressionCandidates(model, position, sources, dialect, catalog, selectList: false))
+            return finish("condition", expressionCandidates(model, position, sources, dialect, selectList: false))
         case "UPDATE":
             if previous == clause.keyword || model.isSymbol(previous, ",") {
                 return finish("table", tableCandidates(model, blockID, catalog, dialect))
@@ -198,7 +198,7 @@ public enum SQLCompletionEngine {
                 let target = sources.first
                 return finish("set-target", writableColumns(of: target, dialect))
             }
-            return finish("set-value", expressionCandidates(model, position, sources, dialect, catalog, selectList: false))
+            return finish("set-value", expressionCandidates(model, position, sources, dialect, selectList: false))
         case "INTO", "INSERT":
             if clause.name == "INSERT" { return finish("insert-keyword", [keyword("INTO")]) }
             if previous == clause.keyword || ["TABLE"].contains(model.word(previous) ?? "") {
@@ -223,7 +223,7 @@ public enum SQLCompletionEngine {
         case "LIMIT", "OFFSET", "FETCH":
             return finish("limit", [])
         default:
-            return finish("condition", expressionCandidates(model, position, sources, dialect, catalog, selectList: false))
+            return finish("condition", expressionCandidates(model, position, sources, dialect, selectList: false))
         }
     }
 
@@ -294,8 +294,7 @@ public enum SQLCompletionEngine {
     /// Columns of every visible source, a column that two sources share offered qualified (so the
     /// result is not ambiguous), then qualifiers, functions and keywords.
     private static func expressionCandidates(
-        _ model: SQLModel, _ position: Int, _ sources: [SQLResolvedSource], _ dialect: SQLDialect, _ catalog: SQLCatalog,
-        selectList: Bool
+        _ model: SQLModel, _ position: Int, _ sources: [SQLResolvedSource], _ dialect: SQLDialect, selectList: Bool
     ) -> [Candidate] {
         var candidates: [Candidate] = []
         var counts: [String: Int] = [:]
@@ -330,7 +329,7 @@ public enum SQLCompletionEngine {
 
     /// `ON` offers the declared foreign keys between the table just joined and the earlier ones.
     private static func joinConditionCandidates(
-        _ model: SQLModel, _ blockID: Int, _ segment: SQLModel.Segment, _ segmentIndex: Int, _ clause: SQLModel.Clause,
+        _ model: SQLModel, _ segment: SQLModel.Segment, _ clause: SQLModel.Clause,
         _ sources: [SQLResolvedSource], _ catalog: SQLCatalog, _ dialect: SQLDialect
     ) -> [Candidate] {
         // The source the ON belongs to is the one its JOIN introduced.

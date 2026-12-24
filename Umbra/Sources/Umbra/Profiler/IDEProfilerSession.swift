@@ -1003,18 +1003,6 @@ final class IDEProfilerSession {
 
     // MARK: - Source
 
-    /// `className`, line and recorded source path of a frame, for opening its source.
-    func frameLocation(_ frame: Int32) -> (className: String, line: Int, sourcePath: String?)? {
-        guard let symbols else {
-            return nil
-        }
-        let method = symbols.method(ofFrame: frame)
-        guard !method.className.isEmpty else {
-            return nil
-        }
-        return (method.className, Int(symbols.frame(frame).line), symbols.sourcePath(ofFrame: frame))
-    }
-
     func openSource(ofMethod method: Int32, line: Int = 0) {
         guard let symbols else {
             return

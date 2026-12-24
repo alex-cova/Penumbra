@@ -224,7 +224,7 @@ enum JavaInlayHints {
         names: Bool, conversions: Bool
     ) async -> [InlayHint] {
         guard let arguments = call.child(byFieldName: "arguments") else { return [] }
-        let argumentNodes = arguments.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
+        let argumentNodes = arguments.namedChildren.filter { !$0.isComment }
         guard !argumentNodes.isEmpty else { return [] }
         let nameByte: Int
         var typeNode: SyntaxNode?
@@ -539,7 +539,6 @@ enum JavaInlayHints {
         private var resolved: [Int: Resolved?] = [:]
 
         private struct Resolved {
-            let stub: JavaClassStub
             let componentTypes: [JavaTypeRef]
         }
 
@@ -581,12 +580,12 @@ enum JavaInlayHints {
             guard symbols.count == 1, case .type(let stub) = symbols[0], stub.kind == .recordKind else { return nil }
             // A record's instance fields are its components, in declaration order.
             let fields = stub.fields.filter { !$0.modifiers.contains(.staticFlag) }
-            guard !stub.typeParameters.isEmpty else { return Resolved(stub: stub, componentTypes: fields.map(\.type)) }
+            guard !stub.typeParameters.isEmpty else { return Resolved(componentTypes: fields.map(\.type)) }
             guard let arguments = await typeArguments(of: pattern, stub: stub, session: session),
                   arguments.count == stub.typeParameters.count else { return nil }
             var map: [String: JavaTypeRef] = [:]
             for (parameter, argument) in zip(stub.typeParameters, arguments) { map[parameter.name] = argument }
-            return Resolved(stub: stub, componentTypes: fields.map { JavaTypeSystem.substitute($0.type, using: map) })
+            return Resolved(componentTypes: fields.map { JavaTypeSystem.substitute($0.type, using: map) })
         }
 
         /// The record's type arguments: the ones the pattern writes, else its scrutinee's. Wildcards
@@ -601,7 +600,7 @@ enum JavaInlayHints {
                 }
                 return resolvedArguments
             }
-            guard let scrutinee = await scrutineeType(of: pattern, session: session),
+            guard let scrutinee = await scrutineeType(of: pattern),
                   Self.names(scrutinee, stub: stub) else { return nil }
             return Self.plainArguments(scrutinee)
         }
@@ -633,7 +632,7 @@ enum JavaInlayHints {
 
         /// What the pattern is matched against: the operand of `instanceof`, the selector of the
         /// `switch` whose label holds it, or the component of the record pattern it is nested in.
-        private func scrutineeType(of pattern: SyntaxNode, session: JavaNavigationSession) async -> JavaTypeRef? {
+        private func scrutineeType(of pattern: SyntaxNode) async -> JavaTypeRef? {
             var node = pattern
             while let parent = node.parent, parent.type == "pattern" { node = parent }
             guard let parent = node.parent else { return nil }

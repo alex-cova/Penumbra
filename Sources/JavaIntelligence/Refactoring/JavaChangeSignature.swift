@@ -58,7 +58,7 @@ enum JavaChangeSignature {
         var header: [String: String] = [:]
         if let (members, _, _) = await familyMembers(of: resolved.id, index: environment.index),
            let first = members.first, case .source(let file, _)? = first.origin,
-           let text = await readText(of: file, environment: environment),
+           let text = await environment.text(of: file),
            let declaration = locate(first, in: file, text: text) {
             current = parameterList(of: declaration).enumerated().map { position, parameter in
                 JavaSignatureParameter(oldIndex: position, type: parameter.type, name: parameter.name)
@@ -80,12 +80,6 @@ enum JavaChangeSignature {
             "newName": resolved.oldName,
             "parameters": JavaSignatureChange.json(current)
         ].merging(header) { current, _ in current }
-    }
-
-    static func isAvailable(
-        source: String, caretOffset: Int, url: URL, environment: JavaReferenceEnvironment
-    ) async -> Bool {
-        await resolveMethod(source: source, caretOffset: caretOffset, url: url, environment: environment) != nil
     }
 
     // MARK: - Plan
@@ -165,7 +159,7 @@ enum JavaChangeSignature {
         // Every declaration, in the family's order: the method itself first.
         var declarations: [Declaration] = []
         for (member, file) in zip(members, declaringFiles) {
-            guard let text = await readText(of: file, environment: environment),
+            guard let text = await environment.text(of: file),
                   let declaration = locate(member, in: file, text: text) else {
                 return blocked("The declaration of \(oldName) in \(file.lastPathComponent) could not be read.")
             }
@@ -252,7 +246,7 @@ enum JavaChangeSignature {
         }
 
         let usages = await collectUsages(
-            targets, oldName: oldName, declaringFiles: declaringFiles, documentURL: url,
+            targets, declaringFiles: declaringFiles, documentURL: url,
             candidates: candidates, roots: roots, environment: environment
         )
 
@@ -421,7 +415,7 @@ enum JavaChangeSignature {
             let ambiguous = usage.confidence == .ambiguous
             let path = usage.url.standardizedFileURL.path
             if files[path] == nil {
-                guard let text = await readText(of: usage.url, environment: environment),
+                guard let text = await environment.text(of: usage.url),
                       let tree = JavaSyntaxParser().parse(text) else { continue }
                 files[path] = (text, Array(text.utf8), tree)
             }
@@ -520,10 +514,10 @@ enum JavaChangeSignature {
             let isStatic = members.contains { $0.method.modifiers.contains(.staticFlag) }
             if isStatic {
                 for file in await staticImportFiles(
-                    owners: members.map(\.declaringClass), member: oldName, declaringFiles: declaringFiles,
+                    member: oldName, declaringFiles: declaringFiles,
                     candidates: candidates, roots: roots, environment: environment
                 ) {
-                    guard let text = await readText(of: file, environment: environment) else { continue }
+                    guard let text = await environment.text(of: file) else { continue }
                     for owner in Set(members.map(\.declaringClass)) {
                         for usage in JavaRenameProvider.staticImportUsages(owner: owner, member: oldName, in: text, url: file) {
                             append(entry(
@@ -562,7 +556,7 @@ enum JavaChangeSignature {
     private static func resolveMethod(
         source: String, caretOffset: Int, url: URL, environment: JavaReferenceEnvironment
     ) async -> ResolvedMethod? {
-        guard let tokenRange = identifierRange(at: caretOffset, in: source) else { return nil }
+        guard let tokenRange = JavaRefactoringText.identifierToken(atUTF16Offset: caretOffset, in: source)?.0.byteRange else { return nil }
         guard let id = await JavaSymbolIdentity.symbolID(
             at: caretOffset, in: source, url: url, environment: environment
         ) else { return nil }
@@ -574,12 +568,12 @@ enum JavaChangeSignature {
         guard id.simpleName == name else { return nil }
         if let tree = JavaSyntaxParser().parse(source) {
             let byte = JavaNavigationText.utf8ByteOffset(forUTF16Offset: caretOffset, in: source)
-            if isAnnotationElement(tree.node(atByteOffset: byte), in: tree) { return nil }
+            if isAnnotationElement(tree.node(atByteOffset: byte)) { return nil }
         }
         return ResolvedMethod(id: id, oldName: name)
     }
 
-    private static func isAnnotationElement(_ node: SyntaxNode, in tree: JavaSyntaxTree) -> Bool {
+    private static func isAnnotationElement(_ node: SyntaxNode) -> Bool {
         var current: SyntaxNode? = node
         while let next = current {
             if next.type == "annotation_type_element_declaration" { return true }
@@ -589,21 +583,10 @@ enum JavaChangeSignature {
         return false
     }
 
-    private static func identifierRange(at offset: Int, in source: String) -> Range<Int>? {
-        guard let tree = JavaSyntaxParser().parse(source) else { return nil }
-        let byteOffset = JavaNavigationText.utf8ByteOffset(forUTF16Offset: offset, in: source)
-        func isName(_ node: SyntaxNode) -> Bool { node.type == "identifier" || node.type == "type_identifier" }
-        let leaf = tree.node(atByteOffset: byteOffset)
-        if leaf.byteRange.contains(byteOffset), isName(leaf) { return leaf.byteRange }
-        let before = tree.node(atByteOffset: max(0, byteOffset - 1))
-        guard isName(before), before.byteRange.upperBound == byteOffset else { return nil }
-        return before.byteRange
-    }
-
     // MARK: - Usages
 
     private static func collectUsages(
-        _ targets: [JavaSymbolID], oldName: String, declaringFiles: [URL], documentURL: URL,
+        _ targets: [JavaSymbolID], declaringFiles: [URL], documentURL: URL,
         candidates: any JavaUsageCandidateSource, roots: [URL], environment: JavaReferenceEnvironment
     ) async -> [JavaUsage] {
         let extra = declaringFiles + [documentURL.standardizedFileURL]
@@ -618,7 +601,7 @@ enum JavaChangeSignature {
             for usage in found { seenFiles.insert(usage.url.standardizedFileURL.path) }
         }
         for file in extra where seenFiles.insert(file.path).inserted {
-            guard let text = await readText(of: file, environment: environment) else { continue }
+            guard let text = await environment.text(of: file) else { continue }
             for target in targets {
                 usages += await JavaFileUsageResolver.usages(of: target, source: text, url: file, environment: environment)
             }
@@ -631,7 +614,7 @@ enum JavaChangeSignature {
     }
 
     private static func staticImportFiles(
-        owners: [String], member: String, declaringFiles: [URL],
+        member: String, declaringFiles: [URL],
         candidates: any JavaUsageCandidateSource, roots: [URL], environment: JavaReferenceEnvironment
     ) async -> [URL] {
         let searchRoots = roots.isEmpty ? declaringFiles : roots
@@ -639,7 +622,7 @@ enum JavaChangeSignature {
         for file in declaringFiles { files.insert(file) }
         var result: [URL] = []
         for file in files.sorted(by: { $0.path < $1.path }) {
-            guard let text = await readText(of: file, environment: environment), text.contains("import static") else { continue }
+            guard let text = await environment.text(of: file), text.contains("import static") else { continue }
             result.append(file)
         }
         return result
@@ -798,11 +781,6 @@ enum JavaChangeSignature {
         JavaRefactoringText.planEntry(
             url: url, byteRange: byteRange, oldText: oldText, newText: newText, source: source, description: description
         ).withFlags(ambiguous: ambiguous, readOnly: readOnly)
-    }
-
-    private static func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {
-        if let reader = environment.openBuffer, let text = await reader(file) { return text }
-        return try? String(contentsOf: file, encoding: .utf8)
     }
 
     private static func text(of byteRange: Range<Int>, in source: String) -> String {

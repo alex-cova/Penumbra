@@ -95,32 +95,6 @@ enum JavaCompletionRepair {
         return true
     }
 
-    /// How many `(` the caret's line leaves open (`if (a instanceof B b && b.__penumbra__`).
-    /// Without the closing parentheses the grammar's error recovery reads the tail as a type and
-    /// drops the pattern variable. Strings and character literals are skipped; a line that closes
-    /// more than it opens counts as balanced.
-    static func unclosedParentheses(_ bytes: UnsafeBufferPointer<UInt8>, onLineEndingAt caret: Int) -> Int {
-        var lineStart = caret
-        while lineStart > 0, bytes[lineStart - 1] != 0x0A { lineStart -= 1 }
-        var depth = 0
-        var quote: UInt8?
-        var index = lineStart
-        while index < caret {
-            let byte = bytes[index]
-            if let open = quote {
-                if byte == 0x5C { index += 1 } else if byte == open { quote = nil }
-            } else if byte == 0x22 || byte == 0x27 {
-                quote = byte
-            } else if byte == 0x28 {
-                depth += 1
-            } else if byte == 0x29, depth > 0 {
-                depth -= 1
-            }
-            index += 1
-        }
-        return depth
-    }
-
     /// What closes the brackets the caret's line leaves open, innermost first, so the statement parses
     /// whole: `)` for each `(`, and `;}` for a `{` that is a lambda block or a class or method body
     /// (the `{` follows `->` or `)`) **and** sits inside a `(` that is still open on this line.
@@ -248,7 +222,7 @@ enum JavaCompletionRepair {
     /// `window` with the offending parentheses replaced, or `nil` when there are none.
     private static func blankedWindow(_ window: String) -> String? {
         var utf16 = Array(window.utf16)
-        // The caret's own line is repaired by `unclosedParentheses`; start at the line above it.
+        // The caret's own line is repaired by `closingSequence`; start at the line above it.
         var lineEnd = utf16.count
         while lineEnd > 0, utf16[lineEnd - 1] != 0x0A { lineEnd -= 1 }
         var changed = false

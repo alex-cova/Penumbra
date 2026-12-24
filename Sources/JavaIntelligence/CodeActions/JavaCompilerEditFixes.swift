@@ -155,7 +155,7 @@ enum JavaCompilerEditFixes {
             node = parent
         }
         guard let list = node.children.first(where: { $0.type == "argument_list" }) else { return [] }
-        let arguments = list.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
+        let arguments = list.namedChildren.filter { !$0.isComment }
         guard arguments.count == found.count, found != required else { return [] }
         if found.count > required.count, Array(found.prefix(required.count)) == required {
             let extra = found.count - required.count
@@ -205,7 +205,7 @@ enum JavaCompilerEditFixes {
     private static let privateAccess = try! NSRegularExpression(pattern: #"^([A-Za-z_$][\w$]*)(?:\(.*\))? has private access in ([A-Za-z_$][\w$]*)$"#)
 
     /// `x has private access in Box` where `Box` is declared in this file: makes the member `public`.
-    static func makePublic(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> [CodeAction] {
+    static func makePublic(_ diagnostic: Diagnostic, tree: JavaSyntaxTree) -> [CodeAction] {
         let message = diagnostic.message.replacingOccurrences(of: "\n", with: " ")
         guard let match = privateAccess.firstMatch(in: message, range: NSRange(location: 0, length: (message as NSString).length)) else { return [] }
         let name = (message as NSString).substring(with: match.range(at: 1))
@@ -235,7 +235,7 @@ enum JavaCompilerEditFixes {
     private static let abstractInstantiation = try! NSRegularExpression(pattern: #"^([A-Za-z_$][\w$.]*) is abstract; cannot be instantiated"#)
 
     /// `new Shape()` where `Shape` is an abstract class of this file: drops its `abstract`.
-    static func makeNotAbstract(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> [CodeAction] {
+    static func makeNotAbstract(_ diagnostic: Diagnostic, tree: JavaSyntaxTree) -> [CodeAction] {
         guard let qualified = firstGroup(abstractInstantiation, in: diagnostic.message) else { return [] }
         let name = String(qualified.split(separator: ".").last ?? Substring(qualified))
         var stack = [tree.rootNode]
@@ -259,7 +259,7 @@ enum JavaCompilerEditFixes {
     private static let wrongFile = try! NSRegularExpression(pattern: #"^(?:class|interface|enum|record) ([A-Za-z_$][\w$]*) is public, should be declared in a file named"#)
 
     /// Renames the class (its declaration, constructors and every use in this file) to the file's own name.
-    static func renameToFileName(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree, url: URL?) -> [CodeAction] {
+    static func renameToFileName(_ diagnostic: Diagnostic, tree: JavaSyntaxTree, url: URL?) -> [CodeAction] {
         guard let old = firstGroup(wrongFile, in: diagnostic.message), let url else { return [] }
         let new = url.deletingPathExtension().lastPathComponent
         guard !new.isEmpty, new != old, new.first.map({ $0.isLetter || $0 == "_" }) == true,

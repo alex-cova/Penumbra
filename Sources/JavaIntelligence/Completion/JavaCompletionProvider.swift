@@ -389,7 +389,7 @@ public actor JavaCompletionProvider: CompletionProvider {
             receiverType = receiver?.type
             isTypeReference = receiver?.isTypeReference ?? false
             expected = await JavaExpectedType.infer(
-                at: Self.expressionStart(beforeDot: dotOffset, bytes: request.bytes, source: request.text), request: request.semantic
+                at: Self.expressionStart(beforeDot: dotOffset, bytes: request.bytes), request: request.semantic
             )
         case .methodReference(let colonOffset):
             var bytes = request.bytes
@@ -558,7 +558,7 @@ public actor JavaCompletionProvider: CompletionProvider {
         if let packageName = receiver.packageName {
             return await packageMemberItems(packageName: packageName, request: request)
         }
-        let expected = await JavaExpectedType.infer(at: Self.expressionStart(beforeDot: dotOffset, bytes: request.bytes, source: source), request: request.semantic)
+        let expected = await JavaExpectedType.infer(at: Self.expressionStart(beforeDot: dotOffset, bytes: request.bytes), request: request.semantic)
         CompletionLatencyTrace.record(request.traceID, "java:expectedTyped")
         let assignability = JavaAssignability(index: index, context: request.context)
         let mode: JavaMemberLookupMode = receiver.isTypeReference ? .staticOnly : .instance
@@ -572,7 +572,7 @@ public actor JavaCompletionProvider: CompletionProvider {
         var items: [CompletionItem] = []
         items.reserveCapacity(members.count + 4)
         let assignedName = JavaExpectedType.assignedName(
-            at: Self.expressionStart(beforeDot: dotOffset, bytes: request.bytes, source: source), bytes: request.bytes
+            at: Self.expressionStart(beforeDot: dotOffset, bytes: request.bytes), bytes: request.bytes
         )
         for member in members {
             let matches = await Self.matchesExpected(member.valueType, expected: expected, assignability: assignability)
@@ -604,7 +604,7 @@ public actor JavaCompletionProvider: CompletionProvider {
 
     /// Where the expression that ends with `receiver.` starts, for expected-type inference
     /// (`String s = foo.|` expects a `String` from the member).
-    private static func expressionStart(beforeDot dotOffset: Int, bytes: [UInt8], source: String) -> Int {
+    private static func expressionStart(beforeDot dotOffset: Int, bytes: [UInt8]) -> Int {
         JavaReceiverScanner.receiverRange(in: bytes, dotOffset: dotOffset)?.lowerBound ?? dotOffset
     }
 
@@ -1242,7 +1242,7 @@ public actor JavaCompletionProvider: CompletionProvider {
             guard !modifiers.contains(.finalFlag), !modifiers.contains(.staticFlag), !modifiers.contains(.privateFlag) else { continue }
             let declaringKind = await index.classStub(qualifiedName: declaringClass)?.kind
             let item = request.factory.overrideItem(
-                method, declaringClass: declaringClass, isInterfaceMethod: declaringKind == .interfaceKind, indentation: indentation
+                method, isInterfaceMethod: declaringKind == .interfaceKind, indentation: indentation
             )
             items.append(item)
             // Members come most-derived first with overrides folded in, so an abstract method
@@ -1309,10 +1309,6 @@ public actor JavaCompletionProvider: CompletionProvider {
         var expected: [JavaTypeRef]
         var locals: [JavaLocalVariable]
         var members: [JavaResolvedMember]
-    }
-
-    private func statementItems(request: Request) async -> [CompletionItem] {
-        await statementDraft(request: request).items
     }
 
     private func statementDraft(request: Request) async -> StatementDraft {
@@ -1466,22 +1462,6 @@ public actor JavaCompletionProvider: CompletionProvider {
 
     private static func isPublicStatic(_ modifiers: JavaModifiers) -> Bool {
         modifiers.contains(.publicFlag) && modifiers.contains(.staticFlag)
-    }
-
-    /// Classes matching the typed prefix (none for an empty prefix -- like IntelliJ, class names
-    /// only come in once something is typed), auto-imported on accept.
-    private func classNameItems(request: Request) async -> [CompletionItem] {
-        guard !request.prefix.isEmpty else { return [] }
-        var items: [CompletionItem] = []
-        let ownNames = Set(request.context.enclosingTypeQualifiedNames)
-        let matches = await index.classes(matching: request.prefix, limit: classNameLimit(request))
-            .filter { isAccessibleClass($0.stub, request: request) }
-        let usage = await usageProfile(for: matches.map(\.stub))
-        for match in matches {
-            let decision = ownNames.contains(match.stub.qualifiedName) ? .none : request.importer.decision(for: match.stub)
-            items.append(request.factory.classItem(match.stub, importDecision: decision, priority: classPriority(match.stub, decision: decision, request: request, usage: usage)))
-        }
-        return items
     }
 
     private func classNameLimit(_ request: Request) -> Int {

@@ -174,7 +174,7 @@ enum JavaLineWrapper {
             var end: Int?
             for line in 0..<lineStarts.count {
                 if let selected, line == selected.lowerBound { start = output.count }
-                if (selected?.contains(line) ?? true), let wrapped = wrapLine(byLine[line], text: lineText(line)) {
+                if (selected?.contains(line) ?? true), let wrapped = wrapLine(byLine[line]) {
                     output += wrapped
                 } else {
                     output.append(lineText(line))
@@ -188,7 +188,7 @@ enum JavaLineWrapper {
 
         // MARK: One line
 
-        private func wrapLine(_ lineTokens: [Token], text: String) -> [String]? {
+        private func wrapLine(_ lineTokens: [Token]) -> [String]? {
             guard lineTokens.count > 1, lineTokens.allSatisfy({ $0.endLine == $0.startLine }) else { return nil }
             let lineNumber = lineTokens[0].startLine
             let indent = String(decoding: bytes[lineStarts[lineNumber]..<lineTokens[0].start], as: UTF8.self)

@@ -127,14 +127,14 @@ struct JavaStructuralMatcher {
 
     private func statementList(of node: SyntaxNode) -> [SyntaxNode]? {
         guard Self.statementLists.contains(node.type) else { return nil }
-        let items = node.namedChildren.filter { !JavaStructuralParsedPattern.isComment($0) && $0.type != "switch_label" }
+        let items = node.namedChildren.filter { !$0.isComment && $0.type != "switch_label" }
         return items.isEmpty ? nil : items
     }
 
     private func memberList(of node: SyntaxNode) -> [SyntaxNode]? {
         switch node.type {
         case "class_body", "interface_body", "annotation_type_body", "enum_body_declarations":
-            return node.namedChildren.filter { !JavaStructuralParsedPattern.isComment($0) }
+            return node.namedChildren.filter { !$0.isComment }
         default:
             return nil
         }
@@ -175,7 +175,7 @@ struct JavaStructuralMatcher {
     // MARK: - Matching one node
 
     private func significant(_ node: SyntaxNode) -> [SyntaxNode] {
-        node.children.filter { !JavaStructuralParsedPattern.isComment($0) }
+        node.children.filter { !$0.isComment }
     }
 
     private func isNameLike(_ node: SyntaxNode) -> Bool {
@@ -185,7 +185,7 @@ struct JavaStructuralMatcher {
     /// `$st$;` on its own: it stands for any one statement.
     private func loneStatementPlaceholder(_ node: SyntaxNode) -> String? {
         guard node.type == "expression_statement" else { return nil }
-        let parts = node.namedChildren.filter { !JavaStructuralParsedPattern.isComment($0) }
+        let parts = node.namedChildren.filter { !$0.isComment }
         guard parts.count == 1 else { return nil }
         return JavaStructuralParsedPattern.placeholderName(parts[0])
     }
@@ -280,15 +280,15 @@ struct JavaStructuralMatcher {
     }
 
     private func matchBody(_ p: SyntaxNode, _ s: SyntaxNode, _ bindings: inout JavaStructuralBindings) -> Bool {
-        let wanted = p.namedChildren.filter { !JavaStructuralParsedPattern.isComment($0) }
-        let members = s.namedChildren.filter { !JavaStructuralParsedPattern.isComment($0) }
+        let wanted = p.namedChildren.filter { !$0.isComment }
+        let members = s.namedChildren.filter { !$0.isComment }
         var chosen: [SyntaxNode] = []
         return assignMembers(wanted[...], members, used: [], chosen: &chosen, &bindings)
     }
 
     private func matchList(_ p: SyntaxNode, _ s: SyntaxNode, _ bindings: inout JavaStructuralBindings) -> Bool {
-        var patternItems = p.namedChildren.filter { !JavaStructuralParsedPattern.isComment($0) }
-        var sourceItems = s.namedChildren.filter { !JavaStructuralParsedPattern.isComment($0) }
+        var patternItems = p.namedChildren.filter { !$0.isComment }
+        var sourceItems = s.namedChildren.filter { !$0.isComment }
         if p.type == "switch_block_statement_group" {
             patternItems = patternItems.filter { $0.type != "switch_label" }
             sourceItems = sourceItems.filter { $0.type != "switch_label" }

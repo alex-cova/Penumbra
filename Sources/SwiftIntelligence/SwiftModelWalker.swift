@@ -17,8 +17,6 @@ public final class SwiftModelWalker {
         /// Set when the node is the callee of a call: the labels of that call's arguments.
         var calleeLabels: [String]?
         var depth: Int
-
-        var isCallee: Bool { calleeLabels != nil }
     }
 
     private final class Builder {

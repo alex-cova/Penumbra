@@ -150,7 +150,7 @@ final class JavaSemanticWalker {
         case "method_declaration", "constructor_declaration", "compact_constructor_declaration":
             return walkMethod(node)
         case "lambda_expression":
-            return inScope(node) {
+            return inScope {
                 // `x -> ...`: a bare identifier parameter. Only bound when collecting local usages,
                 // so semantic-token output stays as it was.
                 if localSink != nil, let single = node.child(byFieldName: "parameters"), single.type == "identifier" {
@@ -164,7 +164,7 @@ final class JavaSemanticWalker {
             }
         case "block", "constructor_body", "switch_block", "for_statement", "enhanced_for_statement", "catch_clause",
              "try_with_resources_statement":
-            return inScope(node) { walkChildren(node) }
+            return inScope { walkChildren(node) }
         case "local_variable_declaration":
             return walkLocalDeclaration(node)
         case "field_declaration":
@@ -207,7 +207,7 @@ final class JavaSemanticWalker {
         return true
     }
 
-    private func inScope(_ node: SyntaxNode, _ body: () -> Bool) -> Bool {
+    private func inScope(_ body: () -> Bool) -> Bool {
         scopes.append([:])
         defer { scopes.removeLast() }
         return body()
@@ -522,15 +522,15 @@ final class JavaSemanticWalker {
         } else if let kind = declaredTypes[name] {
             emit(node, kind)
         } else {
-            append(node, JavaSemanticToken(range: utf16Range(of: node), kind: .classType), externalName: name)
+            append(JavaSemanticToken(range: utf16Range(of: node), kind: .classType), externalName: name)
         }
     }
 
     private func emit(_ node: SyntaxNode, _ kind: JavaSemanticTokenKind, isStatic: Bool = false, isFinal: Bool = false, isDeclaration: Bool = false) {
-        append(node, JavaSemanticToken(range: utf16Range(of: node), kind: kind, isStatic: isStatic, isFinal: isFinal, isDeclaration: isDeclaration), externalName: nil)
+        append(JavaSemanticToken(range: utf16Range(of: node), kind: kind, isStatic: isStatic, isFinal: isFinal, isDeclaration: isDeclaration), externalName: nil)
     }
 
-    private func append(_ node: SyntaxNode, _ token: JavaSemanticToken, externalName: String?) {
+    private func append(_ token: JavaSemanticToken, externalName: String?) {
         guard token.range.upperBound > token.range.lowerBound else { return }
         pending.append(Pending(token: token, externalName: externalName))
     }

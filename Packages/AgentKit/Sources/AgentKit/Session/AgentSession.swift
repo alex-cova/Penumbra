@@ -475,7 +475,7 @@ public actor AgentSession {
                 }
             }
             await noteInstructionChanges()
-            _ = await takeDelegationResults(out)
+            _ = await takeDelegationResults()
             await takePendingMessages()
             announceModeChange()
             if closing == nil { await compactIfNeeded(force: false, out) }
@@ -668,7 +668,7 @@ public actor AgentSession {
                     if Task.isCancelled {
                         return .stopped
                     }
-                    if await takeDelegationResults(out) {
+                    if await takeDelegationResults() {
                         iteration += 1
                         continue
                     }
@@ -1508,7 +1508,7 @@ public actor AgentSession {
 
     /// Puts the reports of finished background children in the history, as editor notes. Always
     /// between a call's output and the next request, never inside a pair.
-    private func takeDelegationResults(_ out: AsyncStream<AgentEvent>.Continuation) async -> Bool {
+    private func takeDelegationResults() async -> Bool {
         guard !finishedDelegations.isEmpty else {
             return false
         }
@@ -1882,7 +1882,7 @@ public actor AgentSession {
                 while end < calls.count, plans[end].isConcurrent, !hookAskIDs.contains(calls[end].id) { end += 1 }
                 // A read that leaves the machine still runs in this batch, unless a deny rule names it.
                 for index in start..<end {
-                    plans[index] = await refusedByDenyRule(plans[index], call: calls[index])
+                    plans[index] = await refusedByDenyRule(plans[index])
                 }
             } else {
                 // Commands and edits ask first, one call at a time (they never share a batch). A call
@@ -1978,7 +1978,7 @@ public actor AgentSession {
 
     /// A concurrent read skips the approval card. One that sets `honorsDenyRules` still refuses when
     /// a deny rule names it, and otherwise runs with the rest of the batch.
-    private func refusedByDenyRule(_ plan: Plan, call: PendingCall) async -> Plan {
+    private func refusedByDenyRule(_ plan: Plan) async -> Plan {
         guard case let .run(tool, arguments, _) = plan, tool.honorsDenyRules,
               configuration.approval == .askForCommands,
               let parsed = try? ToolArguments(json: arguments)

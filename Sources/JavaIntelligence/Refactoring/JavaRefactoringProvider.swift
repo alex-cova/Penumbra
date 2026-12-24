@@ -37,16 +37,16 @@ public actor JavaRefactoringProvider: RefactoringProviding {
         var descriptors: [RefactoringDescriptor] = []
         if !context.selection.isEmpty {
             let variableName = await JavaExtractVariable.suggestedName(
-                source: source, selection: context.selection, url: url, index: index
+                source: source, selection: context.selection, url: url
             ) ?? "result"
             let fieldName = await JavaExtractField.suggestedName(
-                source: source, selection: context.selection, url: url, index: index
+                source: source, selection: context.selection, url: url
             ) ?? "result"
             let constantName = await JavaExtractConstant.suggestedName(
-                source: source, selection: context.selection, url: url, index: index
+                source: source, selection: context.selection, url: url
             ) ?? "RESULT"
             let methodName = await JavaExtractMethod.suggestedName(
-                source: source, selection: context.selection, url: url, index: index
+                source: source, selection: context.selection, url: url
             ) ?? "extractedMethod"
             descriptors += [
                 RefactoringDescriptor(
@@ -89,9 +89,7 @@ public actor JavaRefactoringProvider: RefactoringProviding {
         if let field = await JavaEncapsulateField.fieldContext(
             source: source, url: url, caretUTF16: context.cursor.position.utf16Offset, index: index, environment: environment
         ) {
-            if JavaEncapsulateField.canEncapsulate(field) {
-                descriptors.append(RefactoringDescriptor(id: .encapsulateField, title: "Encapsulate Field", requiresSelection: false))
-            }
+            descriptors.append(RefactoringDescriptor(id: .encapsulateField, title: "Encapsulate Field", requiresSelection: false))
             if JavaEncapsulateField.canGenerateAccessors(field) {
                 descriptors.append(RefactoringDescriptor(id: .generateAccessors, title: "Generate Getter and Setter", requiresSelection: false))
             }
@@ -335,9 +333,5 @@ public actor JavaRefactoringProvider: RefactoringProviding {
             }
             return false
         }
-    }
-
-    private func isReadOnly(_ url: URL) -> Bool {
-        readOnlyChecker(url)
     }
 }

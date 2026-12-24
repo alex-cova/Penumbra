@@ -128,12 +128,6 @@ final class IDEHexSettings {
         defaults.set(Array(paths), forKey: Key.dismissed)
     }
 
-    func forgetSniffBanner(for path: String) {
-        var paths = dismissed()
-        paths.remove(path)
-        defaults.set(Array(paths), forKey: Key.dismissed)
-    }
-
     private func list(_ key: String) -> [String] {
         defaults.stringArray(forKey: key) ?? []
     }

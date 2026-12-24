@@ -51,7 +51,6 @@ public struct MongoCollectionInfo: Sendable, Equatable {
     public var options: BSONDocument
     /// The `$jsonSchema` or query validator, if the collection has one.
     public var validator: BSONDocument? { options["validator"].flatMap { if case .document(let d) = $0 { d } else { nil } } }
-    public var isCapped: Bool { options["capped"] == .bool(true) }
 }
 
 public struct MongoWriteResult: Sendable, Equatable {

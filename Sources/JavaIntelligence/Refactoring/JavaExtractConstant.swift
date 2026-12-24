@@ -3,7 +3,7 @@ import Foundation
 
 enum JavaExtractConstant {
     static func suggestedName(
-        source: String, selection: Selection, url: URL, index: JavaIndex
+        source: String, selection: Selection, url: URL
     ) async -> String? {
         JavaExtractExpression.suggestedConstantName(source: source, selection: selection, url: url)
     }

@@ -1,8 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
 /// Whether `node` sits inside a declaration that is itself `@Deprecated`: the library's own business.
 private func isInsideDeprecatedDeclaration(_ node: SyntaxNode) -> Bool {
     var current = node.parent
@@ -121,7 +119,7 @@ enum JavaSuspiciousCollectionArgumentInspection: JavaTypedInspection {
                   collectionMethods.contains(nameNode.text) || mapKeyMethods.contains(nameNode.text) || nameNode.text == "containsValue",
                   let object = node.child(byFieldName: "object"), ["identifier", "field_access"].contains(object.type),
                   let list = node.child(byFieldName: "arguments") else { continue }
-            let args = list.namedChildren.filter { !commentTypes.contains($0.type) }
+            let args = list.namedChildren.filter { !$0.isComment }
             guard let first = args.first, args.count == (nameNode.text == "getOrDefault" ? 2 : 1),
                   let argument = JavaDeclaredTypes.type(of: first), !argument.isArray, let boxed = wrappers[argument.name] else { continue }
             guard resolutions < maxResolutions else { return }
@@ -168,7 +166,7 @@ enum JavaFieldHidesSuperclassFieldInspection: JavaTypedInspection {
             if let known = inherited[owner.byteRange] {
                 names = known
             } else {
-                names = await inheritedFields(of: owner, node: node, context: context)
+                names = await inheritedFields(of: owner, context: context)
                 inherited[owner.byteRange] = names
             }
             for declarator in node.namedChildren(ofType: "variable_declarator") {
@@ -183,7 +181,7 @@ enum JavaFieldHidesSuperclassFieldInspection: JavaTypedInspection {
 
     /// Accessible fields of every superclass, by name, with the class that declares each. The
     /// superclass is read from the `extends` clause: the class being edited is rarely in the index.
-    private static func inheritedFields(of owner: SyntaxNode, node: SyntaxNode, context: JavaInspectionContext) async -> [String: String] {
+    private static func inheritedFields(of owner: SyntaxNode, context: JavaInspectionContext) async -> [String: String] {
         guard let clause = owner.child(byFieldName: "superclass"), let named = clause.namedChild(at: 0) else { return [:] }
         let type = named.type == "generic_type" ? (named.namedChild(at: 0) ?? named) : named
         let session = JavaInspectionSupport.session(for: context, at: owner.startByte)

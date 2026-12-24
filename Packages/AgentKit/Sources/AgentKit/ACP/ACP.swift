@@ -7,12 +7,6 @@ extension JSONValue {
     func string(_ key: String) -> String? { self[key]?.stringValue }
     func int(_ key: String) -> Int? { self[key]?.intValue }
     var meta: JSONValue? { self["_meta"] }
-    static func metaObject(_ meta: JSONValue?) -> (String, JSONValue)? {
-        guard let meta, meta != .null else {
-            return nil
-        }
-        return ("_meta", meta)
-    }
 }
 
 func acpObject(_ pairs: [(String, JSONValue?)]) -> JSONValue {
@@ -266,8 +260,6 @@ public enum ACPContentBlock: Sendable, Equatable {
             self = .unknown(jsonValue)
         }
     }
-
-    public static func textBlocks(for prompt: String) -> [Self] { [.text(prompt)] }
 }
 
 // MARK: - Sessions
@@ -990,10 +982,4 @@ public struct ACPTerminalOutput: Sendable, Equatable {
         }
         return acpObject([("output", .string(output)), ("truncated", .bool(truncated))])
     }
-}
-
-/// Terminal operations the host may provide. Every member is optional at the `ACPHostServices` level.
-public struct ACPTerminalSession: Sendable {
-    public var terminalId: String
-    public init(terminalId: String) { self.terminalId = terminalId }
 }

@@ -63,8 +63,6 @@ enum GhosttyTerminalModes {
     static var buttonMouse: GhosttyMode { dec(1002) }
     /// Any-event tracking (1003).
     static var anyMouse: GhosttyMode { dec(1003) }
-    /// SGR mouse format (1006).
-    static var sgrMouse: GhosttyMode { dec(1006) }
     /// Bracketed paste (2004).
     static var bracketedPaste: GhosttyMode { dec(2004) }
     /// Alternate scroll (1007): on the alternate screen the wheel sends cursor keys. On by default.

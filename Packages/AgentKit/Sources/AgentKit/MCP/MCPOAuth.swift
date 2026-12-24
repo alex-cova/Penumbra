@@ -208,11 +208,7 @@ struct MCPOAuthHTTP: Sendable {
         guard let http = response as? HTTPURLResponse, data.count <= Self.maxBodyBytes else {
             throw MCPOAuthError.network("the answer was not usable HTTP")
         }
-        var headers: [String: String] = [:]
-        for (name, value) in http.allHeaderFields {
-            if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
-        }
-        return MCPOAuthReply(status: http.statusCode, headers: headers, body: data)
+        return MCPOAuthReply(status: http.statusCode, headers: http.lowercasedHeaderFields, body: data)
     }
 
     /// A JSON object at `url`, or `nil` when there is none there.

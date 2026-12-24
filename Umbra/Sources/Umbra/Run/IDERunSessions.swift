@@ -16,10 +16,7 @@ final class IDERunSessions {
 
     var hasContent: Bool { !sessions.isEmpty }
     var selected: IDERunSession? { sessions.first { $0.id == selectedID } ?? sessions.last }
-    var activeSessions: [IDERunSession] { sessions.filter(\.isActive) }
     var isAnyActive: Bool { sessions.contains(where: \.isActive) }
-    /// Running programs only: the ones a user could be waiting on or want to stop.
-    var isAnyRunning: Bool { sessions.contains(where: \.isRunning) }
 
     /// The newest session of a configuration, running or not.
     func latest(forConfiguration id: UUID) -> IDERunSession? {

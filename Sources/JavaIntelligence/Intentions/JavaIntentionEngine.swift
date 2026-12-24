@@ -19,7 +19,7 @@ enum JavaIntentionEngine {
         fileURL: URL?
     ) async -> [CodeAction] {
         let chain = ancestors(at: utf16Offset, in: source, tree: tree)
-        let inComment = chain.first.map { $0.type == "line_comment" || $0.type == "block_comment" } ?? false
+        let inComment = chain.first.map { $0.isComment } ?? false
         var offers: [JavaIntentionOffer] = []
         var seen = Set<String>()
         for node in chain {
@@ -72,7 +72,7 @@ enum JavaIntentionEngine {
         if hasQuickFix(at: utf16Offset, in: source, diagnostics: diagnostics) { return .quickFix }
         guard let tree else { return .none }
         let chain = ancestors(at: utf16Offset, in: source, tree: tree)
-        let inComment = chain.first.map { $0.type == "line_comment" || $0.type == "block_comment" } ?? false
+        let inComment = chain.first.map { $0.isComment } ?? false
         for node in chain {
             if inComment {
                 if !JavaCommentIntentions.offers(for: node, options: options, source: source).isEmpty { return .intention }
@@ -197,7 +197,7 @@ enum JavaIntentionSyntax {
     }
 
     static func hasComment(_ node: SyntaxNode) -> Bool {
-        node.children.contains { $0.type == "line_comment" || $0.type == "block_comment" }
+        node.children.contains { $0.isComment }
     }
 
     /// An operand of `&&` that needs parentheses so it stays one operand.
@@ -210,7 +210,7 @@ enum JavaIntentionSyntax {
 
     static func singleStatement(in block: SyntaxNode) -> SyntaxNode? {
         guard block.type == "block", !hasComment(block) else { return nil }
-        let statements = block.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
+        let statements = block.namedChildren.filter { !$0.isComment }
         guard statements.count == 1, let only = statements.first, only.type != "local_variable_declaration" else { return nil }
         return only
     }

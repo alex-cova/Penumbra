@@ -6,10 +6,6 @@ extension NSAttributedString.Key {
     static let isItalic = NSAttributedString.Key("penumbra_isItalic")
 }
 
-struct LineSyntaxHiglighterSetAttributesResult {
-    let isSizingInvalid: Bool
-}
-
 final class LineSyntaxHighlighterInput: @unchecked Sendable {
     let attributedString: NSMutableAttributedString
     let byteRange: ByteRange

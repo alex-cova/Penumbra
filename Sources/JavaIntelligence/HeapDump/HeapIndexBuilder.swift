@@ -90,7 +90,7 @@ public enum HeapIndexBuilder {
             roots.append(contentsOf: part.roots)
         }
         let classTable = try ClassTable.make(
-            records: records, offsets: recordOffsets, fd: fd, fileSize: fileSize, topLevel: topLevel, idSize: I
+            records: records, offsets: recordOffsets, fd: fd, fileSize: fileSize, topLevel: topLevel
         )
         try Task.checkCancellation()
         progress(Progress(phase: .recordingObjects, fraction: 0.08))

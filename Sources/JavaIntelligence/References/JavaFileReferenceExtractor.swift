@@ -23,7 +23,7 @@ enum JavaFileReferenceExtractor {
         var damaged: [Range<Int>] = []
         var tainted = Set<String>()
         if parsed.rootNode.hasError {
-            guard let tolerant = JavaTolerantSource.make(source: source, tree: parsed) else { return nil }
+            guard let tolerant = JavaTolerantSource.make(tree: parsed) else { return nil }
             tree = tolerant.tree
             source = tolerant.source
             damaged = tolerant.damaged

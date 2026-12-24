@@ -234,12 +234,12 @@ public enum SwiftInlineVariable {
             let text = atomic || inInterpolation ? valueText : "(\(valueText))"
             edits.append(SwiftTextEdit(bytes: use.bytes, replacement: text))
         }
-        edits.append(SwiftTextEdit(bytes: removalRange(of: item, itemRange: itemRange, file: file), replacement: ""))
+        edits.append(SwiftTextEdit(bytes: removalRange(itemRange: itemRange, file: file), replacement: ""))
         return .success(edits)
     }
 
     /// The statement and the line it leaves empty.
-    private static func removalRange(of item: CodeBlockItemSyntax, itemRange: Range<Int>, file: SwiftRefactoringFile) -> Range<Int> {
+    private static func removalRange(itemRange: Range<Int>, file: SwiftRefactoringFile) -> Range<Int> {
         var lower = itemRange.lowerBound
         var upper = itemRange.upperBound
         if upper < file.utf8.count, file.utf8[upper] == UInt8(ascii: ";") { upper += 1 }

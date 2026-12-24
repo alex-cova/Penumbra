@@ -44,7 +44,7 @@ public enum JavaBatchFixer {
             fixed += chosen.count
         }
         guard fixed > 0 else { return JavaFixAllResult(text: original, edits: [], fixedCount: 0) }
-        return JavaFixAllResult(text: text, edits: JavaFormatEdits.edits(from: original, to: text), fixedCount: fixed)
+        return JavaFixAllResult(text: text, edits: MinimalTextEdits.edits(from: original, to: text), fixedCount: fixed)
     }
 
     /// The edits that fix every one of `diagnostics` that has a fix and does not collide with an

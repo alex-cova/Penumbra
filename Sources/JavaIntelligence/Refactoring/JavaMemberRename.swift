@@ -198,7 +198,7 @@ extension JavaRenameProvider {
         }
         // Declaring files and the open document count even when outside the searched roots.
         for file in extra where seenFiles.insert(file.path).inserted {
-            guard let text = await readText(of: file, environment: environment) else { continue }
+            guard let text = await environment.text(of: file) else { continue }
             for target in targets {
                 usages += await JavaFileUsageResolver.usages(of: target, source: text, url: file, environment: environment)
             }
@@ -217,7 +217,7 @@ extension JavaRenameProvider {
             var files = Set(await candidates.candidateFiles(containing: oldName, in: searchRoots).map(\.standardizedFileURL))
             for file in extra { files.insert(file) }
             for file in files.sorted(by: { $0.path < $1.path }) {
-                guard let text = await readText(of: file, environment: environment), text.contains("import static") else { continue }
+                guard let text = await environment.text(of: file), text.contains("import static") else { continue }
                 for owner in Set(staticImportOwners) {
                     for usage in Self.staticImportUsages(owner: owner, member: oldName, in: text, url: file) { add(usage) }
                 }
@@ -263,7 +263,7 @@ extension JavaRenameProvider {
         var result = entries
         var seen = Set(entries.map { "\($0.url.standardizedFileURL.path):\($0.range.start.utf16Offset)" })
         for file in files.sorted(by: { $0.path < $1.path }) {
-            guard let text = await readText(of: file, environment: environment), text.contains("case"),
+            guard let text = await environment.text(of: file), text.contains("case"),
                   let tree = JavaSyntaxParser().parse(text) else { continue }
             let locator = JavaUsageLocator(url: file, text: text)
             func walk(_ node: SyntaxNode) {
@@ -289,7 +289,7 @@ extension JavaRenameProvider {
         environment: JavaReferenceEnvironment
     ) async -> [RenamePlanEntry] {
         guard case .source(let file, _) = record.origin,
-              let text = await readText(of: file, environment: environment),
+              let text = await environment.text(of: file),
               let tree = JavaSyntaxParser().parse(text) else { return entries }
         var found: [JavaUsage] = []
         let locator = JavaUsageLocator(url: file, text: text)
@@ -324,7 +324,7 @@ extension JavaRenameProvider {
         let byFile = Dictionary(grouping: entries.filter { !$0.isReadOnly }, by: { $0.url.standardizedFileURL })
         let scopes: Set<String> = ["method_declaration", "constructor_declaration", "compact_constructor_declaration", "lambda_expression"]
         for file in byFile.keys.sorted(by: { $0.path < $1.path }) {
-            guard let text = await readText(of: file, environment: environment),
+            guard let text = await environment.text(of: file),
                   let tree = JavaSyntaxParser().parse(text) else { continue }
             for entry in byFile[file] ?? [] {
                 let byte = JavaNavigationText.utf8ByteOffset(forUTF16Offset: entry.range.start.utf16Offset, in: text)

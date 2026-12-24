@@ -50,7 +50,7 @@ public struct SwiftResolver: Sendable {
         guard depth < Self.maxDepth else { return nil }
         guard var current = await baseValue(chain.base, at: byte, expected: expected, depth: depth) else { return nil }
         for step in chain.steps {
-            guard let next = await apply(step, to: current, at: byte, depth: depth) else { return nil }
+            guard let next = await apply(step, to: current, depth: depth) else { return nil }
             current = next
         }
         return current
@@ -112,7 +112,7 @@ public struct SwiftResolver: Sendable {
             }
         }
         for declaration in model.topLevelDeclarations(named: name) {
-            if let value = await value(of: declaration, owner: nil, in: self, depth: depth) { return value }
+            if let value = await value(of: declaration, owner: nil, depth: depth) { return value }
         }
         for ref in await index.topLevel(named: name, visibleFrom: url) {
             if let value = await valueOfDeclaration(ref.declaration, in: ref.url, owner: nil, depth: depth) { return value }
@@ -127,7 +127,7 @@ public struct SwiftResolver: Sendable {
         return nil
     }
 
-    private func apply(_ step: SwiftChain.Step, to value: Value, at byte: Int, depth: Int) async -> Value? {
+    private func apply(_ step: SwiftChain.Step, to value: Value, depth: Int) async -> Value? {
         switch (step, value) {
         case (.unwrap, _):
             return value
@@ -272,7 +272,7 @@ public struct SwiftResolver: Sendable {
     }
 
     private func value(
-        of declaration: SwiftFileModel.Declaration, owner: String?, in resolver: SwiftResolver, depth: Int
+        of declaration: SwiftFileModel.Declaration, owner: String?, depth: Int
     ) async -> Value? {
         await valueOfDeclaration(declaration, in: url, owner: owner, depth: depth)
     }

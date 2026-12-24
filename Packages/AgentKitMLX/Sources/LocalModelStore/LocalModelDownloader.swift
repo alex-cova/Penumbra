@@ -50,10 +50,6 @@ public final class LocalModelDownloader: Sendable {
         }
     }
 
-    public func discardCheckpoint(at staging: URL) {
-        try? FileManager.default.removeItem(at: staging)
-    }
-
     private func install(
         id: String,
         token: String?,

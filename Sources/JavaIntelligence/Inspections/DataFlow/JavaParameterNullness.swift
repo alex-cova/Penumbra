@@ -60,7 +60,7 @@ enum JavaParameterNullness {
             if Task.isCancelled { break }
             guard let keyNode = keyNode(of: site) else { continue }
             let receiver = site.type == "method_invocation" ? site.child(byFieldName: "object")?.text ?? "" : ""
-            let key = "\(site.type)|\(receiver)|\(keyNode.text)|\(JavaSyntaxLists.argumentCount(of: site))|\(enclosingMemberStart(of: site))"
+            let key = "\(site.type)|\(receiver)|\(keyNode.text)|\(JavaSyntaxLists.argumentCount(of: site))|\(site.enclosingMemberStart)"
             if let known = seen[key] {
                 if let parameters = known { verdicts[keyNode.startByte] = parameters }
                 continue
@@ -140,16 +140,5 @@ enum JavaParameterNullness {
             "lambda_expression", "method_reference", "class_literal", "this",
         ]
         return arguments.namedChildren.contains { !$0.type.hasSuffix("comment") && !certain.contains($0.type) }
-    }
-
-    private static func enclosingMemberStart(of node: SyntaxNode) -> Int {
-        var current = node.parent
-        while let candidate = current {
-            if candidate.type == "method_declaration" || candidate.type == "constructor_declaration" || candidate.type == "lambda_expression" {
-                return candidate.startByte
-            }
-            current = candidate.parent
-        }
-        return -1
     }
 }

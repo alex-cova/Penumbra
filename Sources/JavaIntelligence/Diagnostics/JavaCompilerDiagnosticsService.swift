@@ -267,7 +267,7 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
             // Nothing meaningful to check (file outside every source set, JDK without javac).
             return []
         }
-        return await run(invocation, url: url, text: text, in: configuration)
+        return await run(invocation, text: text, in: configuration)
     }
 
     /// The warm path: one `check` with every other open buffer as an overlay. `nil` when the
@@ -307,7 +307,7 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
 
     /// `nil` when the run produced nothing usable (couldn't launch, timed out, killed): the last
     /// good result then stays in place rather than being replaced by a false "clean".
-    private func run(_ invocation: JavacInvocation, url: URL, text: String, in configuration: Configuration) async -> [Diagnostic]? {
+    private func run(_ invocation: JavacInvocation, text: String, in configuration: Configuration) async -> [Diagnostic]? {
         do {
             try FileManager.default.createDirectory(at: invocation.bufferFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try text.write(to: invocation.bufferFile, atomically: false, encoding: .utf8)

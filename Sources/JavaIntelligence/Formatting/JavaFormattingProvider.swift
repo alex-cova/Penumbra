@@ -61,7 +61,7 @@ public actor JavaFormattingProvider: FormattingProviding {
         if optimizesImports, let organized = try? WorkspaceEdit.apply(JavaImportOrganizer.edits(in: formatted), to: formatted) {
             formatted = organized
         }
-        return JavaFormatEdits.edits(from: text, to: formatted)
+        return MinimalTextEdits.edits(from: text, to: formatted)
     }
 
     public func formatSelection(in document: Document, range: EditorIntelligence.TextRange) async -> [TextEdit] {
@@ -83,6 +83,6 @@ public actor JavaFormattingProvider: FormattingProviding {
         guard let formatted = JavaFormatter.formatLines(text, lines: first...last, options: rangeOptions) else { return [] }
         let newLines = formatted.text.components(separatedBy: "\n")
         guard formatted.outputLines.upperBound <= newLines.count else { return [] }
-        return JavaFormatEdits.edits(replacingLines: first...last, of: text, with: Array(newLines[formatted.outputLines]))
+        return MinimalTextEdits.edits(replacingLines: first...last, of: text, with: Array(newLines[formatted.outputLines]))
     }
 }

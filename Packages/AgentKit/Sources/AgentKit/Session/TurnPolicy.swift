@@ -275,15 +275,8 @@ public final class StopGatePolicy: TurnPolicy, @unchecked Sendable {
     public static let defaultTimeout: TimeInterval = 600
     public static let maxReasonCharacters = 4_000
 
-    public var maxContinuations: Int
-    public var timeout: TimeInterval
-    public var checkWithoutEdits: Bool
-    public var check: @Sendable (StopGateInput) async throws -> StopGateVerdict
-
-    private let lock = NSLock()
-    private var continuations = 0
-    private var lastReason = ""
-    private var pending: [AgentEvent] = []
+    private let checkWithoutEdits: Bool
+    private let gate: StopCheck
 
     public init(
         maxContinuations: Int = defaultMaxContinuations,
@@ -291,95 +284,20 @@ public final class StopGatePolicy: TurnPolicy, @unchecked Sendable {
         checkWithoutEdits: Bool = false,
         check: @escaping @Sendable (StopGateInput) async throws -> StopGateVerdict
     ) {
-        self.maxContinuations = maxContinuations
-        self.timeout = timeout
         self.checkWithoutEdits = checkWithoutEdits
-        self.check = check
+        gate = StopCheck(maxContinuations: maxContinuations, timeout: timeout, check: check)
     }
 
     /// A new run blocks again from zero.
-    public func reset() {
-        lock.withLock {
-            continuations = 0
-            lastReason = ""
-            pending = []
-        }
-    }
+    public func reset() { gate.reset() }
 
-    /// Events since the last drain, for the session to yield after asking.
-    func takePendingEvents() -> [AgentEvent] {
-        lock.withLock {
-            defer { pending = [] }
-            return pending
-        }
-    }
+    func takePendingEvents() -> [AgentEvent] { gate.takePendingEvents() }
 
     public func beforeTurn(_ state: TurnState) async -> TurnDecision { .proceed }
 
     public func beforeEnding(_ state: TurnState) async -> TurnDecision {
         guard state.mode != .plan, checkWithoutEdits || !state.filesEdited.isEmpty else { return .proceed }
-        let (count, reason): (Int, String) = lock.withLock { (continuations, lastReason) }
-        if count >= maxContinuations {
-            emit(passed: false, summary: "The check still fails after \(count) continuations; ending anyway.")
-            return .finalTurn(
-                note: "The check still fails\(reason.isEmpty ? "" : ": \(reason)") Say so plainly.",
-                ending: .completed)
-        }
-        let input = StopGateInput(
-            filesEdited: state.filesEdited, verifiedSinceEdit: state.verifiedSinceEdit,
-            continuations: count, lastAssistantText: state.lastAssistantText)
-        let (verdict, failOpen): (StopGateVerdict, String?) = await runCheck(input)
-        switch verdict {
-        case .pass:
-            emit(passed: true, summary: failOpen ?? "The check passed.")
-            return .proceed
-        case .skip:
-            emit(passed: true, summary: "The check skipped this run.")
-            return .proceed
-        case .block(let raw):
-            let capped = OutputTruncation.headAndTail(raw, maxCharacters: Self.maxReasonCharacters)
-            lock.withLock {
-                continuations += 1
-                lastReason = capped
-            }
-            emit(passed: false, summary: capped)
-            return .note(capped)
-        }
-    }
-
-    private func emit(passed: Bool, summary: String) {
-        lock.withLock { pending.append(.stopGateChecked(passed: passed, summary: summary)) }
-    }
-
-    /// Runs the host check bounded by `timeout`. Anything but a verdict — a throw, Stop, or the
-    /// timeout — fails open with the reason, so a broken check never wedges the run.
-    private func runCheck(_ input: StopGateInput) async -> (StopGateVerdict, String?) {
-        if Task.isCancelled { return (.pass, "The check was cancelled (Stop); failing open.") }
-        let check = self.check
-        let timeout = self.timeout
-        do {
-            let verdict = try await withThrowingTaskGroup(of: StopGateVerdict.self) { group in
-                group.addTask { try await check(input) }
-                group.addTask {
-                    try await Task.sleep(for: .seconds(timeout))
-                    throw StopGateCheckError.timedOut(timeout)
-                }
-                guard let first = try await group.next() else { throw StopGateCheckError.noResult }
-                group.cancelAll()
-                return first
-            }
-            if Task.isCancelled, case .block = verdict {
-                // Stop landed as the check blocked: the run is ending anyway, so don't continue it.
-                return (.pass, "The check was cancelled (Stop); failing open.")
-            }
-            return (verdict, nil)
-        } catch is CancellationError {
-            return (.pass, "The check was cancelled (Stop); failing open.")
-        } catch let error as StopGateCheckError {
-            return (.pass, "\(error.localizedDescription); failing open.")
-        } catch {
-            return (.pass, "The check threw (\(error.localizedDescription)); failing open.")
-        }
+        return await gate.decision(for: state)
     }
 }
 
@@ -397,27 +315,48 @@ extension StopGatePolicy: StopGateEventSource {}
 /// After `maxContinuations` blocks the run ends anyway; a check that throws, is cancelled or
 /// times out fails open. The host builds `check` from its Stop hooks.
 public final class HookStopPolicy: TurnPolicy, @unchecked Sendable {
-    public var maxContinuations: Int
-    public var timeout: TimeInterval
-    public var check: @Sendable (StopGateInput) async throws -> StopGateVerdict
-
-    private let lock = NSLock()
-    private var continuations = 0
-    private var lastReason = ""
-    private var pending: [AgentEvent] = []
+    private let gate: StopCheck
 
     public init(
         maxContinuations: Int = StopGatePolicy.defaultMaxContinuations,
         timeout: TimeInterval = StopGatePolicy.defaultTimeout,
         check: @escaping @Sendable (StopGateInput) async throws -> StopGateVerdict
     ) {
+        gate = StopCheck(maxContinuations: maxContinuations, timeout: timeout, check: check)
+    }
+
+    /// A new run blocks again from zero.
+    public func reset() { gate.reset() }
+
+    func takePendingEvents() -> [AgentEvent] { gate.takePendingEvents() }
+
+    public func beforeTurn(_ state: TurnState) async -> TurnDecision { .proceed }
+
+    public func beforeEnding(_ state: TurnState) async -> TurnDecision { await gate.decision(for: state) }
+}
+
+extension HookStopPolicy: StopGateEventSource {}
+
+/// The host check behind `StopGatePolicy` and `HookStopPolicy`: asks it, turns a `.block` into a
+/// continuation up to the cap, fails open, and keeps the events for the session to yield.
+private final class StopCheck: @unchecked Sendable {
+    private let maxContinuations: Int
+    private let timeout: TimeInterval
+    private let check: @Sendable (StopGateInput) async throws -> StopGateVerdict
+
+    private let lock = NSLock()
+    private var continuations = 0
+    private var lastReason = ""
+    private var pending: [AgentEvent] = []
+
+    init(maxContinuations: Int, timeout: TimeInterval, check: @escaping @Sendable (StopGateInput) async throws -> StopGateVerdict) {
         self.maxContinuations = maxContinuations
         self.timeout = timeout
         self.check = check
     }
 
     /// A new run blocks again from zero.
-    public func reset() {
+    func reset() {
         lock.withLock {
             continuations = 0
             lastReason = ""
@@ -433,9 +372,7 @@ public final class HookStopPolicy: TurnPolicy, @unchecked Sendable {
         }
     }
 
-    public func beforeTurn(_ state: TurnState) async -> TurnDecision { .proceed }
-
-    public func beforeEnding(_ state: TurnState) async -> TurnDecision {
+    func decision(for state: TurnState) async -> TurnDecision {
         let (count, reason): (Int, String) = lock.withLock { (continuations, lastReason) }
         if count >= maxContinuations {
             emit(passed: false, summary: "The check still fails after \(count) continuations; ending anyway.")
@@ -500,8 +437,6 @@ public final class HookStopPolicy: TurnPolicy, @unchecked Sendable {
         }
     }
 }
-
-extension HookStopPolicy: StopGateEventSource {}
 
 enum StopGateCheckError: Error, LocalizedError {
     case timedOut(TimeInterval)

@@ -83,8 +83,6 @@ struct IDEAgentEntry: Identifiable, Equatable {
     /// For a row inside a helper agent's own transcript: that agent. Its cards are answered to it.
     var subagentID: String?
 
-    var isFinishedToolCall: Bool { output != nil }
-
     /// An approval, question, elicitation or plan that is still open on this row.
     var isWaitingForUser: Bool { approval != nil || question != nil || elicitation != nil || plan != nil }
 }

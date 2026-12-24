@@ -21,14 +21,12 @@ final class JavaStructuralParsedPattern {
     }
 
     let context: Context
-    let tree: JavaSyntaxTree
     /// The pattern's top-level nodes: one expression, a run of statements or members, a declaration, a type.
     let items: [SyntaxNode]
     let variables: [String]
 
-    private init(context: Context, tree: JavaSyntaxTree, items: [SyntaxNode]) {
+    private init(context: Context, items: [SyntaxNode]) {
         self.context = context
-        self.tree = tree
         self.items = items
         var seen = Set<String>()
         var names: [String] = []
@@ -118,10 +116,10 @@ final class JavaStructuralParsedPattern {
         case .statements:
             guard let method = firstNode(ofType: "method_declaration", in: tree.rootNode),
                   let block = method.child(byFieldName: "body") else { return nil }
-            items = block.namedChildren.filter { !isComment($0) }
+            items = block.namedChildren.filter { !$0.isComment }
         case .members:
             guard let body = firstNode(ofType: "class_body", in: tree.rootNode) else { return nil }
-            items = body.namedChildren.filter { !isComment($0) }
+            items = body.namedChildren.filter { !$0.isComment }
         case .typeDeclaration:
             items = tree.rootNode.namedChildren.filter { $0.type.hasSuffix("_declaration") }
         case .type:
@@ -129,11 +127,7 @@ final class JavaStructuralParsedPattern {
             items = [type]
         }
         guard !items.isEmpty else { return nil }
-        return JavaStructuralParsedPattern(context: context, tree: tree, items: items)
-    }
-
-    static func isComment(_ node: SyntaxNode) -> Bool {
-        node.type == "line_comment" || node.type == "block_comment"
+        return JavaStructuralParsedPattern(context: context, items: items)
     }
 
     private static func firstNode(ofType type: String, in root: SyntaxNode) -> SyntaxNode? {

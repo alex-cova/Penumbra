@@ -19,7 +19,7 @@ extension JavaNavigationSession {
         guard let parent = comment.parent else { return nil }
         var passed = false
         for child in parent.children {
-            if passed, child.type != "block_comment", child.type != "line_comment" { return child }
+            if passed, !child.isComment { return child }
             if child.byteRange == comment.byteRange { passed = true }
         }
         return nil

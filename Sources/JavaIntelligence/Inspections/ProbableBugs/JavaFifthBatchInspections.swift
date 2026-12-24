@@ -1,8 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
 /// A package declaration the file's directory does not end with.
 enum JavaPackageDirectoryMismatchInspection: JavaNodeInspection {
     static let rule = JavaInspectionRule.packageDirectoryMismatch

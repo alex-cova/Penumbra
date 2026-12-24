@@ -53,7 +53,6 @@ public struct SpringLineMarkerProvider: LineMarkerProviding {
 
     struct Payload: Sendable {
         let beanID: SpringBeanID?
-        let pointOwner: SpringBeanID?
         let contextID: String
         var point: SpringInjectionPoint? = nil
         var endpointIDs: [SpringEndpointID] = []
@@ -93,7 +92,7 @@ public struct SpringLineMarkerProvider: LineMarkerProviding {
             if case .conditional(let reasons) = bean.certainty { tip += " — conditional: \(reasons.first ?? "")" }
             if case .inactive = bean.certainty { tip += " — inactive under the analysis profiles" }
             tip += consumers == 0 ? "" : " — injected in \(consumers) place\(consumers == 1 ? "" : "s")"
-            markers.append(marker(descriptor, at: bean.location.byteRange, tooltip: tip, payload: Payload(beanID: bean.id, pointOwner: nil, contextID: context.id)))
+            markers.append(marker(descriptor, at: bean.location.byteRange, tooltip: tip, payload: Payload(beanID: bean.id, contextID: context.id)))
         }
         for point in model.injectionPoints where point.location.url == url {
             let candidates = model.candidates(for: point)
@@ -102,7 +101,7 @@ public struct SpringLineMarkerProvider: LineMarkerProviding {
                 ? "Injects Spring bean '\(candidates[0].name)'"
                 : "\(candidates.count) candidate beans: \(candidates.map(\.name).joined(separator: ", "))"
             markers.append(marker(SpringMarkers.injection, at: point.nameRange, tooltip: tip,
-                                  payload: Payload(beanID: nil, pointOwner: point.owner, contextID: context.id, point: point)))
+                                  payload: Payload(beanID: nil, contextID: context.id, point: point)))
         }
         // One marker per handler method, however many routes the mapping declares.
         if let index = await store.endpointIndex(contextID: context.id) {
@@ -112,7 +111,7 @@ public struct SpringLineMarkerProvider: LineMarkerProviding {
                 let tip = list.count == 1 ? "\(list[0].title) — \(list[0].handlerTitle)"
                     : "\(list.count) endpoints: " + list.map(\.title).joined(separator: ", ")
                 markers.append(marker(SpringMarkers.endpoint, at: range, tooltip: tip,
-                                      payload: Payload(beanID: nil, pointOwner: nil, contextID: context.id, endpointIDs: list.map(\.id))))
+                                      payload: Payload(beanID: nil, contextID: context.id, endpointIDs: list.map(\.id))))
             }
         }
         return markers.sorted { ($0.line, $0.anchorUTF16Offset) < ($1.line, $1.anchorUTF16Offset) }

@@ -776,21 +776,6 @@ public final class SQLSession: SQLExecuting, @unchecked Sendable {
             notices: summary.notices
         )
     }
-
-    /// One cell as text for the current string-based `QueryResult`. The value comes from the
-    /// typed decoder (binary results are not UTF-8: reading them as a string is what showed
-    /// integers and dates as garbage), and NULL stays distinct from an empty string.
-    private static func formatPostgresCell(_ cell: PostgresCell) -> String? {
-        decodePostgresCell(cell).rawText
-    }
-
-    static func decodePostgresCell(_ cell: PostgresCell) -> DatabaseValue {
-        PostgresValueDecoder.decode(
-            oid: cell.dataType.rawValue,
-            isBinary: cell.format == .binary,
-            bytes: cell.bytes.map { Array($0.readableBytesView) }
-        )
-    }
 }
 
 public enum SQLSchemaMapping {

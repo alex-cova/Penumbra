@@ -62,7 +62,7 @@ public struct SwiftInspectionScope: Sendable, Equatable {
             let standardized = url.standardizedFileURL
             guard seen.insert(standardized.path).inserted else { continue }
             if !includeTests, Self.isTest(standardized) { continue }
-            if !SwiftPathGlob.passes(masks: fileMasks, path: Self.relativePath(of: standardized, roots: roots)) { continue }
+            if !PathGlob.passes(masks: fileMasks, path: Self.relativePath(of: standardized, roots: roots)) { continue }
             result.append(standardized)
         }
         return result.sorted { $0.path < $1.path }

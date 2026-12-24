@@ -109,6 +109,4 @@ public struct SQLCatalog: Equatable, Sendable {
                 || ($0.fromRelation.caseInsensitiveCompare(second) == .orderedSame && $0.toRelation.caseInsensitiveCompare(first) == .orderedSame)
         }
     }
-
-    public var hasUnloadedColumns: Bool { relations.contains { $0.columns == nil } }
 }

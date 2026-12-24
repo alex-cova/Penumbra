@@ -18,8 +18,7 @@ Concurrency: `HexDocument` is a struct owned by one `@MainActor` session; search
 
 Tests:
 - `FileByteSourceTests`: reads at page boundaries, past EOF, an empty file, a file truncated mid-read, concurrent reads, LRU bound.
-- `HexDocumentTests`: overwrite/insert/delete at start, middle, end and across piece boundaries; length bookkeeping; a randomized differential test against a plain `[UInt8]` model (10,000 operations, seeded).
-- `HexUndoStackTests`: undo/redo equivalence with the differential model; coalescing; the bound.
+- `HexDocumentTests`: overwrite/insert/delete at start, middle, end and across piece boundaries; length bookkeeping; a randomized differential test against a plain `[UInt8]` model (10,000 operations, seeded); undo/redo, coalescing and the undo bound.
 - `HexSearchTests`: pattern spanning a chunk boundary, wildcards, overlapping matches, backwards, cancellation, case-insensitive ASCII, UTF-16.
 - `HexWriterTests`: round trip with and without edits, mode preserved, target untouched on failure, changed-on-disk refusal, a 64 MB sparse file.
 - `HexInspectorTests`, `HexCopyFormatsTests` (including the paste parser's edge cases).

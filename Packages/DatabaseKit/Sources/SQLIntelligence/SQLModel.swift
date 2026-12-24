@@ -165,7 +165,7 @@ final class SQLModel {
         if word(index) == "WITH" {
             index = parseCTEs(from: index + 1, end: end, block: id)
         }
-        blocks[id].segments = parseSegments(from: index, to: end, block: id)
+        blocks[id].segments = parseSegments(from: index, to: end)
     }
 
     /// `WITH [RECURSIVE] name [(cols)] AS [[NOT] MATERIALIZED] ( … ) [, …]`
@@ -211,9 +211,8 @@ final class SQLModel {
     }
 
     private static let setOperators: Set<String> = ["UNION", "INTERSECT", "EXCEPT", "MINUS"]
-    private static let joinModifiers: Set<String> = ["LEFT", "RIGHT", "INNER", "FULL", "CROSS", "NATURAL", "STRAIGHT_JOIN"]
 
-    private func parseSegments(from start: Int, to end: Int, block id: Int) -> [Segment] {
+    private func parseSegments(from start: Int, to end: Int) -> [Segment] {
         var segments: [Segment] = []
         var boundaries: [Int] = [start]  // token index where a segment starts
         var index = start

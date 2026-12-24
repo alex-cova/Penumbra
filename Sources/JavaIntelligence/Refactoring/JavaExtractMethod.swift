@@ -3,9 +3,9 @@ import Foundation
 
 enum JavaExtractMethod {
     static func suggestedName(
-        source: String, selection: Selection, url: URL, index: JavaIndex
+        source: String, selection: Selection, url: URL
     ) async -> String? {
-        JavaExtractExpression.suggestedMethodName(source: source, selection: selection, url: url)
+        JavaExtractExpression.suggestedMethodName(source: source, selection: selection)
     }
 
     static func plan(
@@ -55,7 +55,7 @@ enum JavaExtractMethod {
             resolvedParameters.append((parameter.name, JavaRefactoringText.typeSourceText(resolved)))
         }
 
-        let returnInfo = await returnType(for: context, parameters: parameters, index: index)
+        let returnInfo = await returnType(for: context, index: index)
         if let blocking = returnInfo.blockingError {
             return WorkspaceEditPlan(blockingError: blocking, title: title)
         }
@@ -73,7 +73,7 @@ enum JavaExtractMethod {
         let staticKeyword = context.isStaticContext ? "static " : ""
         let parameterList = resolvedParameters.map { "\($0.typeText) \($0.name)" }.joined(separator: ", ")
         let signature = "\(memberIndent)private \(staticKeyword)\(returnInfo.typeText) \(name)(\(parameterList)) {\n"
-        let body = methodBody(for: context, bodyIndent: bodyIndent, returnInfo: returnInfo)
+        let body = methodBody(for: context, bodyIndent: bodyIndent)
         let methodSource = signature + body + "\(memberIndent)}\n"
         entries.append(JavaRefactoringText.planEntry(
             url: url, byteRange: context.enclosingMethod.endByte..<context.enclosingMethod.endByte,
@@ -100,7 +100,6 @@ enum JavaExtractMethod {
 
     private static func returnType(
         for context: JavaExtractExpression.MethodExtractionContext,
-        parameters: [JavaLocalVariable],
         index: JavaIndex
     ) async -> ReturnInfo {
         if let expression = context.expression {
@@ -142,8 +141,7 @@ enum JavaExtractMethod {
 
     private static func methodBody(
         for context: JavaExtractExpression.MethodExtractionContext,
-        bodyIndent: String,
-        returnInfo: ReturnInfo
+        bodyIndent: String
     ) -> String {
         if let expression = context.expression {
             return "\(bodyIndent)return \(expression.text);\n"

@@ -169,10 +169,10 @@ struct JavaBytecodeSymbolLocator {
         case "enum_constant":
             return node.child(byFieldName: "name").flatMap { field(named: $0.text, in: declaring) }
         case "constructor_declaration", "compact_constructor_declaration":
-            return method(named: "<init>", node: node, in: declaring, typeNode: typeNode)
+            return method(named: "<init>", node: node, in: declaring)
         default:
             guard let name = node.child(byFieldName: "name")?.text else { return nil }
-            return method(named: name, node: node, in: declaring, typeNode: typeNode)
+            return method(named: name, node: node, in: declaring)
         }
     }
 
@@ -183,7 +183,7 @@ struct JavaBytecodeSymbolLocator {
     }
 
     private func method(
-        named name: String, node: SyntaxNode, in declaring: JavaBytecodeClass, typeNode: SyntaxNode
+        named name: String, node: SyntaxNode, in declaring: JavaBytecodeClass
     ) -> JavaBytecodeTarget? {
         let wanted = JavaTypeKeys.keys(of: node)
         let typeVariables = typeParameterNames(of: node)

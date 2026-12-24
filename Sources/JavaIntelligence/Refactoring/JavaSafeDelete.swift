@@ -47,7 +47,7 @@ enum JavaSafeDelete {
             plan.fileDeletions = [target.declaringURL]
             plan.entries = []
         case .member:
-            guard let text = await readText(of: target.declaringURL, environment: environment) else {
+            guard let text = await environment.text(of: target.declaringURL) else {
                 return blocked("Could not read \(target.declaringURL.lastPathComponent).")
             }
             guard let deletion = memberDeletionEntry(
@@ -80,7 +80,7 @@ enum JavaSafeDelete {
         guard var id = await JavaSymbolIdentity.symbolID(
             at: caretOffset, in: source, url: url, environment: environment
         ) else { return nil }
-        guard let tokenRange = identifierRange(at: caretOffset, in: source) else { return nil }
+        guard let tokenRange = JavaRefactoringText.identifierToken(atUTF16Offset: caretOffset, in: source)?.0.byteRange else { return nil }
         let name = JavaRenameProvider.text(of: tokenRange, in: source)
 
         switch id {
@@ -146,7 +146,7 @@ enum JavaSafeDelete {
                 all.append(usage)
             }
         }
-        if let text = await readText(of: target.declaringURL, environment: environment) {
+        if let text = await environment.text(of: target.declaringURL) {
             let local = await JavaFileUsageResolver.usages(
                 of: target.symbolID, source: text, url: target.declaringURL, environment: environment
             )
@@ -155,7 +155,7 @@ enum JavaSafeDelete {
             }
         }
         if target.declaringURL.standardizedFileURL != documentURL.standardizedFileURL,
-           let text = await readText(of: documentURL, environment: environment) {
+           let text = await environment.text(of: documentURL) {
             let local = await JavaFileUsageResolver.usages(
                 of: target.symbolID, source: text, url: documentURL, environment: environment
             )
@@ -223,22 +223,6 @@ enum JavaSafeDelete {
     }
 
     // MARK: - Helpers
-
-    private static func identifierRange(at offset: Int, in source: String) -> Range<Int>? {
-        guard let tree = JavaSyntaxParser().parse(source) else { return nil }
-        let byteOffset = JavaNavigationText.utf8ByteOffset(forUTF16Offset: offset, in: source)
-        func isName(_ node: SyntaxNode) -> Bool { node.type == "identifier" || node.type == "type_identifier" }
-        let leaf = tree.node(atByteOffset: byteOffset)
-        if leaf.byteRange.contains(byteOffset), isName(leaf) { return leaf.byteRange }
-        let before = tree.node(atByteOffset: max(0, byteOffset - 1))
-        guard isName(before), before.byteRange.upperBound == byteOffset else { return nil }
-        return before.byteRange
-    }
-
-    private static func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {
-        if let reader = environment.openBuffer, let text = await reader(file) { return text }
-        return try? String(contentsOf: file, encoding: .utf8)
-    }
 
     private static func blocked(_ message: String) -> WorkspaceEditPlan {
         WorkspaceEditPlan(blockingError: message, title: title)

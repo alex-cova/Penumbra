@@ -291,7 +291,6 @@ enum MongoURLs {
 /// explorer never waits behind a running query. Every value goes through `BSONValue` and Extended
 /// JSON, so nothing is converted through `Double` or `JSONSerialization` on the way in or out.
 public actor MongoSession {
-    public static let testConnectTimeout: TimeInterval = 5
     public static let connectTimeout: TimeInterval = 10
 
     public nonisolated let readOnly: Bool

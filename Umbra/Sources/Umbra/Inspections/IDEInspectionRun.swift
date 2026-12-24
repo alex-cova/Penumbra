@@ -82,8 +82,6 @@ final class IDEInspectionRun: Identifiable {
         return all
     }
 
-    var problemCount: Int { results.values.reduce(0) { $0 + $1.count } }
-
     static func entries(for url: URL, findings: [IDEInspectionFinding]) -> [Entry] {
         var seen: [String: Int] = [:]
         return findings.map { finding in

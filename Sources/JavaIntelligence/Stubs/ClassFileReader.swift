@@ -466,9 +466,7 @@ public enum ClassFileReader {
         } else {
             let type: JavaTypeRef
             if let sig = signature {
-                var idx = 0
-                let bytes = Array(sig.utf8)
-                type = fieldSignatureType(bytes, &idx) ?? DescriptorParser.parseFieldDescriptor(descriptor) ?? .classType(qualifiedName: "java.lang.Object", arguments: [], outer: nil)
+                type = fieldSignatureType(sig) ?? DescriptorParser.parseFieldDescriptor(descriptor) ?? .classType(qualifiedName: "java.lang.Object", arguments: [], outer: nil)
             } else {
                 type = DescriptorParser.parseFieldDescriptor(descriptor) ?? .classType(qualifiedName: "java.lang.Object", arguments: [], outer: nil)
             }
@@ -482,8 +480,7 @@ public enum ClassFileReader {
     /// `GenericSignatureParser`'s public entry points don't parse directly, so this small local
     /// helper reuses `parseMethodSignature`'s inner grammar by wrapping it as a synthetic 1-param
     /// method signature and pulling the parameter back out.
-    private static func fieldSignatureType(_ bytes: [UInt8], _ idx: inout Int) -> JavaTypeRef? {
-        let text = String(decoding: bytes, as: UTF8.self)
+    private static func fieldSignatureType(_ text: String) -> JavaTypeRef? {
         guard let parsed = GenericSignatureParser.parseMethodSignature("(\(text))V") else { return nil }
         return parsed.parameters.first
     }

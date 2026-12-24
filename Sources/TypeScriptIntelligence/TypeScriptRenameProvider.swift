@@ -68,7 +68,7 @@ public struct TypeScriptRenameProvider: RenameProviding {
         let byte = parsed.text.byteOffset(utf16: context.cursor.position.utf16Offset)
         guard let node = TypeScriptNames.name(atByte: byte, in: parsed.tree) else { return nil }
         if isUnresolvedImportedName(node) { return nil }
-        guard let binding = binding(for: node, model: parsed.model) else { return nil }
+        guard let binding = parsed.model.binding(for: node) else { return nil }
         if binding.isImport, let specifier = binding.specifier, !specifier.hasPrefix("."),
            binding.nameBytes == node.byteRange, context.kind == .references {
             return nil
@@ -92,13 +92,6 @@ public struct TypeScriptRenameProvider: RenameProviding {
             parsed: parsed, binding: binding, range: parsed.text.range(bytes: node.byteRange),
             name: binding.name, kind: kind, exportNames: declaration?.exportNames ?? []
         )
-    }
-
-    private func binding(for node: SyntaxNode, model: TypeScriptFileModel) -> TypeScriptFileModel.Binding? {
-        if let binding = model.binding(atNameBytes: node.byteRange) { return binding }
-        guard let use = model.uses.first(where: { $0.bytes == node.byteRange }),
-              let start = use.bindingStart else { return nil }
-        return model.binding(start: start, name: use.name)
     }
 
     /// `foo` in `import { foo as bar } from "pkg"` is not a local binding. A package specifier does not resolve.

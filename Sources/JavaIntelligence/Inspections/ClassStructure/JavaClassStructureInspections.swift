@@ -3,12 +3,10 @@ import Foundation
 
 /// Shared reading of class declarations for the class-structure rules.
 enum JavaClassShape {
-    static let comments: Set<String> = ["line_comment", "block_comment"]
-
     /// The members of a class, record or interface body, comments left out.
     static func members(of declaration: SyntaxNode) -> [SyntaxNode] {
         guard let body = declaration.child(byFieldName: "body") else { return [] }
-        return body.namedChildren.filter { !comments.contains($0.type) }
+        return body.namedChildren.filter { !$0.isComment }
     }
 
     /// Simple names of the interfaces in an `implements` clause.
@@ -193,7 +191,7 @@ enum JavaCloneWithoutCloneableInspection: JavaNodeInspection {
               // An interface may itself extend `Cloneable`.
               JavaClassShape.implementedNames(of: owner).subtracting(["Serializable"]).isEmpty,
               // `native` and abstract declarations have no body; a body that only throws opts out of cloning on purpose.
-              let body = node.child(byFieldName: "body"), !body.namedChildren.allSatisfy({ $0.type == "throw_statement" || JavaClassShape.comments.contains($0.type) }) else { return }
+              let body = node.child(byFieldName: "body"), !body.namedChildren.allSatisfy({ $0.type == "throw_statement" || $0.isComment }) else { return }
         report(JavaInspectionSupport.inspection(
             rule, message: "'clone()' is declared in '\(owner.child(byFieldName: "name")?.text ?? "")', which does not implement 'Cloneable'", node: name
         ))

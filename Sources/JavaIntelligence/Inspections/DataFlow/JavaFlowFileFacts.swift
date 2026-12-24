@@ -22,7 +22,6 @@ final class JavaFlowFileFacts: @unchecked Sendable {
     }
 
     private static let bodyTypes: Set<String> = ["class_body", "enum_body", "interface_body"]
-    private static let comments: Set<String> = ["line_comment", "block_comment"]
 
     // MARK: Fields
 
@@ -359,7 +358,7 @@ final class JavaFlowFileFacts: @unchecked Sendable {
             case "lambda_expression", "class_body", "class_declaration", "record_declaration", "interface_declaration", "enum_declaration":
                 continue
             case "return_statement":
-                guard let value = node.namedChildren.first(where: { !comments.contains($0.type) }) else { continue }
+                guard let value = node.namedChildren.first(where: { !$0.isComment }) else { continue }
                 let answer = valueNullness(of: value, parameters: parameters)
                 if (answer == .null || answer == .nullable), !isNullInNullOut(node, in: body, parameters: parameters) {
                     return certain ? .nullable : .nullableIfNotOverridden
@@ -462,7 +461,7 @@ final class JavaFlowFileFacts: @unchecked Sendable {
             case "lambda_expression", "class_body", "class_declaration", "record_declaration", "interface_declaration", "enum_declaration":
                 continue
             case "return_statement":
-                if let value = node.namedChildren.first(where: { !comments.contains($0.type) }) { results.append(nullness(of: value)) }
+                if let value = node.namedChildren.first(where: { !$0.isComment }) { results.append(nullness(of: value)) }
                 continue
             default:
                 stack.append(contentsOf: node.namedChildren)

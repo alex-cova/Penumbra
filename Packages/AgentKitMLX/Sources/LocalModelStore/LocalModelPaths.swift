@@ -69,17 +69,3 @@ public struct LocalModelPaths: Sendable {
         return destination
     }
 }
-
-/// Persisted user choice of a non-default models folder. The sandbox only grants access to a
-/// user-picked folder through a security-scoped bookmark.
-public enum LocalModelStorageBookmark {
-    public static func makeBookmark(for url: URL) throws -> Data {
-        try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-    }
-
-    public static func resolve(_ data: Data) throws -> (url: URL, isStale: Bool) {
-        var stale = false
-        let url = try URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale)
-        return (url, stale)
-    }
-}

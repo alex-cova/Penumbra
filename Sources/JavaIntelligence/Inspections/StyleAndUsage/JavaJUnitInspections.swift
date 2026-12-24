@@ -28,7 +28,7 @@ enum JavaAssertEqualsArgumentOrderInspection: JavaNodeInspection {
         // Statically imported (`assertEquals(…)`) or called on the framework's class.
         if let object = call.child(byFieldName: "object"), !["Assert", "Assertions"].contains(object.text) { return nil }
         guard let dialect = dialect(of: call.tree), let list = call.child(byFieldName: "arguments") else { return nil }
-        let args = list.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
+        let args = list.namedChildren.filter { !$0.isComment }
         switch args.count {
         case 2:
             return (args[0], args[1])
