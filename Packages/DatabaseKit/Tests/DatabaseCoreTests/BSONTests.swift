@@ -82,9 +82,8 @@ struct BSONCodecTests {
     }
 
     @Test func deepNestingIsRefused() throws {
-        var value = BSONValue.int32(1)
-        for _ in 0..<150 { value = .document(BSONDocument(["a": value])) }
-        guard case .document(let deep) = value else { return }
+        var deep = BSONDocument(["a": .int32(1)])
+        for _ in 0..<149 { deep = BSONDocument(["a": .document(deep)]) }
         #expect(throws: BSONError.tooDeep) { _ = try BSONCodec.encode(deep) }
     }
 

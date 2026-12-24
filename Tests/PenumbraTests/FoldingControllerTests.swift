@@ -554,9 +554,6 @@ final class FoldingControllerTests: XCTestCase {
         provider.invalidateForEdit(changedRows: 2 ... 2, lineCount: lineManager.lineCount,
                                    previousLineCount: lineManager.lineCount, spliceRow: 2)
         let after = await provider.foldRegions(for: makeDocument(stringView))
-        print("DBG text", (stringView.string as String).debugDescription)
-        print("DBG tree", languageMode.rootSyntaxNode?.expressionString ?? "nil")
-        print("DBG after", after.map { "\($0.range.start.line)-\($0.range.end.line)" })
         XCTAssertEqual(after, [], "the commented-out function's folds must go")
     }
 }
