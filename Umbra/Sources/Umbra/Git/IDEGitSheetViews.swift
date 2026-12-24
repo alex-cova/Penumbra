@@ -393,10 +393,7 @@ struct IDEGitPushSheet: View {
                                             .padding(.leading, IDEAppearance.Spacing.xl)
                                             .padding(.vertical, IDEAppearance.Spacing.xxs)
                                             .frame(maxWidth: .infinity, alignment: .leading)
-                                            .background(
-                                                selected == .file(commit: commit.hash, path: file.path)
-                                                    ? IDEAppearance.ColorToken.selection : .clear
-                                            )
+                                            .background(IDERowFill(isSelected: selected == .file(commit: commit.hash, path: file.path)))
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)

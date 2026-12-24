@@ -172,12 +172,12 @@ struct IDEAgentRewindSheet: View {
                 if !detail.isEmpty {
                     Text(detail)
                         .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 }
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.xs)
-            .background(isSelected ? IDEAppearance.ColorToken.controlHover : .clear)
+            .background(IDERowFill(isSelected: isSelected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

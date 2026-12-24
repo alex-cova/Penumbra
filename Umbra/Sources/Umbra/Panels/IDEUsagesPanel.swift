@@ -189,8 +189,8 @@ private struct IDEUsageRowView: View {
                         .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .padding(.horizontal, IDEAppearance.Spacing.compact)
                         .padding(.vertical, IDEAppearance.Spacing.hairline)
-                        .background(IDEAppearance.ColorToken.controlHover)
-                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .background(IDEAppearance.ColorToken.hoverWash)
+                        .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection, style: .continuous))
                 }
             }
             .padding(.leading, IDEAppearance.Spacing.xl)

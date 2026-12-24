@@ -54,7 +54,7 @@ struct IDEProblemRowView: View {
                         .font(IDEAppearance.Typography.caption)
                         .padding(.horizontal, IDEAppearance.Spacing.snug)
                         .padding(.vertical, IDEAppearance.Spacing.xxs)
-                        .background(IDEAppearance.ColorToken.card, in: Capsule())
+                        .background(IDEAppearance.ColorToken.panelFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)

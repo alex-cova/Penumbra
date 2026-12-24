@@ -236,7 +236,7 @@ private struct IDEFirstRunGuideRailRow: View {
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.sm)
-            .background(isSelected ? IDEAppearance.ColorToken.tabActive : Color.clear)
+            .background(isSelected ? IDEAppearance.ColorToken.panelFill : Color.clear)
             .overlay(alignment: .leading) {
                 Rectangle()
                     .fill(isSelected ? IDEAppearance.ColorToken.accent : Color.clear)

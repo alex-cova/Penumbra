@@ -57,13 +57,9 @@ struct IDEDiffToolbarContent: View {
         IDEIconButton(
             systemImage: "rectangle.compress.vertical", help: "Collapse Unchanged Fragments",
             isActive: session.settings.collapsesUnchanged, action: toggleCollapsesUnchanged)
-            .background(session.settings.collapsesUnchanged ? IDEAppearance.ColorToken.selection : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
         IDEIconButton(
             systemImage: "link", help: "Synchronize Scrolling",
             isActive: session.settings.synchronizesScrolling, action: toggleSynchronizesScrolling)
-            .background(session.settings.synchronizesScrolling ? IDEAppearance.ColorToken.selection : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
             .disabled(session.settings.layout == .unified)
 
         Spacer(minLength: IDEAppearance.Spacing.sm)

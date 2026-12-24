@@ -28,7 +28,7 @@ struct IDEHTTPBenchmarkView: View {
     private var header: some View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
             Circle()
-                .fill(support.isSending ? Color.green : Color.gray)
+                .fill(support.isSending ? IDEAppearance.ColorToken.success : IDEAppearance.ColorToken.muted)
                 .frame(width: 8, height: 8)
             Text(support.isSending ? "Benchmarking…" : "Benchmark finished")
                 .font(IDEAppearance.Typography.caption)

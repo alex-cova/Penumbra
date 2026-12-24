@@ -302,7 +302,7 @@ struct IDEAIChangesTab: View {
                 .font(IDEAppearance.Typography.monoSmall)
                 .padding(.horizontal, IDEAppearance.Spacing.sm)
                 .padding(.vertical, IDEAppearance.Spacing.xs + 2)
-                .background(selectedPath == file.path ? IDEAppearance.ColorToken.selection : Color.clear)
+                .background(IDERowFill(isSelected: selectedPath == file.path))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

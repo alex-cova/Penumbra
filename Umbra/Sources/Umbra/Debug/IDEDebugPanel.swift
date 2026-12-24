@@ -470,7 +470,7 @@ private struct IDEDebugMemoryView: View {
                             let diff = diffs[entry.className] ?? 0
                             Text(diff == 0 ? "" : (diff > 0 ? "+\(diff)" : "\(diff)"))
                                 .font(IDEAppearance.Typography.monoSmall)
-                                .foregroundStyle(diff > 0 ? Color.orange : IDEAppearance.ColorToken.muted)
+                                .foregroundStyle(diff > 0 ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.muted)
                         }
                         .width(min: 50, ideal: 70, max: 100)
                     }

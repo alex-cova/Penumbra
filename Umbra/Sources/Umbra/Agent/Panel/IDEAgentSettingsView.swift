@@ -97,7 +97,7 @@ struct IDEAgentSettingsView: View {
                             .font(IDEAppearance.Typography.body)
                             .padding(.horizontal, IDEAppearance.Spacing.sm)
                             .frame(minHeight: 30)
-                            .background(category == item ? IDEAppearance.ColorToken.tabActive : .clear,
+                            .background(category == item ? IDEAppearance.ColorToken.frameFill : .clear,
                                         in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.control))
                             .contentShape(Rectangle())
                         }

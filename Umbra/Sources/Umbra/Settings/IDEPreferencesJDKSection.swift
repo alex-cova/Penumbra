@@ -131,7 +131,7 @@ private struct IDEJDKSettingsRow: View {
                             .font(IDEAppearance.Typography.caption)
                             .padding(.horizontal, IDEAppearance.Spacing.compact)
                             .padding(.vertical, IDEAppearance.Spacing.hairline)
-                            .background(IDEAppearance.ColorToken.card, in: Capsule())
+                            .background(IDEAppearance.ColorToken.frameFill, in: Capsule())
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
                     }
                 }

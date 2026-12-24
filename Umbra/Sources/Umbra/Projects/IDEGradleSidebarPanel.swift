@@ -567,7 +567,7 @@ private struct IDEGradleTreeRowView<Menu: View>: View {
                 // Not a Button: the row's simultaneous tap (`onSelect`) already toggles disclosure
                 // rows, so a Button here fired both and the row collapsed as it expanded.
                 IDEDisclosureChevron(isExpanded: row.isExpanded, size: 10, width: 12)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(width: 12, height: 16)
                     .contentShape(Rectangle())
             } else {
@@ -586,7 +586,7 @@ private struct IDEGradleTreeRowView<Menu: View>: View {
             if let detail = node.detail, !detail.isEmpty {
                 Text(detail)
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted.opacity(0.85))
+                    .foregroundStyle(isSelected ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.muted.opacity(0.85))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
@@ -596,7 +596,7 @@ private struct IDEGradleTreeRowView<Menu: View>: View {
         .padding(.leading, CGFloat(row.depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
-        .background(background)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .opacity(isTask && isRunDisabled && !isRunning ? 0.45 : 1)
         .onTapGesture(count: 2, perform: onActivate)
@@ -609,14 +609,9 @@ private struct IDEGradleTreeRowView<Menu: View>: View {
         .contextMenu { menu() }
     }
 
-    private var background: Color {
-        if isSelected { return IDEAppearance.ColorToken.selection }
-        return Color.clear
-    }
-
     private var titleColor: Color {
         switch node.kind {
-        case .unresolved, .unresolvedGroup: IDEAppearance.ColorToken.error
+        case .unresolved, .unresolvedGroup: IDEAppearance.ColorToken.row(\.error, isSelected: isSelected)
         default: IDEAppearance.ColorToken.foreground
         }
     }

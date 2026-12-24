@@ -42,7 +42,7 @@ struct IDEACPAdapterStatusView: View {
                  ? "Security update \(available) is available. The installed version has a published advisory."
                  : "Update \(available) is available.")
                 .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(security ? Color.orange : IDEAppearance.ColorToken.muted)
+                .foregroundStyle(security ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.muted)
                 .accessibilityIdentifier(IDEACPAccessibility.status(state.entry.id))
                 .ideAnnounces(security
                     ? "Security update \(available) is available for \(state.entry.name)."
@@ -55,7 +55,7 @@ struct IDEACPAdapterStatusView: View {
         case .notInstalled:
             Text(state.checkError?.localizedDescription ?? "Not installed.")
                 .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(state.checkError == nil ? IDEAppearance.ColorToken.muted : Color.orange)
+                .foregroundStyle(state.checkError == nil ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.warning)
                 .accessibilityIdentifier(IDEACPAccessibility.status(state.entry.id))
         case .disabled:
             Text("Disabled")

@@ -105,7 +105,15 @@ struct IDESourceControlChangeRow: View {
     }
 
     private var letterColor: Color {
-        switch IDEGitLetterTint.tint(forLetter: presentation.letter) {
+        IDEGitLetterTint.tint(forLetter: presentation.letter).color(isSelected: isSelected)
+    }
+}
+
+extension IDEGitLetterTint {
+    /// The colour of a status letter in a row, the same in every list of changed files.
+    @MainActor
+    func color(isSelected: Bool) -> Color {
+        switch self {
         case .added: IDEAppearance.ColorToken.row(\.gitAdded, isSelected: isSelected)
         case .modified: IDEAppearance.ColorToken.row(\.gitModified, isSelected: isSelected)
         case .deleted: IDEAppearance.ColorToken.row(\.error, isSelected: isSelected)

@@ -151,7 +151,7 @@ private struct IDEGeneratePromptView: View {
         HStack(spacing: IDEAppearance.Spacing.xs, content: content)
             .padding(.horizontal, IDEAppearance.Spacing.xs)
             .padding(.vertical, IDEAppearance.Spacing.xs)
-            .background(highlighted ? IDEAppearance.ColorToken.selection : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .background { IDERowFill(isSelected: highlighted).clipShape(.rect(cornerRadius: IDEAppearance.Radius.selection)) }
             .contentShape(Rectangle())
     }
 

@@ -10,6 +10,11 @@ motion from it; a deliberate literal ends with `// token-exempt: <why>`.
 | Secondary text | `ColorToken.muted`, never `.secondary` |
 | Outcome colours | `success`, `warning`, `error` (`success` and `warning` are new) |
 | Git state | `gitAdded`, `gitModified`, `gitUntracked`, `gitConflict`; not for warnings |
+| Fills | `panelFill` on a panel (selected tab, well, chip), `frameFill` on the window frame and Settings pages. `tabActive` is only for the editor's tab bar, `card` for things that float |
+| Hover and press | `controlHover` for rows; `hoverWash` and `pressedWash` for buttons and status items, which sit on several surfaces |
+| List rows | `IDERowFill` for selection and hover (grey in an inactive window), `ColorToken.row(_:isSelected:)` for the row's secondary and status colours |
+| Icon buttons | `IDEIconButton`, `IDEIconMenu`. Do not add an opacity for the disabled state: they draw it |
+| Tabs in a strip | `IDEChromeTabItem`, or `IDETabTitle` for the title, which keeps one width when selected |
 | Categories (tool icons) | `PaletteIcon.Tint`: one named palette, not status colours |
 | Sheets with settings | `IDESettingsSection`, `IDESettingsRow`, `IDESettingsToggle`, `IDESettingsPicker` |
 | Empty states | `IDEEmptyState` |
@@ -19,6 +24,7 @@ motion from it; a deliberate literal ends with `// token-exempt: <why>`.
 ## Themes
 Four UI schemes: Umbra, Visual Studio Dark, Umbra Light, ReSharper Day. Editor themes are separate.
 - Secondary text is at least 4.5:1 on panels, the editor and the sidebar in every scheme (`IDEMatchSystemAppearanceTests`).
+- Git, root-folder and error colours are at least 4.5:1 on a panel, and every row colour is on the selection too (`IDEVisualTokenTests`).
 - **Match System** switches one light and one dark pair (UI and editor). It is off until chosen.
 - **Increase Contrast** strengthens text and edges in the interface as well as in the editor.
 - Menus, alerts and file panels take the scheme's brightness (`IDESystemAppearance`).

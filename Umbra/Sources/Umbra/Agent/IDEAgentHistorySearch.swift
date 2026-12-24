@@ -132,14 +132,14 @@ struct IDEAgentHistoryPopover: View {
                         .lineLimit(1)
                     Text(detail(summary, isOpen: isOpen))
                         .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+            .background(IDERowFill(isSelected: isSelected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

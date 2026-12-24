@@ -57,7 +57,7 @@ struct IDEAgentSchedulesSheet: View {
                 Spacer()
                 Text(schedule.mode.title)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(schedule.mode == .auto ? Color.orange : IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(schedule.mode == .auto ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.muted)
             }
             Text(timing(schedule))
                 .font(IDEAppearance.Typography.caption)

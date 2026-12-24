@@ -41,7 +41,7 @@ struct IDEAgentSuggestionList: View {
         HStack(spacing: IDEAppearance.Spacing.sm) {
             Image(systemName: suggestion.icon)
                 .font(.system(size: IDEAppearance.IconSize.toolbarGlyph))
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .frame(width: 16)
             Text(suggestion.title)
                 .font(IDEAppearance.Typography.body)
@@ -51,7 +51,7 @@ struct IDEAgentSuggestionList: View {
             if let detail = suggestion.detail {
                 Text(detail)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -59,7 +59,7 @@ struct IDEAgentSuggestionList: View {
         }
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .frame(height: Self.rowHeight)
-        .background(isSelected ? IDEAppearance.ColorToken.controlHover : .clear)
+        .background(IDERowFill(isSelected: isSelected))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

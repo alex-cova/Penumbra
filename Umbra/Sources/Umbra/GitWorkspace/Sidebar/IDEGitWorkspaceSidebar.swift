@@ -36,14 +36,14 @@ struct IDEGitWorkspaceSidebar: View {
                         if let count = count(for: destination), count > 0 {
                             Text("\(count)")
                                 .font(IDEAppearance.Typography.caption)
-                                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                                .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: selected))
                         }
                     }
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(selected ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted)
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
                     .frame(height: 26)
-                    .background(selected ? IDEAppearance.ColorToken.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background { IDERowFill(isSelected: selected).clipShape(.rect(cornerRadius: IDEAppearance.Radius.control)) }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -160,7 +160,7 @@ struct IDEGitWorkspaceSidebar: View {
             }
         }
         .overlay {
-            if dropTarget == node.id { RoundedRectangle(cornerRadius: 4).stroke(IDEAppearance.ColorToken.accent, lineWidth: 1.5) }
+            if dropTarget == node.id { RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection).stroke(IDEAppearance.ColorToken.accent, lineWidth: 1.5) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel(node))
@@ -202,9 +202,9 @@ struct IDEGitWorkspaceSidebar: View {
 
     private func tint(for node: IDEGitRefNode) -> Color {
         switch node.kind {
-        case .localBranch: node.isCurrent ? IDEAppearance.ColorToken.accent : Color(red: 0.25, green: 0.72, blue: 0.55)
-        case .remoteBranch: Color(red: 0.4, green: 0.6, blue: 0.95)
-        case .tag: Color(red: 0.85, green: 0.65, blue: 0.2)
+        case .localBranch: node.isCurrent ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.gitAdded
+        case .remoteBranch: IDEAppearance.ColorToken.accent
+        case .tag: IDEAppearance.ColorToken.warning
         default: IDEAppearance.ColorToken.muted
         }
     }

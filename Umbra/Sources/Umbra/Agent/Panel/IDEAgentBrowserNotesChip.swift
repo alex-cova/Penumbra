@@ -22,7 +22,7 @@ struct IDEAgentBrowserNotesChip: View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             Image(systemName: "pin.fill")
                 .font(.system(size: IDEAppearance.IconSize.toolbarGlyph - 2))
-                .foregroundStyle(isAttached ? Color.orange : IDEAppearance.ColorToken.muted)
+                .foregroundStyle(isAttached ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.muted)
             Button(action: show) {
                 Text(title)
                     .font(IDEAppearance.Typography.caption)
