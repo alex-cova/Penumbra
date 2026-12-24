@@ -171,7 +171,7 @@ final class IDESwiftInstrumentationTests: XCTestCase, @unchecked Sendable {
         try "func fib(_ n: Int) -> Int { n < 2 ? n : fib(n - 1) + fib(n - 2) }\nprint(fib(38))\n".write(to: source, atomically: true, encoding: .utf8)
         let binary = directory.appendingPathComponent("spin")
         let compile = try await runXcrun(["swiftc", "-g", "-O", source.path, "-o", binary.path], timeout: .seconds(120))
-        try XCTSkipIf(!compile.exit.succeeded, "swiftc could not build the sample program: \(compile.stderr.text)")
+        guard compile.exit.succeeded else { throw TestFailure("swiftc could not build the sample program: \(compile.stderr.text)") }
 
         let trace = directory.appendingPathComponent("spin.trace")
         let recorded = try await runXcrun(SwiftProfileCommand.recordArguments(trace: trace, executable: binary), timeout: .seconds(180))

@@ -107,7 +107,7 @@ final class TextViewFocusModeTests: XCTestCase {
                                         languageProvider: MarkdownLanguageProvider(),
                                         parsePolicy: .eager))
         textView.layoutIfNeeded()
-        try XCTSkipUnless(textView.isSyntaxTreeReady, "markdown tree not ready")
+        guard textView.isSyntaxTreeReady else { throw TestFailure("markdown tree not ready") }
         textView.isFocusModeEnabled = true
 
         let expected = "```json\n{\n  \"a\": 1,\n  \"b\": 2\n}\n```"
@@ -330,7 +330,7 @@ final class TextViewFocusModeTests: XCTestCase {
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.3)
         textView.layoutIfNeeded()
-        try XCTSkipUnless(textView.isSyntaxTreeReady, "markdown tree not ready")
+        guard textView.isSyntaxTreeReady else { throw TestFailure("markdown tree not ready") }
         textView.isFocusModeEnabled = true
         textView.selectedRange = NSRange(location: 2, length: 0)
         textView.layoutIfNeeded()
@@ -369,7 +369,7 @@ final class TextViewFocusModeTests: XCTestCase {
             textView.layoutIfNeeded()
             pumpMainRunLoop(for: 0.3)
             textView.layoutIfNeeded()
-            try XCTSkipUnless(textView.isSyntaxTreeReady, "markdown tree not ready")
+            guard textView.isSyntaxTreeReady else { throw TestFailure("markdown tree not ready") }
             textView.isFocusModeEnabled = true
             let anchor = (doc as NSString).range(of: testCase.after, options: .backwards)
             textView.selectedRange = NSRange(location: anchor.upperBound, length: 0)
@@ -404,7 +404,8 @@ final class TextViewFocusModeTests: XCTestCase {
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.3)
         textView.layoutIfNeeded()
-        try XCTSkipUnless(textView.isMetalRenderingActive, "Metal rendering did not activate")
+        try XCTSkipUnless(MetalContext.isAvailable, "Metal is not available")
+        guard textView.isMetalRenderingActive else { throw TestFailure("Metal rendering did not activate") }
         textView.isFocusModeEnabled = true
         let end = (doc as NSString).range(of: "a while.").upperBound
         textView.selectedRange = NSRange(location: end, length: 0)
@@ -472,7 +473,8 @@ final class TextViewFocusModeTests: XCTestCase {
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.5)
         textView.layoutIfNeeded()
-        try XCTSkipUnless(textView.isMetalRenderingActive, "Metal rendering did not activate")
+        try XCTSkipUnless(MetalContext.isAvailable, "Metal is not available")
+        guard textView.isMetalRenderingActive else { throw TestFailure("Metal rendering did not activate") }
         textView.isFocusModeEnabled = true
         textView.selectedRange = NSRange(location: (doc as NSString).range(of: "## ✨ Feature").upperBound, length: 0)
         textView.layoutIfNeeded()
@@ -513,7 +515,7 @@ final class TextViewFocusModeTests: XCTestCase {
             textView.layoutIfNeeded()
             pumpMainRunLoop(for: 0.3)
             textView.layoutIfNeeded()
-            try XCTSkipUnless(textView.isSyntaxTreeReady, "markdown tree not ready")
+            guard textView.isSyntaxTreeReady else { throw TestFailure("markdown tree not ready") }
             textView.isFocusModeEnabled = true
             let anchor = (doc as NSString).range(of: after)
             textView.selectedRange = NSRange(location: anchor.upperBound, length: 0)
@@ -547,7 +549,7 @@ final class TextViewFocusModeTests: XCTestCase {
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.3)
         textView.layoutIfNeeded()
-        try XCTSkipUnless(textView.isSyntaxTreeReady, "markdown tree not ready")
+        guard textView.isSyntaxTreeReady else { throw TestFailure("markdown tree not ready") }
 
         func location(of word: String) -> Int {
             (textView.text as NSString).range(of: word).location

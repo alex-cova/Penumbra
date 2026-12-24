@@ -329,7 +329,7 @@ final class ExternalFileChangesTests: XCTestCase, @unchecked Sendable {
             try await Task.sleep(for: .milliseconds(50))
         }
         guard host.textView.text == "second\n" else {
-            throw XCTSkip("No FSEvents callback observed in this xctest host process within the timeout.")
+            throw TestFailure("No FSEvents callback observed in this xctest host process within the timeout.")
         }
     }
 }

@@ -50,9 +50,9 @@ extension XCTestCase {
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.3)
         textView.layoutIfNeeded()
-        try XCTSkipUnless(textView.isSyntaxTreeReady, "syntax tree not ready")
+        guard textView.isSyntaxTreeReady else { throw TestFailure("syntax tree not ready") }
         if metal {
-            try XCTSkipUnless(textView.isMetalRenderingActive, "Metal rendering did not activate")
+            guard textView.isMetalRenderingActive else { throw TestFailure("Metal rendering did not activate") }
         }
         textView.isFocusModeEnabled = focusMode
         if let anchor {

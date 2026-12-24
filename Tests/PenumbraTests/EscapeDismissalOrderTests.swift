@@ -144,7 +144,7 @@ final class EscapeDismissalOrderTests: XCTestCase {
         // The built-in action list may open a popup too; this case is about the layers below it.
         controller.dismissCompletion()
         XCTAssertFalse(controller.isShowingCompletion)
-        try XCTSkipUnless(controller.hasInlineSuggestion, "closing the popup also closed the suggestion")
+        guard controller.hasInlineSuggestion else { throw TestFailure("closing the popup also closed the suggestion") }
         let typed = textView.text
 
         pressEscape(in: textView)
@@ -169,7 +169,7 @@ final class EscapeDismissalOrderTests: XCTestCase {
         // popup is requested explicitly and the test stops if the editor does not offer one.
         textView.insertText(".")
         await waitForCondition("the completion popup", timeout: 1.5) { controller.isShowingCompletion }
-        try XCTSkipUnless(controller.isShowingCompletion, "the editor shows no popup with several carets")
+        guard controller.isShowingCompletion else { throw TestFailure("the editor shows no popup with several carets") }
         let carets = textView.selectedRanges.count
         XCTAssertGreaterThan(carets, 1)
 
