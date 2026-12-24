@@ -47,6 +47,8 @@ public actor LSPDocumentSyncService {
     }
 
     public func notifyFullChange(_ document: Document, version: Int) async {
+        // Edits still waiting describe the text before this one, so they go first.
+        await flush()
         await handlers.onFullChange(document, version)
     }
 
@@ -76,16 +78,19 @@ public actor LSPDocumentSyncService {
         await handlers.onClose(documentID)
     }
 
+    /// The first edit starts the interval and the ones after it join its batch, so typing without a
+    /// pause still reaches the server once per interval.
     private func scheduleFlush() {
-        task?.cancel()
+        guard task == nil else { return }
+        let interval = batchIntervalNanoseconds
         task = Task { [weak self] in
-            guard let self else { return }
-            try? await Task.sleep(nanoseconds: self.batchIntervalNanoseconds)
-            await self.flush()
+            try? await Task.sleep(nanoseconds: interval)
+            await self?.flush()
         }
     }
 
     private func flush() async {
+        task = nil
         guard !pending.isEmpty else {
             return
         }
