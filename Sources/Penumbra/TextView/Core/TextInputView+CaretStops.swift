@@ -71,12 +71,20 @@ extension TextInputView {
         guard delegate?.textInputViewIsEditable(self) ?? true else {
             return
         }
-        timedUndoManager.performUndoStep {
-            // Undone last: the carets go back to where they were, not to the line ends they were moved to.
-            let original = multiSelectionController.current
-            timedUndoManager.registerUndo(withTarget: self) { $0.restoreSelections(original) }
+        performUndoStepRestoringSelections {
             applyMappedSelections(carets, notifyDelegate: false)
             insertText(lineEndings.symbol)
+        }
+    }
+
+    /// Runs a command that moves the carets before it edits as one undo step. Undo puts the selections back
+    /// to what they are now, not to where the command moved them.
+    func performUndoStepRestoringSelections(_ body: () -> Void) {
+        timedUndoManager.performUndoStep {
+            let original = multiSelectionController.current
+            // Registered first, so undone last.
+            timedUndoManager.registerUndo(withTarget: self) { $0.restoreSelections(original) }
+            body()
         }
     }
 }

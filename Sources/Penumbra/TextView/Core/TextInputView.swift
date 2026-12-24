@@ -1112,9 +1112,9 @@ final class TextInputView: EditorView {
     /// method is still composing and a host's own edits are not: they go in as they are, without
     /// closing a pair, skipping a closer or closing a tag.
     private(set) var isInsertingTypedText = false
-    /// The carets the last keystroke at several carets left behind. The next one joins its undo step
-    /// only if the carets are still there.
-    private var caretsAfterMultiCaretTyping: SelectionSet?
+    /// The carets the last keystroke at several carets left behind, and the undo group it is in. The next
+    /// one joins that group only if the carets are still there.
+    private var multiCaretTyping: (carets: SelectionSet, group: Int)?
 
     // MARK: - Private
     var languageMode: InternalLanguageMode = PlainTextInternalLanguageMode() {
@@ -3869,7 +3869,8 @@ extension TextInputView {
             return
         }
         let snapped = snappingToScalarBoundaries(indexedRange.range.nonNegativeLength)
-        guard shouldChangeText(in: snapped, replacementText: preparedText) else {
+        // Replacing nothing with nothing would only leave an undo step that does nothing.
+        guard snapped.length > 0 || !preparedText.isEmpty, shouldChangeText(in: snapped, replacementText: preparedText) else {
             return
         }
         replaceText(in: snapped, with: preparedText)
@@ -4424,10 +4425,10 @@ extension TextInputView {
         if selectionsAfterUndo == nil, selectedRangeAfterUndo == nil, multiSelectionController.hasMultipleSelections {
             selectionsAfterUndo = multiSelectionController.current
         }
-        if caretsAfterMultiCaretTyping != nil {
+        if let typing = multiCaretTyping {
             // Back to one caret: what is typed there is not part of the step typed at all of them.
-            caretsAfterMultiCaretTyping = nil
-            if !timedUndoManager.isUndoing, !timedUndoManager.isRedoing {
+            multiCaretTyping = nil
+            if typing.group == timedUndoManager.groupNumber, !timedUndoManager.isUndoing, !timedUndoManager.isRedoing {
                 timedUndoManager.endUndoGrouping()
             }
         }
@@ -4491,7 +4492,7 @@ extension TextInputView {
                 return
             }
             applyMultiCaretInsertions(plans, at: editRanges, originalSelections: originalSelections)
-            caretsAfterMultiCaretTyping = multiSelectionController.current
+            multiCaretTyping = (multiSelectionController.current, timedUndoManager.groupNumber)
             return
         }
         guard editRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: text) }) else {
@@ -4513,7 +4514,7 @@ extension TextInputView {
         // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         if isInsertingTypedText {
-            caretsAfterMultiCaretTyping = multiSelectionController.current
+            multiCaretTyping = (multiSelectionController.current, timedUndoManager.groupNumber)
         }
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
@@ -4526,7 +4527,7 @@ extension TextInputView {
     /// Typing and deleting single characters at several carets group like they do at one: until a pause, or
     /// until the carets are somewhere else.
     private func beginMultiCaretUndoGrouping(joiningTyping: Bool) {
-        if joiningTyping, let caretsAfterMultiCaretTyping, caretsAfterMultiCaretTyping == multiSelectionController.current {
+        if joiningTyping, let multiCaretTyping, multiCaretTyping.carets == multiSelectionController.current {
             timedUndoManager.beginUndoGrouping()
         } else {
             timedUndoManager.beginIsolatedUndoGrouping()
@@ -4753,7 +4754,7 @@ extension TextInputView {
         // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         if deletesSingleCharacters {
-            caretsAfterMultiCaretTyping = multiSelectionController.current
+            multiCaretTyping = (multiSelectionController.current, timedUndoManager.groupNumber)
         }
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
@@ -5032,17 +5033,21 @@ extension TextInputView {
             return
         }
         let primaryIndex = multiSelectionController.hasMultipleSelections ? multiSelectionController.primaryIndex : 0
-        timedUndoManager.beginIsolatedUndoGrouping()
-        // Bottom-to-top, so an insertion never moves one still to be made.
-        for job in edits.sorted(by: { $0.location > $1.location }) {
-            replaceText(in: NSRange(location: job.location, length: 0),
-                        with: job.text,
-                        selectedRangesAfterUndo: originalSelections,
-                        primaryIndexAfterUndo: primaryIndex,
-                        undoActionName: "Complete Statement",
-                        updateSelection: false)
+        func insertCompletions() {
+            // Bottom-to-top, so an insertion never moves one still to be made.
+            for job in edits.sorted(by: { $0.location > $1.location }) {
+                replaceText(in: NSRange(location: job.location, length: 0),
+                            with: job.text,
+                            selectedRangesAfterUndo: originalSelections,
+                            primaryIndexAfterUndo: primaryIndex,
+                            undoActionName: "Complete Statement",
+                            updateSelection: false)
+            }
         }
         if preservingCaretInsideParens {
+            timedUndoManager.endUndoGrouping()
+            insertCompletions()
+            timedUndoManager.endUndoGrouping()
             var carets: [NSRange] = []
             var shift = 0
             for job in jobs {
@@ -5055,48 +5060,48 @@ extension TextInputView {
             if let primary = selection {
                 selectionAnchor = primary.location
             }
-            timedUndoManager.endUndoGrouping()
             return
         }
-        var placed: [(caret: Int, lineBreak: Int, separates: Bool)] = []
-        var shift = 0
-        for job in jobs {
-            let appended = (job.text as NSString).length
-            let caret = job.caretFromInsertion.map { max(0, job.location + shift + $0) } ?? job.lineEnd + shift + appended
-            let lineBreak = job.lineBreakFromInsertion.map { max(0, job.location + shift + $0) } ?? caret
-            placed.append((caret, lineBreak, lineBreak != caret))
-            shift += appended
-        }
-        if placed.allSatisfy({ !$0.separates }) {
-            applyMappedSelections(placed.map { NSRange(location: $0.caret, length: 0) }, notifyDelegate: false)
+        performUndoStepRestoringSelections {
+            insertCompletions()
+            var placed: [(caret: Int, lineBreak: Int, separates: Bool)] = []
+            var shift = 0
+            for job in jobs {
+                let appended = (job.text as NSString).length
+                let caret = job.caretFromInsertion.map { max(0, job.location + shift + $0) } ?? job.lineEnd + shift + appended
+                let lineBreak = job.lineBreakFromInsertion.map { max(0, job.location + shift + $0) } ?? caret
+                placed.append((caret, lineBreak, lineBreak != caret))
+                shift += appended
+            }
+            if placed.allSatisfy({ !$0.separates }) {
+                applyMappedSelections(placed.map { NSRange(location: $0.caret, length: 0) }, notifyDelegate: false)
+                if let primary = selection {
+                    selectionAnchor = primary.location
+                }
+                insertText(lineEndings.symbol)
+                return
+            }
+            // The caret stays in an empty `()` while the `{}` still splits on its own line break.
+            var delta = 0
+            var finalCarets: [NSRange] = []
+            for item in placed {
+                let breakAt = item.lineBreak + delta
+                let caretAt = item.caret + delta
+                let lengthBefore = stringView.length
+                selection = NSRange(location: breakAt, length: 0)
+                insertText(lineEndings.symbol)
+                if item.separates {
+                    finalCarets.append(NSRange(location: caretAt, length: 0))
+                } else {
+                    finalCarets.append(selection ?? NSRange(location: breakAt, length: 0))
+                }
+                delta += stringView.length - lengthBefore
+            }
+            applySelectedRanges(finalCarets, primaryIndex: primaryIndex, notifyDelegate: false)
             if let primary = selection {
                 selectionAnchor = primary.location
             }
-            insertText(lineEndings.symbol)
-            timedUndoManager.endUndoGrouping()
-            return
         }
-        // The caret stays in an empty `()` while the `{}` still splits on its own line break.
-        var delta = 0
-        var finalCarets: [NSRange] = []
-        for item in placed {
-            let breakAt = item.lineBreak + delta
-            let caretAt = item.caret + delta
-            let lengthBefore = stringView.length
-            selection = NSRange(location: breakAt, length: 0)
-            insertText(lineEndings.symbol)
-            if item.separates {
-                finalCarets.append(NSRange(location: caretAt, length: 0))
-            } else {
-                finalCarets.append(selection ?? NSRange(location: breakAt, length: 0))
-            }
-            delta += stringView.length - lengthBefore
-        }
-        applySelectedRanges(finalCarets, primaryIndex: primaryIndex, notifyDelegate: false)
-        if let primary = selection {
-            selectionAnchor = primary.location
-        }
-        timedUndoManager.endUndoGrouping()
     }
 
     /// Lines above `row` that still belong to the caret line's statement, oldest first.
@@ -5257,7 +5262,8 @@ extension TextInputView {
             }
             deleteRanges.append(NSRange(location: start, length: end - start))
         }
-        guard deleteRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: "") }) else {
+        guard deleteRanges.contains(where: { $0.length > 0 }),
+              deleteRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: "") }) else {
             return
         }
         timedUndoManager.beginIsolatedUndoGrouping()
@@ -5487,6 +5493,7 @@ extension TextInputView {
         let groups = contiguousRowGroups(in: originalSelections)
         let service = LineSortService(stringView: stringView, lineManager: lineManager, lineEndingSymbol: lineEndings.symbol)
         let operations = groups.compactMap { make(service, $0) }
+            .filter { stringView.substring(in: $0.range) != $0.replacement }
         guard !operations.isEmpty,
               operations.allSatisfy({ shouldChangeText(in: $0.range, replacementText: $0.replacement) }) else {
             return
@@ -6070,8 +6077,8 @@ extension TextInputView {
         guard !joinsByRow.isEmpty else { return }
 
         let service = JoinLinesService(stringView: stringView, lineManager: lineManager)
+        // The first join opens the step, so joining nothing leaves none.
         timedUndoManager.endUndoGrouping()
-        timedUndoManager.beginUndoGrouping()
 
         // Process top-to-bottom, shifting each later start row up by the joins already done
         // above it; record each caret target as (row, column) to resolve once at the end.
