@@ -49,6 +49,9 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
             clock = ManualDebounceTimer()
             workspace = IDEWorkspace(databaseSupport: IDEDatabaseSupport(), debounceTimer: clock.timer)
             workspace.bootstrap()
+            // Idle autosave runs on the real clock: on a slow machine it would save in the middle of a
+            // scenario and be counted as the cost of typing.
+            workspace.autosave.settings = { .init(isEnabled: false) }
             return url
         }
         let finish: @MainActor (URL) async throws -> Void = { url in
