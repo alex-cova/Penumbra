@@ -58,7 +58,9 @@ public extension Keymap {
                 continue
             }
             if entry.command == "-" {
-                if action(for: stroke) == nil { report(.nothingToRemove) } else { unbind(stroke) }
+                // The presets bind the bracket keys by position; `keybindings.json` names them.
+                let bound = [stroke, stroke.withBracketsByKeyCode].filter { self.action(for: $0) != nil }
+                if bound.isEmpty { report(.nothingToRemove) } else { bound.forEach { unbind($0) } }
                 continue
             }
             let action = EditorActionID(entry.command)
@@ -78,5 +80,19 @@ public extension Keymap {
             bind(stroke, to: action)
         }
         return issues
+    }
+}
+
+private extension KeyStroke {
+    /// The same stroke with `[` and `]` as the key codes the presets use for them.
+    var withBracketsByKeyCode: KeyStroke {
+        let chords = chords.map { chord in
+            switch chord.key {
+            case .character("["): KeyChord(code: 0x21, chord.modifiers)
+            case .character("]"): KeyChord(code: 0x1E, chord.modifiers)
+            default: chord
+            }
+        }
+        return chords.count == 2 ? KeyStroke(chords[0], chords[1]) : KeyStroke(chords[0])
     }
 }
