@@ -227,7 +227,6 @@ struct IDEGitChangePresentation: Equatable, Sendable {
         }
     }
 
-    /// The row title. A rename or copy names both paths.
     /// VoiceOver name of a file in a commit, stash or comparison, where only a colored letter shows
     /// what happened to it.
     static func spoken(_ code: Character, path: String, from oldPath: String? = nil) -> String {
@@ -236,6 +235,7 @@ struct IDEGitChangePresentation: Equatable, Sendable {
         return "\(change.noun), \(path)"
     }
 
+    /// The row title. A rename or copy names both paths.
     func title(path: String) -> String {
         if let fromPath, !fromPath.isEmpty {
             return "\(fromPath) → \(path)"
