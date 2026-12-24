@@ -147,7 +147,12 @@ extension IDEAuditProbe {
         case "matchSystem":
             workspace.preferences.matchesSystemAppearance = argument == "on"
         case "settings":
-            if !argument.isEmpty { workspace.requestedSettingsDomain = IDEPreferencesDomain(id: argument, title: "", symbol: "") }
+            // The real page, not a stand-in with the same id: the page draws its title from it.
+            if !argument.isEmpty {
+                workspace.requestedSettingsDomain = IDEPreferencesDomain
+                    .ordered(with: IDELanguageModules.preferencePanes.map(\.domain) + [.inlayHints])
+                    .first { $0.id == argument }
+            }
             workspace.showSettings()
             await waitForSettings()
         case "markdownPreview":
