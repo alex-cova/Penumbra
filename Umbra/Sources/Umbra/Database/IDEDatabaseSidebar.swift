@@ -484,7 +484,7 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
             if row.canDisclose {
                 Button(action: onToggle) {
                     IDEDisclosureChevron(isExpanded: row.isExpanded, size: 10, width: 12)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .frame(width: 12, height: 16)
                 }
                 .buttonStyle(.plain)
@@ -494,7 +494,7 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
             }
             Image(systemName: row.systemImage)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(row.isAccent ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.muted)
+                .foregroundStyle(row.isAccent ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .frame(width: 14)
             Text(row.title)
                 .font(IDEAppearance.Typography.caption)
@@ -504,21 +504,21 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
             if !detail.isEmpty {
                 Text(detail)
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if isFavorite { Image(systemName: "star.fill").foregroundStyle(IDEAppearance.ColorToken.muted).accessibilityHidden(true) }
+            if isFavorite { Image(systemName: "star.fill").foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected)).accessibilityHidden(true) }
             if row.isProduction {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(IDEAppearance.ColorToken.error)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.error, isSelected: isSelected))
                     .help("Production")
                     .accessibilityHidden(true)
             }
             if let status = row.status {
                 Image(systemName: status == "Connected" ? "circle.fill" : (status == "Connecting" ? "circle.dotted" : "circle"))
                     .font(.system(size: 8))
-                    .foregroundStyle(status == "Connected" ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(status == "Connected" ? IDEAppearance.ColorToken.row(\.success, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .help(status)
                     .accessibilityHidden(true)
             }
@@ -526,7 +526,7 @@ private struct IDEDatabaseTreeRow<Menu: View>: View {
         .padding(.leading, CGFloat(row.depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onActivate)

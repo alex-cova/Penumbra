@@ -142,7 +142,7 @@ struct IDEGitBranchPopup: View {
             run(action)
         } label: {
             HStack(spacing: IDEAppearance.Spacing.sm) {
-                Image(systemName: action.systemImage).frame(width: 16).foregroundStyle(IDEAppearance.ColorToken.muted)
+                Image(systemName: action.systemImage).frame(width: 16).foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 Text(action.title)
                 Spacer(minLength: 0)
             }
@@ -150,7 +150,7 @@ struct IDEGitBranchPopup: View {
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+            .background(IDERowFill(isSelected: isSelected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -200,20 +200,20 @@ struct IDEGitBranchPopup: View {
                 Image(systemName: branch.isCurrent ? "checkmark" : "arrow.triangle.branch")
                     .font(.system(size: 11))
                     .frame(width: 16)
-                    .foregroundStyle(branch.isCurrent ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(branch.isCurrent ? IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected) : IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 Text(branch.name).lineLimit(1).truncationMode(.middle)
                 if branch.upstreamIsGone {
-                    Text("gone").foregroundStyle(IDEAppearance.ColorToken.gitConflict)
+                    Text("gone").foregroundStyle(IDEAppearance.ColorToken.row(\.gitConflict, isSelected: isSelected))
                 }
                 Spacer(minLength: 0)
-                if branch.ahead > 0 { badge("↑\(branch.ahead)", IDEAppearance.ColorToken.gitAdded) }
-                if branch.behind > 0 { badge("↓\(branch.behind)", IDEAppearance.ColorToken.accent) }
+                if branch.ahead > 0 { badge("↑\(branch.ahead)", IDEAppearance.ColorToken.row(\.gitAdded, isSelected: isSelected)) }
+                if branch.behind > 0 { badge("↓\(branch.behind)", IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected)) }
             }
             .font(IDEAppearance.Typography.body)
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, 3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+            .background(IDERowFill(isSelected: isSelected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -231,18 +231,18 @@ struct IDEGitBranchPopup: View {
         } label: {
             HStack(spacing: IDEAppearance.Spacing.sm) {
                 Image(systemName: "tag").font(.system(size: 11)).frame(width: 16)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 Text(tag.name).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(String(tag.commit.prefix(7)))
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             }
             .font(IDEAppearance.Typography.body)
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, 3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+            .background(IDERowFill(isSelected: isSelected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

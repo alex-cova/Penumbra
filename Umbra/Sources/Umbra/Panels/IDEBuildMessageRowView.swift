@@ -39,13 +39,13 @@ struct IDEBuildMessageRowView: View {
                 if let task = message.task {
                     Text(task)
                         .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .lineLimit(1)
                 }
             }
             .padding(.horizontal, IDEAppearance.Spacing.md)
             .padding(.vertical, IDEAppearance.Spacing.tight)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
+            .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

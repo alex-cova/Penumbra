@@ -100,7 +100,7 @@ struct IDEProfilerHeader: View {
             if let title = session.baselineTitle {
                 IDEProfilerChip(
                     systemImage: "arrow.left.arrow.right",
-                    fill: IDEAppearance.ColorToken.gitModified.opacity(IDEAppearance.Opacity.tintWash),
+                    fill: IDEAppearance.ColorToken.warning.opacity(IDEAppearance.Opacity.tintWash),
                     removeLabel: "Stop comparing", onRemove: session.clearBaseline
                 ) {
                     baselineContent(title: title)
@@ -158,7 +158,7 @@ struct IDEProfilerHeader: View {
             Text("vs. \(title)").font(IDEAppearance.Typography.caption)
             if let notice = session.comparisonCompatibility?.message {
                 let blocking = session.comparisonCompatibility?.isIncompatible ?? false
-                let tone = blocking ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.gitModified
+                let tone = blocking ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.warning
                 Image(systemName: blocking ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(tone)
                     .accessibilityLabel(blocking ? "Cannot compare" : "Comparison warning")

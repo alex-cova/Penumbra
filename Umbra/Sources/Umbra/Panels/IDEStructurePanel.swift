@@ -149,7 +149,7 @@ private struct IDEStructureRowView: View {
                         .opacity(row.canExpand ? 1 : 0)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 .disabled(!row.canExpand)
                 .accessibilityLabel(row.isExpanded ? "Collapse" : "Expand")
 
@@ -167,7 +167,7 @@ private struct IDEStructureRowView: View {
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.tight)
-            .background(background)
+            .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -175,18 +175,6 @@ private struct IDEStructureRowView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.node.title)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var background: some View {
-        Group {
-            if isSelected {
-                IDEAppearance.ColorToken.tabActive
-            } else if isHovering {
-                IDEAppearance.ColorToken.controlHover
-            } else {
-                Color.clear
-            }
-        }
     }
 
     private var kindSymbol: String { row.node.kind.iconSystemName }

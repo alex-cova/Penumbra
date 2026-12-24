@@ -104,7 +104,7 @@ struct IDEGitCompareView: View {
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .accessibilityAddTraits(.isButton)
         .onTapGesture(count: 2) { open(file, comparison: comparison) }
@@ -149,18 +149,18 @@ struct IDEGitCompareView: View {
             HStack(spacing: IDEAppearance.Spacing.sm) {
                 Text(commit.shortHash)
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 Text(commit.subject).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(commit.author)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
             }
             .font(IDEAppearance.Typography.caption)
             .padding(.horizontal, IDEAppearance.Spacing.md)
             .padding(.vertical, 3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+            .background(IDERowFill(isSelected: isSelected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

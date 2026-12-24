@@ -278,13 +278,13 @@ private struct IDECoverageTreeRow<Menu: View>: View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             if row.canDisclose {
                 IDEDisclosureChevron(isExpanded: row.isExpanded, size: 10, width: 12)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             } else {
                 Spacer().frame(width: 12)
             }
             Image(systemName: row.depth == 0 ? "shippingbox" : "c.square")
                 .font(.system(size: IDEAppearance.IconSize.rowGlyph))
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
             Text(row.title)
                 .font(row.depth == 0 ? IDEAppearance.Typography.body.weight(.medium) : IDEAppearance.Typography.body)
                 .lineLimit(1)
@@ -298,7 +298,7 @@ private struct IDECoverageTreeRow<Menu: View>: View {
         .padding(.leading, CGFloat(row.depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.tight)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : Color.clear))
+        .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2, perform: onActivate)
@@ -340,7 +340,7 @@ struct IDECoverageBar: View {
     }
 
     private func color(_ percent: Int) -> Color {
-        percent >= 80 ? .green : (percent >= 50 ? .yellow : .red)
+        percent >= 80 ? IDEAppearance.ColorToken.success : (percent >= 50 ? IDEAppearance.ColorToken.warning : IDEAppearance.ColorToken.error)
     }
 }
 

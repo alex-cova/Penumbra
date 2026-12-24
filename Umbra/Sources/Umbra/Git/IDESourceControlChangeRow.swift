@@ -42,7 +42,10 @@ struct IDESourceControlChangeRow: View {
         .padding(.leading, IDEAppearance.Spacing.sm)
         .padding(.trailing, IDEAppearance.Spacing.xs)
         .padding(.vertical, IDEAppearance.Spacing.xxs)
-        .background(rowBackground, in: .rect(cornerRadius: IDEAppearance.Radius.selection))
+        .background {
+            IDERowFill(isSelected: isSelected, isHovering: isHovering)
+                .clipShape(.rect(cornerRadius: IDEAppearance.Radius.selection))
+        }
         .overlay {
             if showsFocus {
                 RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection)
@@ -68,7 +71,7 @@ struct IDESourceControlChangeRow: View {
             Button("Show Diff", action: onOpen)
             Button("Open File", action: onOpenFile)
             Divider()
-            Button("Discard Changes…", action: onRevert)
+            Button("Discard Changes…", role: .destructive, action: onRevert)
         }
         .padding(.horizontal, IDEAppearance.Spacing.xs)
     }
@@ -87,7 +90,7 @@ struct IDESourceControlChangeRow: View {
             if !detail.isEmpty {
                 Text(detail)
                     .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
                     .truncationMode(.head)
             }
@@ -101,24 +104,14 @@ struct IDESourceControlChangeRow: View {
         change.presentation(in: section)
     }
 
-    private var rowBackground: Color {
-        if isSelected {
-            return IDEAppearance.ColorToken.selection
-        }
-        if isHovering {
-            return IDEAppearance.ColorToken.controlHover
-        }
-        return .clear
-    }
-
     private var letterColor: Color {
         switch IDEGitLetterTint.tint(forLetter: presentation.letter) {
-        case .added: IDEAppearance.ColorToken.gitAdded
-        case .modified: IDEAppearance.ColorToken.gitModified
-        case .deleted: IDEAppearance.ColorToken.error
-        case .conflict: IDEAppearance.ColorToken.gitConflict
+        case .added: IDEAppearance.ColorToken.row(\.gitAdded, isSelected: isSelected)
+        case .modified: IDEAppearance.ColorToken.row(\.gitModified, isSelected: isSelected)
+        case .deleted: IDEAppearance.ColorToken.row(\.error, isSelected: isSelected)
+        case .conflict: IDEAppearance.ColorToken.row(\.gitConflict, isSelected: isSelected)
         case .ignored: IDEAppearance.ColorToken.gitIgnored
-        case .muted: IDEAppearance.ColorToken.muted
+        case .muted: IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected)
         }
     }
 }

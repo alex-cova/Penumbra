@@ -171,7 +171,7 @@ private struct IDEUsageRowView: View {
             HStack(alignment: .firstTextBaseline, spacing: IDEAppearance.Spacing.sm) {
                 Text("\((location.usage?.line ?? location.range.start.line) + 1)")
                     .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(minWidth: 36, alignment: .trailing)
                 preview
                     .lineLimit(1)
@@ -180,13 +180,13 @@ private struct IDEUsageRowView: View {
                 if location.usage?.isAmbiguous == true {
                     Text("?")
                         .font(IDEAppearance.Typography.monoSmall.weight(.bold))
-                        .foregroundStyle(IDEAppearance.ColorToken.gitModified)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.warning, isSelected: isSelected))
                         .help("Could not tell which overload or receiver this is; it may belong to a sibling")
                 }
                 if let kind = location.usage?.kindLabel {
                     Text(kind)
                         .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                         .padding(.horizontal, IDEAppearance.Spacing.compact)
                         .padding(.vertical, IDEAppearance.Spacing.hairline)
                         .background(IDEAppearance.ColorToken.controlHover)
@@ -196,7 +196,7 @@ private struct IDEUsageRowView: View {
             .padding(.leading, IDEAppearance.Spacing.xl)
             .padding(.trailing, IDEAppearance.Spacing.md)
             .padding(.vertical, IDEAppearance.Spacing.tight)
-            .background(isSelected ? IDEAppearance.ColorToken.selection : (isHovering ? IDEAppearance.ColorToken.controlHover : .clear))
+            .background(IDERowFill(isSelected: isSelected, isHovering: isHovering))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

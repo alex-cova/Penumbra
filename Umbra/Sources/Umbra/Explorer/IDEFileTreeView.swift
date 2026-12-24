@@ -565,7 +565,7 @@ private struct IDEFileTreeRow: View {
             if canDisclose {
                 Button(action: onToggle) {
                     IDEDisclosureChevron(isExpanded: isExpanded, size: 10, width: 12)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isExpanded ? "Collapse \(displayName)" : "Expand \(displayName)")
@@ -581,7 +581,7 @@ private struct IDEFileTreeRow: View {
             if gitStatus == .conflicted {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: IDEAppearance.IconSize.smallGlyph))
-                    .foregroundStyle(IDEAppearance.ColorToken.gitConflict)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.gitConflict, isSelected: isSelected))
                     .accessibilityHidden(true)
             }
 
@@ -601,7 +601,7 @@ private struct IDEFileTreeRow: View {
 
             if isUnsaved {
                 Circle()
-                    .fill(IDEAppearance.ColorToken.accent)
+                    .fill(IDEAppearance.ColorToken.row(\.accent, isSelected: isSelected))
                     .frame(width: IDEAppearance.Spacing.dirtyDotSize, height: IDEAppearance.Spacing.dirtyDotSize)
                     .accessibilityLabel("Unsaved changes")
             }
@@ -609,7 +609,7 @@ private struct IDEFileTreeRow: View {
         .padding(.leading, CGFloat(depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .accessibilityAddTraits(.isButton)
         .onTapGesture {
@@ -708,7 +708,7 @@ private struct IDEFileTreeRow: View {
         guard !needle.isEmpty, let range = name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) else {
             return Text(name).fontWeight(isOpen ? .semibold : .regular).foregroundStyle(foreground)
         }
-        return Text("\(Text(name[..<range.lowerBound]).foregroundStyle(foreground))\(Text(name[range]).fontWeight(.semibold).foregroundStyle(IDEAppearance.ColorToken.accent))\(Text(name[range.upperBound...]).foregroundStyle(foreground))")
+        return Text("\(Text(name[..<range.lowerBound]).foregroundStyle(foreground))\(Text(name[range]).fontWeight(.semibold).foregroundStyle(rowColor(\.accent)))\(Text(name[range.upperBound...]).foregroundStyle(foreground))")
     }
 
     private var iconName: String {
@@ -720,22 +720,31 @@ private struct IDEFileTreeRow: View {
         }
     }
 
+    private func rowColor(_ role: KeyPath<IDEUIColorScheme, UInt32>) -> Color {
+        IDEAppearance.ColorToken.row(role, isSelected: isSelected)
+    }
+
+    /// Dim in the list; at full strength on the selection, where dimmed text could not be read.
+    private var ignoredColor: Color {
+        isSelected ? rowColor(\.muted) : IDEAppearance.ColorToken.gitIgnored
+    }
+
     private var gitColor: Color? {
         switch gitStatus {
-        case .modified: IDEAppearance.ColorToken.gitModified
-        case .added: IDEAppearance.ColorToken.gitAdded
-        case .untracked: IDEAppearance.ColorToken.gitUntracked
-        case .conflicted: IDEAppearance.ColorToken.gitConflict
-        case .ignored: IDEAppearance.ColorToken.gitIgnored
+        case .modified: rowColor(\.gitModified)
+        case .added: rowColor(\.gitAdded)
+        case .untracked: rowColor(\.gitUntracked)
+        case .conflicted: rowColor(\.gitConflict)
+        case .ignored: ignoredColor
         case nil: nil
         }
     }
 
     private var roleColor: Color? {
         switch folderRole {
-        case .sourceRoot: IDEAppearance.ColorToken.sourceRoot
-        case .testSourceRoot: IDEAppearance.ColorToken.testSourceRoot
-        case .resources, .testResources: IDEAppearance.ColorToken.resourcesFolder
+        case .sourceRoot: rowColor(\.sourceRoot)
+        case .testSourceRoot: rowColor(\.testSourceRoot)
+        case .resources, .testResources: rowColor(\.resourcesFolder)
         case .plain: nil
         }
     }
@@ -743,14 +752,14 @@ private struct IDEFileTreeRow: View {
     /// Ignored wins over everything so ignored folders stay dim; otherwise a folder role tints
     /// folders and git status tints files.
     private var titleColor: Color {
-        if isExcluded || gitStatus == .ignored { return IDEAppearance.ColorToken.gitIgnored }
+        if isExcluded || gitStatus == .ignored { return ignoredColor }
         if node.isDirectory { return roleColor ?? gitColor ?? IDEAppearance.ColorToken.foreground }
         return gitColor ?? IDEAppearance.ColorToken.foreground
     }
 
     private var iconColor: Color {
-        if isExcluded || gitStatus == .ignored { return IDEAppearance.ColorToken.gitIgnored }
-        return roleColor ?? gitColor ?? IDEAppearance.ColorToken.muted
+        if isExcluded || gitStatus == .ignored { return ignoredColor }
+        return roleColor ?? gitColor ?? rowColor(\.muted)
     }
 }
 
@@ -771,7 +780,7 @@ private struct IDEExternalLibraryRow: View {
             if item.canDisclose {
                 Button(action: onToggle) {
                     IDEDisclosureChevron(isExpanded: item.isExpanded, size: 10, width: 12)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.isExpanded ? "Collapse \(item.title)" : "Expand \(item.title)")
@@ -781,7 +790,7 @@ private struct IDEExternalLibraryRow: View {
 
             if let iconName {
                 Image(systemName: iconName)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .frame(width: 14)
             } else {
                 Spacer().frame(width: 14)
@@ -789,12 +798,12 @@ private struct IDEExternalLibraryRow: View {
 
             Text(item.title)
                 .fontWeight(item.kind == .section ? .semibold : .regular)
-                .foregroundStyle(item.kind == .message ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.foreground)
+                .foregroundStyle(item.kind == .message ? IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected) : IDEAppearance.ColorToken.foreground)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
             if let subtitle = item.subtitle {
                 Text(subtitle)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.row(\.muted, isSelected: isSelected))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
@@ -804,7 +813,7 @@ private struct IDEExternalLibraryRow: View {
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
         .padding(.top, item.kind == .section ? IDEAppearance.Spacing.sm : 0)
-        .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
+        .background(IDERowFill(isSelected: isSelected))
         .contentShape(Rectangle())
         .accessibilityAddTraits(.isButton)
         .onTapGesture {
@@ -861,7 +870,8 @@ private struct IDEInlineRenameField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField(string: initialText)
-        field.font = .systemFont(ofSize: 12)
+        // The row's own font, so the name does not change face or size under the caret.
+        field.font = IDEUIFonts.nsFont(familyName: IDEUIFonts.currentFamilyName, size: IDEUIFonts.scaledSize(12))
         field.isBordered = false
         field.drawsBackground = true
         field.backgroundColor = IDEAppearance.NSToken.editor
