@@ -98,6 +98,11 @@ final class SaveRaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(during, .skippedUntitled)
         XCTAssertEqual(try text(of: proposed), "theirs\n")
         XCTAssertTrue(document.isDirty)
+
+        // The save panel offers that same name and asks before replacing it: then it is replaced.
+        let confirmed = await workspace.write(document, to: proposed, reason: .explicit)
+        XCTAssertEqual(confirmed, .saved)
+        XCTAssertEqual(try text(of: proposed), "mine\n")
     }
 
     // MARK: What the buffer is compared with

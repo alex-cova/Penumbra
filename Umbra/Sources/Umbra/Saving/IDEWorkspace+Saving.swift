@@ -124,8 +124,10 @@ extension IDEWorkspace {
         var destination = document.url
         // `:e newfile` named a file that did not exist. If something has created it since, the
         // buffer has no claim to it: the panel asks before replacing it.
+        var createsFile = false
         if destination == nil, let proposed = document.proposedURL, !FileManager.default.fileExists(atPath: proposed.path) {
             destination = proposed
+            createsFile = true
         }
         if destination == nil {
             guard reason.showsSavePanel else { return .skippedUntitled }
@@ -137,7 +139,7 @@ extension IDEWorkspace {
             destination = url
         }
         guard let destination else { return .clean }
-        return await write(document, to: destination, reason: reason, progress: progress)
+        return await write(document, to: destination, reason: reason, createsFile: createsFile, progress: progress)
     }
 
     /// Writes `document` to `destination`: its own file, or a new one for Save As.
@@ -145,10 +147,14 @@ extension IDEWorkspace {
     /// A save to the document's own file replaces only what the conflict check saw. When the file is
     /// written, deleted or renamed after the check, nothing is written and the save starts over: it
     /// follows a rename, and asks (or raises the banner) about new contents.
+    ///
+    /// `createsFile` is for a name nobody was asked about, because there was no file there: one that
+    /// has appeared since is not replaced. A name from the save panel is, as the panel asked.
     func write(
         _ document: WorkbenchDocument,
         to destination: URL,
         reason: IDESaveReason,
+        createsFile: Bool = false,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async -> IDESaveOutcome {
         var destination = destination
@@ -166,7 +172,7 @@ extension IDEWorkspace {
                 case .refused: return reason.isInteractive ? .clean : .conflict
                 case .allowed(let check): commitCheck = check
                 }
-            } else if document.url == nil, destination == document.proposedURL {
+            } else if createsFile {
                 commitCheck = IDESaveCommitCheck(expected: nil)
             }
             let live = livePane(for: document)
