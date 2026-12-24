@@ -3,19 +3,16 @@ import Testing
 
 @testable import DatabaseKit
 
-/// Reproductions of defects that are still in the product. Each one fails today and must pass once its defect is
-/// fixed; then it moves to `SQLiteSessionTests`. They are not part of a normal run:
-///
-///     UMBRA_KNOWN_DEFECTS=1 swift test --package-path Packages/DatabaseKit --filter SQLiteKnownDefectTests
+/// A cancel or a close always reaches the statement, also one that has not taken its first step.
 ///
 /// The query counts to 20 million, so a statement nobody can stop still ends by itself after a few seconds.
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["UMBRA_KNOWN_DEFECTS"] == "1"), .serialized)
-struct SQLiteKnownDefectTests {
+@Suite(.serialized)
+struct SQLiteCancellationTests {
     private static let longQuery = """
     WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 20000000) SELECT count(*) FROM c
     """
 
-    /// `execute` has no task cancellation handler, as the MySQL and MongoDB sessions do.
+    /// Cancelling the task is enough, as with the MySQL and MongoDB sessions.
     @Test func cancellingTheTaskStopsTheStatement() async throws {
         let session = try await SQLiteSession.open(SQLiteOpenOptions(location: .memory))
         let store = ResultStore(columns: [])
@@ -28,7 +25,7 @@ struct SQLiteKnownDefectTests {
         await session.close()
     }
 
-    /// SQLite ignores an interrupt while no statement steps, and the session keeps no note of it.
+    /// SQLite ignores an interrupt while no statement steps, so the session keeps a note of it.
     @Test func aCancelThatComesBeforeTheFirstStepStopsTheStatement() async throws {
         let session = try await SQLiteSession.open(SQLiteOpenOptions(location: .memory))
         let store = ResultStore(columns: [])
@@ -46,7 +43,7 @@ struct SQLiteKnownDefectTests {
         await session.close()
     }
 
-    /// Worse than a lost cancel: after the close nothing can reach the connection, so an endless query never ends.
+    /// After the close nothing else can reach the connection, so an endless query would never end.
     @Test func closingBeforeTheFirstStepStopsTheStatement() async throws {
         let session = try await SQLiteSession.open(SQLiteOpenOptions(location: .memory))
         let store = ResultStore(columns: [])
@@ -62,8 +59,8 @@ struct SQLiteKnownDefectTests {
         #expect(summary?.wasCancelled ?? true, "the statement ran to its end on a closed session")
     }
 
-    /// The connection is closed before the interrupted step's error is read, so SQLite answers "bad parameter or
-    /// other API misuse", and that is what closing a console during a query reports.
+    /// The connection may be closed before the interrupted step's error is read. SQLite then answers "bad parameter
+    /// or other API misuse", which is not what a console closed during a query should report.
     @Test func closingDuringAStatementReportsACancelNotAMisuse() async throws {
         let session = try await SQLiteSession.open(SQLiteOpenOptions(location: .memory))
         let store = ResultStore(columns: [])

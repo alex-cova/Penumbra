@@ -64,7 +64,7 @@ final class SQLiteHandle: @unchecked Sendable {
         }, Unmanaged.passUnretained(self).toOpaque())
     }
 
-    private var shouldStop: Bool { lock.withLock { isCancelRequested || isClosing } }
+    var shouldStop: Bool { lock.withLock { isCancelRequested || isClosing } }
 
     /// Around the work a cancel is meant for. A request made with nothing running is dropped.
     func beginWork() { lock.withLock { isWorking = true; isCancelRequested = false } }
@@ -338,7 +338,11 @@ public actor SQLiteSession {
         defer { if wrapped { removeAuthorizer() } }
 
         do {
-            var summary = try await step(sql, parameters: parameters, into: store, requireReadOnly: wrapped)
+            var summary = try await withTaskCancellationHandler {
+                try await step(sql, parameters: parameters, into: store, requireReadOnly: wrapped)
+            } onCancel: {
+                handle.interrupt()
+            }
             summary.duration = ContinuousClock.now - start
             updateTransactionState()
             return summary
@@ -426,6 +430,9 @@ public actor SQLiteSession {
             case SQLITE_DONE:
                 break loop
             default:
+                // A close that came while the rows were handed over leaves a connection whose own message is
+                // "bad parameter or other API misuse".
+                if handle.shouldStop { throw DatabaseServerError(message: "interrupted", code: "SQLITE_INTERRUPT") }
                 throw serverError(db, sql: sql)
             }
         }

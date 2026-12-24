@@ -372,8 +372,7 @@ struct SQLiteCancellationAndConcurrencyTests {
         await session.close()
     }
 
-    /// Closes once the statement is stepping. A close or a cancel that comes before that is lost today: see
-    /// `SQLiteKnownDefectTests`.
+    /// Closes once the statement is stepping. `SQLiteCancellationTests` has a close and a cancel that come before that.
     @Test func closingWhileAnInterruptIsInFlightNeverTouchesAFreedHandle() async throws {
         for _ in 0..<30 {
             let session = try await SQLiteSession.open(SQLiteOpenOptions(location: .memory))
@@ -383,8 +382,7 @@ struct SQLiteCancellationAndConcurrencyTests {
             session.interrupt()
             session.interrupt()
             await closing
-            // It ends, however it words it: `SQLiteKnownDefectTests` has the wrong error a close can give.
-            if case .success(let summary) = await statement.result { #expect(summary.wasCancelled) }
+            #expect(try await statement.value.wasCancelled)
             session.interrupt()  // after close: must be a harmless no-op
             await #expect(throws: DatabaseError.self) { try await rows(session, "SELECT 1") }
         }
