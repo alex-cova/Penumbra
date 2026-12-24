@@ -878,6 +878,7 @@ final class TextInputView: EditorView {
         }
         set {
             if newValue != stringView.string {
+                forgetPositionsInReplacedText()
                 stringView.string = newValue
                 lineManager.rebuild()
                 if let oldSelectedRange = selection {
@@ -1107,6 +1108,13 @@ final class TextInputView: EditorView {
     var lineEndings: LineEnding = .lf
     var defaultLineEndings: LineEnding = .lf
     private(set) var isRestoringPreviouslyDeletedText = false
+    /// Whether the change being asked about is a character the user typed. Pasted text, text an input
+    /// method is still composing and a host's own edits are not: they go in as they are, without
+    /// closing a pair, skipping a closer or closing a tag.
+    private(set) var isInsertingTypedText = false
+    /// The carets the last keystroke at several carets left behind, and the undo group it is in. The next
+    /// one joins that group only if the carets are still there.
+    private var multiCaretTyping: (carets: SelectionSet, group: Int)?
 
     // MARK: - Private
     var languageMode: InternalLanguageMode = PlainTextInternalLanguageMode() {
@@ -1252,7 +1260,7 @@ final class TextInputView: EditorView {
     }
     private let layoutManager: LayoutManager
     let timedUndoManager = TimedUndoManager()
-    private let indentController: IndentController
+    let indentController: IndentController
     private let lineMovementController: LineMovementController
     private let pageGuideController = PageGuideController()
     private let gutterWidthService: GutterWidthService
@@ -1281,8 +1289,12 @@ final class TextInputView: EditorView {
     var structureRelayoutDeferred = false
     /// A parse restart requested while a multi-site edit runs; done once when it ends.
     private var syntaxParseRestartDeferred = false
-    /// Horizontal goal of each caret after the last Page Up/Down, keyed by where it landed.
-    var pageGoalX: [Int: CGFloat] = [:]
+
+    /// Call when a caret is put somewhere by anything but a vertical move: the column it was heading for
+    /// before does not matter any more, even if it ends up where it was.
+    func forgetVerticalGoals() {
+        lineMovementController.forgetGoals()
+    }
     private let highlightService: HighlightService
     let foldingModel: FoldingModel
     let codeFoldingManager: CodeFoldingManager
@@ -1384,7 +1396,7 @@ final class TextInputView: EditorView {
     private var maximumLeadingCharacterPairComponentLength = 0
     private var hasPendingFullLayout = false
     private let editMenuController = EditMenuController()
-    private var notifyDelegateAboutSelectionChangeInLayoutSubviews = false
+    var notifyDelegateAboutSelectionChangeInLayoutSubviews = false
     private var hasDeletedTextWithPendingLayoutSubviews = false
     private var cancellables: [AnyCancellable] = []
     var selectionAnchor: Int?
@@ -1394,13 +1406,20 @@ final class TextInputView: EditorView {
         /// The word or paragraph the click selected, which the drag keeps.
         case word(NSRange)
         case paragraph(NSRange)
+
+        var isUnit: Bool {
+            if case .character = self { return false }
+            return true
+        }
     }
     var dragGranularity = DragGranularity.character
+    /// The selection the last double or triple click (and its drag) left, for a Shift-click that extends it.
+    var selectionByUnits: NSRange?
+    /// The selections the occurrence commands made starting from a caret. While they are the current ones,
+    /// only whole words count as further occurrences; text the user selected is looked for anywhere.
+    var wholeWordSelections: SelectionSet?
     var isMouseSelecting = false
     var dragAutoscrollTimer: Timer?
-    /// The selection undo restores for the delete in progress, when it differs from what is selected while it runs
-    /// (`deleteWord` selects the word so `deleteBackward` removes it).
-    var deleteUndoSelectionOverride: NSRange?
     /// An Option-click's point, held until `mouseDragged`/`mouseUp` resolve whether it was a
     /// click (add a caret) or a drag (start a block/column selection). See
     /// `TextInputView+MouseKeyboard.swift`.
@@ -1496,7 +1515,6 @@ final class TextInputView: EditorView {
         bracketMatchingController.isStructural = { [weak self] in self?.isStructuralBracket(at: $0) ?? true }
         diagnosticEmphasisController.emphasisManager = emphasisManager
         occurrenceHighlightController.emphasisManager = emphasisManager
-        occurrenceHighlightController.tokenizer = tokenizer
         scopeHighlightController.apply = { [weak self] rows in
             self?.layoutManager.scopeHighlightRows = rows
         }
@@ -1646,7 +1664,11 @@ final class TextInputView: EditorView {
                 }
                 return
             }
-            let clipboardLines = string.components(separatedBy: lineEndings.symbol)
+            var clipboardLines = prepareTextForInsertion(string).components(separatedBy: lineEndings.symbol)
+            if clipboardLines.count == selections.count + 1, clipboardLines.last?.isEmpty == true {
+                // Whole lines copied elsewhere end with a line break that is not a line of its own.
+                clipboardLines.removeLast()
+            }
             if clipboardLines.count == selections.count {
                 // Clipboard has exactly one line per caret — likely a block-copy. Distribute one
                 // line per caret in top-to-bottom order rather than pasting the whole clipboard
@@ -1666,8 +1688,16 @@ final class TextInputView: EditorView {
                                                         tabWidth: indentStrategy.tabLength, lineBreak: lineEndings.symbol,
                                                         isFollowedByText: !next.isEmpty && !Self.containsLineBreak(next))
             }
-            replace(selectedTextRange, withText: preparedText)
+            replaceAsOwnUndoStep((selectedTextRange as? IndexedRange)?.range ?? NSRange(location: 0, length: 0), withText: preparedText)
         }
+    }
+
+    /// Like ``replace(_:withText:)``, but undone on its own: neither the typing before it nor the typing after
+    /// it belongs to the same step.
+    func replaceAsOwnUndoStep(_ range: NSRange, withText text: String) {
+        timedUndoManager.endUndoGrouping()
+        replace(IndexedRange(range), withText: text)
+        timedUndoManager.endUndoGrouping()
     }
 
     /// Re-indent multi-line pastes to the caret's line (off by default; Umbra turns it on).
@@ -1691,9 +1721,9 @@ final class TextInputView: EditorView {
         } else if multiSelectionController.hasMultipleSelections {
             copyAllSelections()
             insertTextAtAllSelections("")
-        } else if let selectedTextRange = selectedTextRange, let text = text(in: selectedTextRange) {
+        } else if let selection, let text = text(in: selection) {
             EditorPasteboard.general.string = text
-            replace(selectedTextRange, withText: "")
+            replaceAsOwnUndoStep(selection, withText: "")
         }
     }
 
@@ -1706,6 +1736,7 @@ final class TextInputView: EditorView {
 
     @objc override func selectAll(_ sender: Any?) {
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
+        selectionAnchor = 0
         selection = NSRange(location: 0, length: stringView.length)
     }
 
@@ -1813,6 +1844,13 @@ final class TextInputView: EditorView {
                 NSRange(location: prefix, length: newLength - prefix - suffix))
     }
 
+    /// Drops what refers to places in text that is about to be replaced as a whole.
+    private func forgetPositionsInReplacedText() {
+        endComposition()
+        snippetSession = nil
+        multiSelectionController.clearHistory()
+    }
+
     func setState(_ state: TextViewState, addUndoAction: Bool = false) {
         if !inlayHints.isEmpty { inlayHints = [] }
         if !supplementaryInlayHints.isEmpty { supplementaryInlayHints = [] }
@@ -1820,6 +1858,7 @@ final class TextInputView: EditorView {
         if layoutManager.hasLineBackgrounds { layoutManager.lineBackgrounds = [] }
         layoutManager.clearGutterAnnotations()
         layoutManager.clearGutterChanges()
+        forgetPositionsInReplacedText()
         syntaxParseGeneration += 1
         let parseGeneration = syntaxParseGeneration
         syntaxParsePolicy = state.parsePolicy
@@ -3278,29 +3317,34 @@ extension TextInputView {
         addOccurrence(forward: false)
     }
 
-    /// With a caret, selects its word. Otherwise adds the closest match after (or before) the primary selection
+    /// With carets, selects their words. Otherwise adds the closest match after (or before) the primary selection
     /// that is not selected yet, continuing from the other end of the document, and makes it the primary, so
     /// the view follows it and the next press goes on from there. No-op when every match is selected.
     private func addOccurrence(forward: Bool) {
-        if selection?.length == 0,
-           let wordRange = SelectNextOccurrence.wordRange(at: selection?.location ?? 0, documentLength: stringView.length, tokenizer: tokenizer) {
+        let current = multiSelectionController.current
+        // With carets, the first press selects the word at each of them.
+        let words = current.ranges.map { $0.length > 0 ? $0 : WordSelection.word(touching: $0.location, in: stringView) ?? $0 }
+        if words != current.ranges {
             pushCaretHistory()
-            applySelectedRanges([wordRange])
+            applySelectedRanges(words, reversed: current.reversed, primaryIndex: current.primaryIndex)
+            wholeWordSelections = multiSelectionController.current
             return
         }
+        let wholeWords = wholeWordSelections == current
         guard let primary = selection, primary.length > 0,
-              let added = unselectedOccurrence(of: primary, forward: forward) else {
+              let added = unselectedOccurrence(of: primary, forward: forward, wholeWords: wholeWords) else {
             return
         }
         // Selections that are not occurrences (another length) are dropped, as they always were.
         let ranges = selectedRanges.filter { $0.length == primary.length }
         pushCaretHistory()
         applySelectedRanges(ranges + [added], primaryIndex: ranges.count)
+        wholeWordSelections = wholeWords ? multiSelectionController.current : nil
     }
 
     /// The closest match of the text in `origin`, after or before it and then around the end of the document,
     /// that overlaps no selection.
-    private func unselectedOccurrence(of origin: NSRange, forward: Bool) -> NSRange? {
+    private func unselectedOccurrence(of origin: NSRange, forward: Bool, wholeWords: Bool) -> NSRange? {
         guard let query = text(in: origin), !query.isEmpty else {
             return nil
         }
@@ -3321,7 +3365,7 @@ extension TextInputView {
                 ? SelectNextOccurrence.nextMatch(for: query, length: origin.length, in: source, after: location)
                 : SelectNextOccurrence.previousMatch(for: query, length: origin.length, in: source, before: location)
             if let match, !wrapped || (forward ? match.location < origin.location : match.location > origin.location) {
-                if !overlapsSelection(match) { return match }
+                if !overlapsSelection(match), !wholeWords || isWholeWord(match) { return match }
                 location = forward ? match.upperBound : match.location
             } else if wrapped {
                 return nil
@@ -3336,14 +3380,20 @@ extension TextInputView {
     /// losing the others. No-op with fewer than two selections.
     func skipCurrentOccurrence() {
         let current = multiSelectionController.current
+        let wholeWords = wholeWordSelections == current
         guard current.ranges.count > 1, let primary = current.primary, primary.length > 0,
-              let next = unselectedOccurrence(of: primary, forward: true) else {
+              let next = unselectedOccurrence(of: primary, forward: true, wholeWords: wholeWords) else {
             return
         }
         var ranges = current.ranges
         ranges[current.primaryIndex] = next
         pushCaretHistory()
         applySelectedRanges(ranges, primaryIndex: current.primaryIndex)
+        wholeWordSelections = wholeWords ? multiSelectionController.current : nil
+    }
+
+    private func isWholeWord(_ range: NSRange) -> Bool {
+        WordSelection.word(touching: range.location, in: stringView) == range
     }
 
     /// Removes the occurrence added last (the primary). No-op with fewer than two selections.
@@ -3383,16 +3433,18 @@ extension TextInputView {
     /// Selects every occurrence of the current query in the document. If the selection is empty,
     /// the word under the caret becomes the query first (matching `selectNextOccurrence()`).
     func selectAllOccurrences() {
+        let wholeWords = selection?.length == 0 || wholeWordSelections == multiSelectionController.current
         let queryRange: NSRange?
         if let selection, selection.length > 0 {
             queryRange = selection
         } else {
-            queryRange = SelectNextOccurrence.wordRange(at: selection?.location ?? 0, documentLength: stringView.length, tokenizer: tokenizer)
+            queryRange = WordSelection.word(touching: selection?.location ?? 0, in: stringView)
         }
         guard let queryRange, let query = text(in: queryRange), !query.isEmpty else {
             return
         }
         let matches = SelectNextOccurrence.allMatches(for: query, in: occurrenceSource())
+            .filter { !wholeWords || isWholeWord($0) }
         guard !matches.isEmpty else {
             return
         }
@@ -3458,14 +3510,14 @@ extension TextInputView {
         endBlockSelectionUnlessSticky()
         var newSelections: [NSRange] = []
         for range in selectedRanges {
-            if range.length > 0 {
-                // Like a single selection (and NSTextView): collapse to the near edge, don't move on.
-                let edge = direction == .left || direction == .up ? range.location : range.upperBound
+            let edge = direction == .left || direction == .up ? range.location : range.upperBound
+            if range.length > 0, direction == .left || direction == .right {
+                // Like a single selection: collapse to the near edge, don't move on.
                 newSelections.append(NSRange(location: edge, length: 0))
                 continue
             }
-            guard let newLocation = lineMovementController.location(from: range.location, in: direction, offset: 1) else {
-                newSelections.append(range)
+            guard let newLocation = lineMovementController.location(from: edge, in: direction, offset: 1) else {
+                newSelections.append(NSRange(location: edge, length: 0))
                 continue
             }
             newSelections.append(NSRange(location: newLocation, length: 0))
@@ -3632,6 +3684,9 @@ extension TextInputView {
 extension TextInputView {
     func insertText(_ text: String) {
         let preparedText = prepareTextForInsertion(text)
+        let wasInsertingTypedText = isInsertingTypedText
+        isInsertingTypedText = imeMarkedRange == nil
+        defer { isInsertingTypedText = wasInsertingTypedText }
         let traceEnabled = EditorPerformanceTrace.shared.isEnabled
         let insertStart = traceEnabled ? DispatchTime.now().uptimeNanoseconds : 0
         KeystrokeBudgetMetrics.observerPending = traceEnabled
@@ -3733,7 +3788,10 @@ extension TextInputView {
         } else {
             deleteSelection = currentSelection
         }
-        let deleteRange = rangeForDeletingText(in: deleteSelection)
+        // The user picked a selection's exact characters. Only a caret (or marked text) reaches further, to
+        // the rest of an indent step or the closing half of a pair.
+        let isExplicitSelection = imeMarkedRange == nil && currentSelection.length > 0
+        let deleteRange = isExplicitSelection ? currentSelection : rangeForDeletingText(in: deleteSelection)
         // If we're deleting everything in the marked range then we clear the marked range. EditorTextInput doesn't do that for us.
         // Can be tested by entering a backtick (`) in an empty document and deleting it.
         if deleteRange == imeMarkedRange {
@@ -3761,9 +3819,8 @@ extension TextInputView {
         } else {
             // Undo puts back the selection that existed before the delete: a caret stays a caret (also after a
             // cluster of several UTF-16 units), a selection stays the selection.
-            selectedRangeAfterUndo = deleteUndoSelectionOverride ?? currentSelection
+            selectedRangeAfterUndo = currentSelection
         }
-        deleteUndoSelectionOverride = nil
         let isDeletingMultipleCharacters = deleteSelection.length > 1
         if isDeletingMultipleCharacters {
             timedUndoManager.endUndoGrouping()
@@ -3796,31 +3853,31 @@ extension TextInputView {
         } else {
             range = currentSelection
         }
-        replace(IndexedRange(range), withText: "")
+        if currentSelection.length > 0 {
+            replaceAsOwnUndoStep(range, withText: "")
+        } else {
+            replace(IndexedRange(range), withText: "")
+        }
     }
 
+    /// ⌥⌫ and ⌥⌦ at every caret. As in every other delete, a selection is removed as it is.
     func deleteWord(backward: Bool) {
-        guard let currentRange = selection else {
+        let selections = selectedRanges
+        let deletions = selections.map { range -> NSRange in
+            guard range.length == 0,
+                  let boundary = caretStopLocation(.word, from: range.location, direction: backward ? .backward : .forward) else {
+                return range
+            }
+            let word = NSRange(location: min(boundary, range.location), length: abs(boundary - range.location))
+            return backward ? includingTrailingPairComponent(word) : word
+        }
+        guard deletions.contains(where: { $0.length > 0 }) else {
             return
         }
-        let from = backward ? currentRange.location : currentRange.upperBound
-        guard let boundary = caretStopLocation(.word, from: from, direction: backward ? .backward : .forward) else {
-            return
+        // Carets in one word reach the same boundary; the word is deleted once.
+        if replaceRangesAtAllSelections(MultiSelectionController.normalize(deletions).map { ($0, "") }) {
+            onTypingEvent?(.deletedBackward)
         }
-        let deleteRange: NSRange
-        if backward {
-            deleteRange = NSRange(location: boundary, length: currentRange.upperBound - boundary)
-        } else {
-            deleteRange = NSRange(location: currentRange.location, length: boundary - currentRange.location)
-        }
-        guard deleteRange.length > 0 else {
-            return
-        }
-        // The range is selected so `deleteBackward` removes it, but undo must bring back the caret the user had.
-        deleteUndoSelectionOverride = currentRange
-        selection = deleteRange
-        deleteBackward()
-        deleteUndoSelectionOverride = nil
     }
 
 
@@ -3830,7 +3887,8 @@ extension TextInputView {
             return
         }
         let snapped = snappingToScalarBoundaries(indexedRange.range.nonNegativeLength)
-        guard shouldChangeText(in: snapped, replacementText: preparedText) else {
+        // Replacing nothing with nothing would only leave an undo step that does nothing.
+        guard snapped.length > 0 || !preparedText.isEmpty, shouldChangeText(in: snapped, replacementText: preparedText) else {
             return
         }
         replaceText(in: snapped, with: preparedText)
@@ -3852,6 +3910,7 @@ extension TextInputView {
             oldLinePosition = lineManager.linePosition(at: oldSelectedRange.location)
         }
         let textEditHelper = TextEditHelper(stringView: stringView, lineManager: lineManager, lineEndings: lineEndings)
+        multiSelectionController.clearHistory()
         let application = textEditHelper.apply(batchReplaceSet)
         if !inlayHints.isEmpty { inlayHints = [] }
         if !supplementaryInlayHints.isEmpty { supplementaryInlayHints = [] }
@@ -3927,8 +3986,12 @@ extension TextInputView {
             timedUndoManager.beginUndoGrouping()
             timedUndoManager.setActionName(L10n.Undo.ActionName.replaceAll)
         }
+        let selectionsAfterUndo = multiSelectionController.current
         timedUndoManager.registerUndo(withTarget: self) { textInputView in
             textInputView.replaceText(in: BatchReplaceSet(replacements: inverseReplacements))
+            if !selectionsAfterUndo.ranges.isEmpty {
+                textInputView.applySelections(selectionsAfterUndo, notifyDelegate: true)
+            }
         }
         timedUndoManager.notePayloadBytes(Self.undoPayloadBytes(for: inverseReplacements))
         if !isNestedInUndoOrRedo {
@@ -3943,21 +4006,22 @@ extension TextInputView {
         } else {
             resultingRange = stringView.rangeOfComposedCharacterSequences(for: range)
         }
-        // If deleting the leading component of a character pair we may also expand the range to delete the trailing component.
-        if characterPairTrailingComponentDeletionMode == .immediatelyFollowingLeadingComponent
-            && maximumLeadingCharacterPairComponentLength > 0
-            && resultingRange.length <= maximumLeadingCharacterPairComponentLength {
-            let stringToDelete = stringView.substring(in: resultingRange)
-            if let characterPair = characterPairs.first(where: { $0.leading == stringToDelete }) {
-                let trailingComponentLength = characterPair.trailing.utf16.count
-                let trailingComponentRange = NSRange(location: resultingRange.upperBound, length: trailingComponentLength)
-                if stringView.substring(in: trailingComponentRange) == characterPair.trailing {
-                    let deleteRange = trailingComponentRange.upperBound - resultingRange.lowerBound
-                    resultingRange = NSRange(location: resultingRange.lowerBound, length: deleteRange)
-                }
-            }
+        return includingTrailingPairComponent(resultingRange)
+    }
+
+    /// `range`, plus the closing half of a pair that follows it when `range` is the pair's opening half.
+    private func includingTrailingPairComponent(_ range: NSRange) -> NSRange {
+        guard characterPairTrailingComponentDeletionMode == .immediatelyFollowingLeadingComponent,
+              range.length > 0, range.length <= maximumLeadingCharacterPairComponentLength,
+              let deletedText = stringView.substring(in: range),
+              let characterPair = characterPairs.first(where: { $0.leading == deletedText }) else {
+            return range
         }
-        return resultingRange
+        let trailingRange = NSRange(location: range.upperBound, length: characterPair.trailing.utf16.count)
+        guard stringView.substring(in: trailingRange) == characterPair.trailing else {
+            return range
+        }
+        return NSRange(location: range.location, length: trailingRange.upperBound - range.location)
     }
 
     func replaceText(in range: NSRange,
@@ -4033,7 +4097,7 @@ extension TextInputView {
             rebasingInlayOffsets = false
             inlayHintsDidChange(editedLines: textEditResult.lineChangeSet.editedLines)
         }
-        lineMovementController.forgetGoals()
+        forgetVerticalGoals()
         let textChange = textEditResult.textChange
         let lineChangeSet = textEditResult.lineChangeSet
         if var markerEdit {
@@ -4318,6 +4382,13 @@ extension TextInputView {
         layoutManager.prepareLineForDisplay(atLocation: location)
         let rect = caretRect(at: location)
         let x = goalX ?? rect.minX
+        // Already on the first or last row: go to the very start or end.
+        if deltaY < 0, rect.midY <= caretRect(at: 0).midY {
+            return (0, x)
+        }
+        if deltaY > 0, rect.midY >= caretRect(at: stringView.length).midY {
+            return (stringView.length, x)
+        }
         let y = rect.midY + deltaY
         let row = min(max(layoutManager.lineIndex(forYPosition: y), 0), max(lineManager.lineCount - 1, 0))
         layoutManager.prepareLineForDisplay(atLocation: lineManager.location(ofRow: row))
@@ -4371,12 +4442,20 @@ extension TextInputView {
             return
         }
         let oldSelectedRange = selectedRangeAfterUndo ?? selection
-        let oldAnchor = selectedRangeAfterUndo == nil ? selectionAnchor : nil
+        // The anchor says which end of the restored selection moves; it belongs to the current selection only.
+        let oldAnchor = selectedRangeAfterUndo == nil || selectedRangeAfterUndo == selection ? selectionAnchor : nil
         // An edit that names no restore target while several carets are active (a programmatic replace,
         // a completion) must put the whole set back, not just the primary caret.
         var selectionsAfterUndo = selectedRangesAfterUndo.map { selectionsToRestore($0, primaryIndex: primaryIndexAfterUndo) }
         if selectionsAfterUndo == nil, selectedRangeAfterUndo == nil, multiSelectionController.hasMultipleSelections {
             selectionsAfterUndo = multiSelectionController.current
+        }
+        if let typing = multiCaretTyping {
+            // Back to one caret: what is typed there is not part of the step typed at all of them.
+            multiCaretTyping = nil
+            if typing.group == timedUndoManager.groupNumber, !timedUndoManager.isUndoing, !timedUndoManager.isRedoing {
+                timedUndoManager.endUndoGrouping()
+            }
         }
         timedUndoManager.beginUndoGrouping()
         timedUndoManager.setActionName(actionName)
@@ -4438,13 +4517,14 @@ extension TextInputView {
                 return
             }
             applyMultiCaretInsertions(plans, at: editRanges, originalSelections: originalSelections)
+            multiCaretTyping = (multiSelectionController.current, timedUndoManager.groupNumber)
             return
         }
         guard editRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: text) }) else {
             return
         }
         imeMarkedRange = nil
-        timedUndoManager.beginIsolatedUndoGrouping()
+        beginMultiCaretUndoGrouping(joiningTyping: isInsertingTypedText)
         let primaryIndex = multiSelectionController.primaryIndex
         let coalescing = beginCoalescedUndo(restore: originalSelections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
@@ -4453,14 +4533,29 @@ extension TextInputView {
             appendCaret(at: range.location + text.utf16.count, afterEditChangingLengthBy: text.utf16.count - range.length, to: &newSelections)
         }
         endCoalescedUndo(started: coalescing)
-        timedUndoManager.endUndoGrouping()
+        if !isInsertingTypedText {
+            timedUndoManager.endUndoGrouping()
+        }
         // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
+        if isInsertingTypedText {
+            multiCaretTyping = (multiSelectionController.current, timedUndoManager.groupNumber)
+        }
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.delegate?.textInputViewDidChangeSelection(self)
+        }
+    }
+
+    /// Typing and deleting single characters at several carets group like they do at one: until a pause, or
+    /// until the carets are somewhere else.
+    private func beginMultiCaretUndoGrouping(joiningTyping: Bool) {
+        if joiningTyping, let multiCaretTyping, multiCaretTyping.carets == multiSelectionController.current {
+            timedUndoManager.beginUndoGrouping()
+        } else {
+            timedUndoManager.beginIsolatedUndoGrouping()
         }
     }
 
@@ -4520,7 +4615,7 @@ extension TextInputView {
         let primaryIndex = multiSelectionController.primaryIndex
         let edits = plans.contains { $0.replacement != nil }
         if edits {
-            timedUndoManager.beginIsolatedUndoGrouping()
+            beginMultiCaretUndoGrouping(joiningTyping: true)
         }
         let coalescing = edits && beginCoalescedUndo(restore: originalSelections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
@@ -4536,7 +4631,6 @@ extension TextInputView {
         }
         if edits {
             endCoalescedUndo(started: coalescing)
-            timedUndoManager.endUndoGrouping()
         }
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
@@ -4625,8 +4719,11 @@ extension TextInputView {
     private func deleteBackwardAtAllSelections() {
         let selections = multiSelectionController.selections.sorted { $0.location > $1.location }
         var deleteOperations: [(deleteRange: NSRange, caretLocation: Int)] = []
+        // As at one caret: single characters group with the typing around them, larger deletes do not.
+        var deletesSingleCharacters = true
         for selection in selections {
             if selection.length > 0 {
+                deletesSingleCharacters = false
                 deleteOperations.append((selection, selection.location))
                 continue
             }
@@ -4634,46 +4731,56 @@ extension TextInputView {
                 continue
             }
             if let unindent = backspaceUnindentRange(forCaretAt: selection.location) {
+                deletesSingleCharacters = deletesSingleCharacters && unindent.length == 1
                 deleteOperations.append((unindent, unindent.location))
                 continue
             }
             let characterRange = stringView.rangeOfComposedCharacterSequence(at: selection.location - 1)
             let deleteRange = NSRange(location: characterRange.location, length: selection.location - characterRange.location)
-            deleteOperations.append((deleteRange, deleteRange.location))
+            deletesSingleCharacters = deletesSingleCharacters && deleteRange.length == 1
+            deleteOperations.append((includingTrailingPairComponent(deleteRange), deleteRange.location))
         }
         guard !deleteOperations.isEmpty else {
             return
         }
         // Two carets in one run of indentation can both reach back to the same stop. Each keeps only what
-        // is after the caret before it, so no character is deleted twice.
+        // is after the caret before it, so no character is deleted twice. The same goes for a caret after a
+        // closer that the caret inside its pair already deletes.
         for index in deleteOperations.indices.dropLast() {
             let (range, previousEnd) = (deleteOperations[index].deleteRange, deleteOperations[index + 1].deleteRange.upperBound)
             if range.location < previousEnd {
-                deleteOperations[index] = (NSRange(location: previousEnd, length: range.upperBound - previousEnd), previousEnd)
+                deleteOperations[index] = (NSRange(location: previousEnd, length: max(range.upperBound - previousEnd, 0)), previousEnd)
             }
         }
         guard deleteOperations.allSatisfy({ shouldChangeText(in: $0.deleteRange, replacementText: "") }) else {
             return
         }
-        timedUndoManager.beginIsolatedUndoGrouping()
+        beginMultiCaretUndoGrouping(joiningTyping: deletesSingleCharacters)
         let primaryIndex = multiSelectionController.primaryIndex
         let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
         var newSelections = CaretShiftAccumulator()
         for operation in deleteOperations {
-            replaceText(in: operation.deleteRange,
-                       with: "",
-                       selectedRangesAfterUndo: selections,
-                       primaryIndexAfterUndo: primaryIndex,
-                       updateSelection: false)
+            if operation.deleteRange.length > 0 {
+                replaceText(in: operation.deleteRange,
+                           with: "",
+                           selectedRangesAfterUndo: selections,
+                           primaryIndexAfterUndo: primaryIndex,
+                           updateSelection: false)
+            }
             appendCaret(at: operation.caretLocation, afterEditChangingLengthBy: -operation.deleteRange.length, to: &newSelections)
         }
         for selection in selections where selection.length == 0 && selection.location == 0 {
             newSelections.appendFinal(selection)
         }
         endCoalescedUndo(started: coalescing)
-        timedUndoManager.endUndoGrouping()
+        if !deletesSingleCharacters {
+            timedUndoManager.endUndoGrouping()
+        }
         // Sites were edited bottom-up; back to document order, where `primaryIndex` counts.
         applySelectedRanges(newSelections.ranges.reversed(), primaryIndex: primaryIndex, notifyDelegate: false)
+        if deletesSingleCharacters {
+            multiCaretTyping = (multiSelectionController.current, timedUndoManager.groupNumber)
+        }
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -4758,14 +4865,6 @@ extension TextInputView {
 
 // MARK: - Indent and Outdent
 extension TextInputView {
-    func shiftLeft() {
-        if multiSelectionController.hasMultipleSelections {
-            shiftAllSelections(right: false)
-        } else if let selection = selection {
-            indentController.shiftLeft(in: selection)
-        }
-    }
-
     /// True when some selection covers text on more than one line, the case where Tab indents
     /// instead of replacing the selection.
     var selectionSpansSeveralLines: Bool {
@@ -4774,96 +4873,6 @@ extension TextInputView {
                   let (startLine, endLine) = lineManager.startAndEndLine(in: range) else { return false }
             return startLine.index != endLine.index
         }
-    }
-
-    func shiftRight() {
-        if multiSelectionController.hasMultipleSelections {
-            shiftAllSelections(right: true)
-        } else if let selection = selection {
-            indentController.shiftRight(in: selection)
-        }
-    }
-
-    /// Multi-cursor indent/outdent. `IndentController.shiftLeft/shiftRight(in:)` reports a single
-    /// aggregate resulting range for whatever it's given, which can't be decomposed back into N
-    /// independent carets when several selections land on the same or adjacent lines. Since
-    /// neither operation is actually language-aware (both just prepend/remove one level of
-    /// `indentStrategy.string(indentLevel: 1)` per line), it's simpler and exact to reimplement
-    /// them here per distinct touched row — insert/remove directly, track the resulting delta for
-    /// that row, and recompute every original selection's (row, column) against it afterward.
-    private func shiftAllSelections(right: Bool) {
-        let originalSelections = multiSelectionController.selections
-        guard !originalSelections.isEmpty else {
-            return
-        }
-        var rows = Set<Int>()
-        for range in originalSelections {
-            for line in lineManager.lines(in: range) {
-                rows.insert(line.index)
-            }
-        }
-        guard !rows.isEmpty else {
-            return
-        }
-        var boundPairs: [(start: LinePosition, end: LinePosition)] = []
-        for range in originalSelections {
-            guard let startPosition = lineManager.linePosition(at: range.location),
-                  let endPosition = lineManager.linePosition(at: range.upperBound) else {
-                return
-            }
-            boundPairs.append((startPosition, endPosition))
-        }
-        let indentString = indentController.indentStrategy.string(indentLevel: 1)
-        let indentLength = indentString.utf16.count
-        var deltaByRow: [Int: Int] = [:]
-        let primaryIndex = multiSelectionController.primaryIndex
-        timedUndoManager.beginIsolatedUndoGrouping()
-        // Descending row order: an edit at one row's start never shifts the location of a row
-        // above it, so rows still to be processed are unaffected by ones already done.
-        for row in rows.sorted(by: >) {
-            let line = lineManager.line(atRow: row)
-            if right {
-                replaceText(in: NSRange(location: line.location, length: 0),
-                           with: indentString,
-                           selectedRangesAfterUndo: originalSelections,
-                           primaryIndexAfterUndo: primaryIndex,
-                           updateSelection: false)
-                deltaByRow[row] = indentLength
-            } else {
-                let lineString = stringView.substring(in: NSRange(location: line.location, length: line.data.length)) ?? ""
-                if lineString.hasPrefix(indentString) {
-                    replaceText(in: NSRange(location: line.location, length: indentLength),
-                               with: "",
-                               selectedRangesAfterUndo: originalSelections,
-                               primaryIndexAfterUndo: primaryIndex,
-                               updateSelection: false)
-                    deltaByRow[row] = -indentLength
-                } else {
-                    deltaByRow[row] = 0
-                }
-            }
-        }
-        timedUndoManager.endUndoGrouping()
-        var newSelections: [NSRange] = []
-        for pair in boundPairs {
-            guard let startLocation = adjustedLocation(forRow: pair.start.row, column: pair.start.column, deltaByRow: deltaByRow),
-                  let endLocation = adjustedLocation(forRow: pair.end.row, column: pair.end.column, deltaByRow: deltaByRow) else {
-                continue
-            }
-            newSelections.append(NSRange(location: min(startLocation, endLocation), length: abs(endLocation - startLocation)))
-        }
-        guard !newSelections.isEmpty else {
-            return
-        }
-        applyMappedSelections(newSelections)
-    }
-
-    /// Maps a pre-edit (row, column) to its post-edit document offset, using the per-row delta
-    /// recorded while indenting/outdenting. Line count is unaffected by these operations, so rows
-    /// still line up directly; only each row's own start (and thus every column on it) may have
-    /// shifted by the row's own delta.
-    private func adjustedLocation(forRow row: Int, column: Int, deltaByRow: [Int: Int]) -> Int? {
-        location(forRow: row, column: column + (deltaByRow[row] ?? 0))
     }
 
     /// Resolves a (row, column) pair — as produced by `LineManager.linePosition(at:)` — back to a
@@ -4878,28 +4887,6 @@ extension TextInputView {
         return line.location + min(max(column, 0), line.data.length)
     }
 
-    /// Collapses every row touched by `ranges` into ascending, strictly-contiguous row groups.
-    /// A group spans rows `n...m` only when every row between is also touched or adjacent, so
-    /// two carets on directly neighbouring lines merge into one group while a gap of >=1 row
-    /// keeps them separate. Shared by the move-line and line (duplicate/delete) batch paths,
-    /// which both apply one edit per group and then rebuild carets.
-    func contiguousRowGroups(in ranges: [NSRange]) -> [ClosedRange<Int>] {
-        var rows = Set<Int>()
-        for range in ranges {
-            for line in lineManager.lines(in: range) {
-                rows.insert(line.index)
-            }
-        }
-        var groups: [ClosedRange<Int>] = []
-        for row in rows.sorted() {
-            if let last = groups.last, row == last.upperBound + 1 {
-                groups[groups.count - 1] = last.lowerBound...row
-            } else {
-                groups.append(row...row)
-            }
-        }
-        return groups
-    }
 }
 
 // MARK: - Toggle Comment
@@ -4915,13 +4902,10 @@ extension TextInputView {
         guard let commentPrefix = languageMode.lineCommentPrefix, !commentPrefix.isEmpty else {
             return
         }
-        let ranges = multiSelectionController.hasMultipleSelections
-            ? multiSelectionController.selections
-            : selection.map { [$0] } ?? []
-        guard !ranges.isEmpty else {
-            return
-        }
-        toggleComment(in: ranges, commentPrefix: commentPrefix)
+        let rows = Set(contiguousRowGroups(in: selectedRanges).joined())
+        let service = CommentToggleService(stringView: stringView, lineManager: lineManager, commentPrefix: commentPrefix)
+        let edits = service.edits(forRows: rows, direction: service.direction(forRows: rows))
+        applyLineEdits(edits.map { LineEdit(range: $0.range, text: $0.replacement) }, actionName: "Toggle Comment")
     }
 
     /// Toggles a block comment around every selection. See ``BlockCommentService`` for the rules.
@@ -4943,24 +4927,9 @@ extension TextInputView {
         guard let result = service.toggle(ranges) else {
             return
         }
-        let primaryIndex = multiSelectionController.hasMultipleSelections ? multiSelectionController.primaryIndex : 0
-        timedUndoManager.beginIsolatedUndoGrouping()
-        // Descending order: an edit never shifts the location of one still to be applied.
-        for edit in result.edits.reversed() {
-            replaceText(in: edit.range,
-                        with: edit.replacement,
-                        selectedRangesAfterUndo: ranges,
-                        primaryIndexAfterUndo: primaryIndex,
-                        undoActionName: "Toggle Block Comment",
-                        updateSelection: false)
-        }
-        timedUndoManager.endUndoGrouping()
-        if result.selections.count == 1 {
-            selection = result.selections[0]
-            selectionAnchor = result.selections[0].location
-        } else {
-            applySelectedRanges(result.selections, primaryIndex: primaryIndex)
-        }
+        applyLineEdits(result.edits.map { LineEdit(range: $0.range, text: $0.replacement) },
+                       actionName: "Toggle Block Comment",
+                       selections: result.selections)
     }
 
     /// Whether the bracket at `location` is code, not text inside a string or comment: the same
@@ -5029,76 +4998,6 @@ extension TextInputView {
         return .code
     }
 
-    private func toggleComment(in ranges: [NSRange], commentPrefix: String) {
-        var rows = Set<Int>()
-        for range in ranges {
-            for line in lineManager.lines(in: range) {
-                rows.insert(line.index)
-            }
-        }
-        guard !rows.isEmpty else {
-            return
-        }
-        var boundPairs: [(start: LinePosition, end: LinePosition)] = []
-        for range in ranges {
-            guard let startPosition = lineManager.linePosition(at: range.location),
-                  let endPosition = lineManager.linePosition(at: range.upperBound) else {
-                return
-            }
-            boundPairs.append((startPosition, endPosition))
-        }
-        let service = CommentToggleService(stringView: stringView, lineManager: lineManager, commentPrefix: commentPrefix)
-        let direction = service.direction(forRows: rows)
-        let rowEdits = service.edits(forRows: rows, direction: direction)
-        guard !rowEdits.isEmpty else {
-            return
-        }
-        var editByRow: [Int: (editColumn: Int, delta: Int)] = [:]
-        let primaryIndex = multiSelectionController.hasMultipleSelections ? multiSelectionController.primaryIndex : 0
-        timedUndoManager.beginIsolatedUndoGrouping()
-        // Descending row order: an edit at one row's start never shifts the location of a row
-        // above it, so rows still to be processed are unaffected by ones already done.
-        for edit in rowEdits.sorted(by: { $0.row > $1.row }) {
-            replaceText(in: edit.range,
-                       with: edit.replacement,
-                       selectedRangesAfterUndo: ranges,
-                       primaryIndexAfterUndo: primaryIndex,
-                       undoActionName: "Toggle Comment",
-                       updateSelection: false)
-            editByRow[edit.row] = (edit.editColumn, edit.delta)
-        }
-        timedUndoManager.endUndoGrouping()
-        var newSelections: [NSRange] = []
-        for pair in boundPairs {
-            guard let startLocation = adjustedCommentLocation(forRow: pair.start.row, column: pair.start.column, editByRow: editByRow),
-                  let endLocation = adjustedCommentLocation(forRow: pair.end.row, column: pair.end.column, editByRow: editByRow) else {
-                continue
-            }
-            newSelections.append(NSRange(location: min(startLocation, endLocation), length: abs(endLocation - startLocation)))
-        }
-        guard !newSelections.isEmpty else {
-            return
-        }
-        if newSelections.count == 1 {
-            selection = newSelections[0]
-            selectionAnchor = newSelections[0].location
-        } else {
-            applyMappedSelections(newSelections)
-        }
-    }
-
-    /// Maps a pre-edit (row, column) to its post-edit document offset. Unlike indent/outdent's
-    /// `adjustedLocation` (whose edit always sits at column 0, so every column on the row shifts
-    /// uniformly), a comment edit sits at the row's leading-whitespace boundary: a caret at or
-    /// after that column shifts by the row's delta; one strictly before it (inside the leading
-    /// whitespace) does not.
-    private func adjustedCommentLocation(forRow row: Int, column: Int, editByRow: [Int: (editColumn: Int, delta: Int)]) -> Int? {
-        guard let edit = editByRow[row] else {
-            return location(forRow: row, column: column)
-        }
-        let adjustedColumn = column >= edit.editColumn ? column + edit.delta : column
-        return location(forRow: row, column: adjustedColumn)
-    }
 }
 
 // MARK: - Complete Current Statement
@@ -5159,17 +5058,21 @@ extension TextInputView {
             return
         }
         let primaryIndex = multiSelectionController.hasMultipleSelections ? multiSelectionController.primaryIndex : 0
-        timedUndoManager.beginIsolatedUndoGrouping()
-        // Bottom-to-top, so an insertion never moves one still to be made.
-        for job in edits.sorted(by: { $0.location > $1.location }) {
-            replaceText(in: NSRange(location: job.location, length: 0),
-                        with: job.text,
-                        selectedRangesAfterUndo: originalSelections,
-                        primaryIndexAfterUndo: primaryIndex,
-                        undoActionName: "Complete Statement",
-                        updateSelection: false)
+        func insertCompletions() {
+            // Bottom-to-top, so an insertion never moves one still to be made.
+            for job in edits.sorted(by: { $0.location > $1.location }) {
+                replaceText(in: NSRange(location: job.location, length: 0),
+                            with: job.text,
+                            selectedRangesAfterUndo: originalSelections,
+                            primaryIndexAfterUndo: primaryIndex,
+                            undoActionName: "Complete Statement",
+                            updateSelection: false)
+            }
         }
         if preservingCaretInsideParens {
+            timedUndoManager.endUndoGrouping()
+            insertCompletions()
+            timedUndoManager.endUndoGrouping()
             var carets: [NSRange] = []
             var shift = 0
             for job in jobs {
@@ -5182,48 +5085,48 @@ extension TextInputView {
             if let primary = selection {
                 selectionAnchor = primary.location
             }
-            timedUndoManager.endUndoGrouping()
             return
         }
-        var placed: [(caret: Int, lineBreak: Int, separates: Bool)] = []
-        var shift = 0
-        for job in jobs {
-            let appended = (job.text as NSString).length
-            let caret = job.caretFromInsertion.map { max(0, job.location + shift + $0) } ?? job.lineEnd + shift + appended
-            let lineBreak = job.lineBreakFromInsertion.map { max(0, job.location + shift + $0) } ?? caret
-            placed.append((caret, lineBreak, lineBreak != caret))
-            shift += appended
-        }
-        if placed.allSatisfy({ !$0.separates }) {
-            applyMappedSelections(placed.map { NSRange(location: $0.caret, length: 0) }, notifyDelegate: false)
+        performUndoStepRestoringSelections {
+            insertCompletions()
+            var placed: [(caret: Int, lineBreak: Int, separates: Bool)] = []
+            var shift = 0
+            for job in jobs {
+                let appended = (job.text as NSString).length
+                let caret = job.caretFromInsertion.map { max(0, job.location + shift + $0) } ?? job.lineEnd + shift + appended
+                let lineBreak = job.lineBreakFromInsertion.map { max(0, job.location + shift + $0) } ?? caret
+                placed.append((caret, lineBreak, lineBreak != caret))
+                shift += appended
+            }
+            if placed.allSatisfy({ !$0.separates }) {
+                applyMappedSelections(placed.map { NSRange(location: $0.caret, length: 0) }, notifyDelegate: false)
+                if let primary = selection {
+                    selectionAnchor = primary.location
+                }
+                insertText(lineEndings.symbol)
+                return
+            }
+            // The caret stays in an empty `()` while the `{}` still splits on its own line break.
+            var delta = 0
+            var finalCarets: [NSRange] = []
+            for item in placed {
+                let breakAt = item.lineBreak + delta
+                let caretAt = item.caret + delta
+                let lengthBefore = stringView.length
+                selection = NSRange(location: breakAt, length: 0)
+                insertText(lineEndings.symbol)
+                if item.separates {
+                    finalCarets.append(NSRange(location: caretAt, length: 0))
+                } else {
+                    finalCarets.append(selection ?? NSRange(location: breakAt, length: 0))
+                }
+                delta += stringView.length - lengthBefore
+            }
+            applySelectedRanges(finalCarets, primaryIndex: primaryIndex, notifyDelegate: false)
             if let primary = selection {
                 selectionAnchor = primary.location
             }
-            insertText(lineEndings.symbol)
-            timedUndoManager.endUndoGrouping()
-            return
         }
-        // The caret stays in an empty `()` while the `{}` still splits on its own line break.
-        var delta = 0
-        var finalCarets: [NSRange] = []
-        for item in placed {
-            let breakAt = item.lineBreak + delta
-            let caretAt = item.caret + delta
-            let lengthBefore = stringView.length
-            selection = NSRange(location: breakAt, length: 0)
-            insertText(lineEndings.symbol)
-            if item.separates {
-                finalCarets.append(NSRange(location: caretAt, length: 0))
-            } else {
-                finalCarets.append(selection ?? NSRange(location: breakAt, length: 0))
-            }
-            delta += stringView.length - lengthBefore
-        }
-        applySelectedRanges(finalCarets, primaryIndex: primaryIndex, notifyDelegate: false)
-        if let primary = selection {
-            selectionAnchor = primary.location
-        }
-        timedUndoManager.endUndoGrouping()
     }
 
     /// Lines above `row` that still belong to the caret line's statement, oldest first.
@@ -5251,122 +5154,6 @@ extension TextInputView {
 
 // MARK: - Move Lines
 extension TextInputView {
-    func moveSelectedLinesUp() {
-        if multiSelectionController.hasMultipleSelections {
-            moveAllSelectedLines(byOffset: -1, undoActionName: L10n.Undo.ActionName.moveLinesUp)
-        } else {
-            moveSelectedLine(byOffset: -1, undoActionName: L10n.Undo.ActionName.moveLinesUp)
-        }
-    }
-
-    func moveSelectedLinesDown() {
-        if multiSelectionController.hasMultipleSelections {
-            moveAllSelectedLines(byOffset: 1, undoActionName: L10n.Undo.ActionName.moveLinesDown)
-        } else {
-            moveSelectedLine(byOffset: 1, undoActionName: L10n.Undo.ActionName.moveLinesDown)
-        }
-    }
-
-    private func moveSelectedLine(byOffset lineOffset: Int, undoActionName: String) {
-        guard let oldSelectedRange = selection else {
-            return
-        }
-        let moveLinesService = MoveLinesService(stringView: stringView, lineManager: lineManager, lineEndingSymbol: lineEndings.symbol)
-        guard let operation = moveLinesService.operationForMovingLines(in: oldSelectedRange, byOffset: lineOffset) else {
-            return
-        }
-        timedUndoManager.endUndoGrouping()
-        timedUndoManager.beginUndoGrouping()
-        replaceText(in: operation.removeRange, with: "", undoActionName: undoActionName)
-        replaceText(in: operation.replacementRange, with: operation.replacementString, undoActionName: undoActionName)
-        notifyDelegateAboutSelectionChangeInLayoutSubviews = true
-        selection = operation.selectedRange
-        timedUndoManager.endUndoGrouping()
-    }
-
-    /// Multi-cursor move-line. `MoveLinesService` computes one group's move as a pure row-range
-    /// relocation that preserves relative row order and column offsets within the group and
-    /// leaves the total document length unchanged, so every original selection's row simply
-    /// becomes `row + lineOffset` afterward with its column unchanged — no per-character delta
-    /// bookkeeping is needed here, unlike indent.
-    ///
-    /// Groups come from `contiguousRowGroups(in:)` — strictly contiguous rows. Each group
-    /// also touches one row *beyond* itself — its target row, immediately above (up) or below
-    /// (down) the group — but that never collides with a neighboring group's own rows as long as
-    /// the two aren't directly adjacent: a gap of >=1 row always leaves at least one full row of
-    /// clearance between one group's target and the next group's nearest row, in either
-    /// direction. Two directly-adjacent groups (gap 0) are already merged into one by the
-    /// contiguous-row grouping itself, so no extra gap tolerance is needed here.
-    ///
-    /// Processing order is top-to-bottom for an upward move and bottom-to-top for a downward one,
-    /// so a group's target row is always still in its pre-move position when that group is
-    /// processed. The whole operation aborts — leaving nothing modified, since operations are
-    /// only applied after every group has been validated — if any group would run off the
-    /// document edge.
-    private func moveAllSelectedLines(byOffset lineOffset: Int, undoActionName: String) {
-        let originalSelections = multiSelectionController.selections
-        guard !originalSelections.isEmpty else {
-            return
-        }
-        let groups = contiguousRowGroups(in: originalSelections)
-        guard !groups.isEmpty else {
-            return
-        }
-        var boundPairs: [(start: LinePosition, end: LinePosition)] = []
-        for range in originalSelections {
-            guard let startPosition = lineManager.linePosition(at: range.location),
-                  let endPosition = lineManager.linePosition(at: range.upperBound) else {
-                return
-            }
-            boundPairs.append((startPosition, endPosition))
-        }
-        let orderedGroups = lineOffset < 0
-            ? groups.sorted { $0.lowerBound < $1.lowerBound }
-            : groups.sorted { $0.lowerBound > $1.lowerBound }
-        var operations: [MoveLinesOperation] = []
-        let moveLinesService = MoveLinesService(stringView: stringView, lineManager: lineManager, lineEndingSymbol: lineEndings.symbol)
-        for group in orderedGroups {
-            let firstLine = lineManager.line(atRow: group.lowerBound)
-            let lastLine = lineManager.line(atRow: group.upperBound)
-            let groupRange = NSRange(location: firstLine.location, length: (lastLine.location + lastLine.data.length) - firstLine.location)
-            guard let operation = moveLinesService.operationForMovingLines(in: groupRange, byOffset: lineOffset) else {
-                // A group would run off the document edge -- abort without modifying anything.
-                return
-            }
-            operations.append(operation)
-        }
-        timedUndoManager.endUndoGrouping()
-        timedUndoManager.beginUndoGrouping()
-        let primaryIndex = multiSelectionController.primaryIndex
-        for operation in operations {
-            replaceText(in: operation.removeRange,
-                       with: "",
-                       selectedRangesAfterUndo: originalSelections,
-                       primaryIndexAfterUndo: primaryIndex,
-                       undoActionName: undoActionName,
-                       updateSelection: false)
-            replaceText(in: operation.replacementRange,
-                       with: operation.replacementString,
-                       selectedRangesAfterUndo: originalSelections,
-                       primaryIndexAfterUndo: primaryIndex,
-                       undoActionName: undoActionName,
-                       updateSelection: false)
-        }
-        notifyDelegateAboutSelectionChangeInLayoutSubviews = true
-        var newSelections: [NSRange] = []
-        for pair in boundPairs {
-            guard let startLocation = location(forRow: pair.start.row + lineOffset, column: pair.start.column),
-                  let endLocation = location(forRow: pair.end.row + lineOffset, column: pair.end.column) else {
-                continue
-            }
-            newSelections.append(NSRange(location: min(startLocation, endLocation), length: abs(endLocation - startLocation)))
-        }
-        timedUndoManager.endUndoGrouping()
-        guard !newSelections.isEmpty else {
-            return
-        }
-        applyMappedSelections(newSelections)
-    }
 }
 
 // MARK: - Line Operations
@@ -5410,7 +5197,7 @@ extension TextInputView {
         guard !originalSelections.isEmpty else {
             return
         }
-        let groups = contiguousRowGroups(in: originalSelections)
+        let groups = contiguousRowGroups(in: originalSelections, includingCollapsedFolds: true)
         guard !groups.isEmpty else {
             return
         }
@@ -5477,7 +5264,7 @@ extension TextInputView {
         guard !originalSelections.isEmpty else {
             return
         }
-        let groups = contiguousRowGroups(in: originalSelections)
+        let groups = contiguousRowGroups(in: originalSelections, includingCollapsedFolds: true)
         guard !groups.isEmpty else {
             return
         }
@@ -5500,7 +5287,8 @@ extension TextInputView {
             }
             deleteRanges.append(NSRange(location: start, length: end - start))
         }
-        guard deleteRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: "") }) else {
+        guard deleteRanges.contains(where: { $0.length > 0 }),
+              deleteRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: "") }) else {
             return
         }
         timedUndoManager.beginIsolatedUndoGrouping()
@@ -5650,53 +5438,25 @@ extension TextInputView {
     /// Cycles each selection (or the word at an empty caret) through lower → UPPER → Title case.
     /// Multi-caret aware, one undo step.
     func toggleCase() {
-        let originalSelections = selectedRanges
-        guard !originalSelections.isEmpty else { return }
-
-        var replacements: [(range: NSRange, text: String)] = []
-        for selection in originalSelections {
-            let range: NSRange?
-            if selection.length > 0 {
-                range = selection
-            } else {
-                range = SelectNextOccurrence.wordRange(
-                    at: selection.location,
-                    documentLength: stringView.length,
-                    tokenizer: tokenizer
-                )
-            }
-            guard let range, range.length > 0,
-                  let source = stringView.substring(in: range),
-                  !source.isEmpty else {
+        let current = multiSelectionController.current
+        // What each selection or caret changes: itself, or the word at the caret.
+        let targets = current.ranges.map { range in
+            range.length > 0 ? range : WordSelection.word(touching: range.location, in: stringView)
+        }
+        var edits: [LineEdit] = []
+        for target in targets.compactMap({ $0 }).sorted(by: { $0.location < $1.location }) {
+            // Two carets in one word change it once.
+            guard target.location >= edits.last?.range.upperBound ?? 0, let source = stringView.substring(in: target) else {
                 continue
             }
-            let transformed = CaseToggleService.toggled(source)
-            guard transformed != source else { continue }
-            replacements.append((range, transformed))
+            edits.append(LineEdit(range: target, text: CaseToggleService.toggled(source)))
         }
-        guard !replacements.isEmpty,
-              replacements.allSatisfy({ shouldChangeText(in: $0.range, replacementText: $0.text) }) else {
+        guard edits.contains(where: { $0.text != stringView.substring(in: $0.range) }) else {
             return
         }
-
-        let primaryIndex = multiSelectionController.hasMultipleSelections ? multiSelectionController.primaryIndex : 0
-        timedUndoManager.beginIsolatedUndoGrouping()
-        for replacement in replacements.sorted(by: { $0.range.location > $1.range.location }) {
-            replaceText(
-                in: replacement.range,
-                with: replacement.text,
-                selectedRangesAfterUndo: originalSelections,
-                primaryIndexAfterUndo: primaryIndex,
-                undoActionName: "Toggle Case",
-                updateSelection: false
-            )
-        }
-        timedUndoManager.endUndoGrouping()
-        let newSelections = replacements
-            .sorted { $0.range.location < $1.range.location }
-            .map { NSRange(location: $0.range.location, length: ($0.text as NSString).length) }
-        notifyDelegateAboutSelectionChangeInLayoutSubviews = true
-        applySelectedRanges(newSelections)
+        let positions = EditedPositions(edits)
+        let selections = zip(current.ranges, targets).map { positions[$1 ?? $0] }
+        applyLineEdits(edits, actionName: "Toggle Case", selections: selections)
     }
 
     /// Sorts every contiguous block of rows touched by the current selection(s), independently,
@@ -5737,6 +5497,7 @@ extension TextInputView {
         let newSelection = range == pair.full
             ? NSRange(location: pair.open, length: pair.contents.length)
             : NSRange(location: range.location - 1, length: range.length)
+        guard shouldChangeText(in: pair.full, replacementText: contents) else { return }
         timedUndoManager.beginIsolatedUndoGrouping()
         replaceText(in: pair.full, with: contents, selectedRangeAfterUndo: range, undoActionName: "Unwrap", updateSelection: false)
         timedUndoManager.endUndoGrouping()
@@ -5757,6 +5518,7 @@ extension TextInputView {
         let groups = contiguousRowGroups(in: originalSelections)
         let service = LineSortService(stringView: stringView, lineManager: lineManager, lineEndingSymbol: lineEndings.symbol)
         let operations = groups.compactMap { make(service, $0) }
+            .filter { stringView.substring(in: $0.range) != $0.replacement }
         guard !operations.isEmpty,
               operations.allSatisfy({ shouldChangeText(in: $0.range, replacementText: $0.replacement) }) else {
             return
@@ -6225,7 +5987,7 @@ extension TextInputView {
         let documentLength = stringView.length
         let documentRange = NSRange(location: 0, length: documentLength)
 
-        if let word = SelectNextOccurrence.wordRange(at: current.location, documentLength: documentLength, tokenizer: tokenizer) {
+        if let word = WordSelection.word(touching: current.location, in: stringView) {
             result.append(word)
         }
 
@@ -6290,24 +6052,15 @@ extension TextInputView {
         guard let rowRange else {
             return
         }
-        let firstLine = lineManager.line(atRow: rowRange.lowerBound)
-        let lastLine = lineManager.line(atRow: rowRange.upperBound)
-        let statementRange = NSRange(
-            location: firstLine.location,
-            length: lastLine.location + lastLine.data.totalLength - firstLine.location
-        )
-        let service = MoveLinesService(stringView: stringView, lineManager: lineManager, lineEndingSymbol: lineEndings.symbol)
-        guard let operation = service.operationForMovingLines(in: statementRange, byOffset: offset) else {
-            return
-        }
-        let undoName = offset < 0 ? L10n.Undo.ActionName.moveStatementUp : L10n.Undo.ActionName.moveStatementDown
-        timedUndoManager.endUndoGrouping()
-        timedUndoManager.beginUndoGrouping()
-        replaceText(in: operation.removeRange, with: "", undoActionName: undoName)
-        replaceText(in: operation.replacementRange, with: operation.replacementString, undoActionName: undoName)
-        notifyDelegateAboutSelectionChangeInLayoutSubviews = true
-        selection = operation.selectedRange
-        timedUndoManager.endUndoGrouping()
+        moveLines(contiguousRowGroups(in: [textRange(ofRows: rowRange)], includingCollapsedFolds: true),
+                  down: offset > 0,
+                  actionName: offset < 0 ? L10n.Undo.ActionName.moveStatementUp : L10n.Undo.ActionName.moveStatementDown)
+    }
+
+    private func textRange(ofRows rows: ClosedRange<Int>) -> NSRange {
+        let start = lineManager.location(ofRow: rows.lowerBound)
+        let lastLine = lineManager.lineInfo(atRow: rows.upperBound)
+        return NSRange(location: start, length: lastLine.location + lastLine.totalLength - start)
     }
 
     private func statementRowRange(for range: NSRange) -> ClosedRange<Int>? {
@@ -6343,14 +6096,17 @@ extension TextInputView {
                   let end = lineManager.linePosition(at: range.upperBound) else {
                 continue
             }
-            let lastRow = end.row == start.row ? start.row + 1 : end.row
+            // A selection that ends at the start of a line does not touch that line.
+            let endRow = range.length > 0 && end.column == 0 ? end.row - 1 : end.row
+            let lastRow = max(endRow, start.row + 1)
             joinsByRow[start.row] = max(joinsByRow[start.row] ?? 0, max(1, lastRow - start.row))
         }
         guard !joinsByRow.isEmpty else { return }
 
-        let service = JoinLinesService(stringView: stringView, lineManager: lineManager)
+        let service = JoinLinesService(stringView: stringView, lineManager: lineManager,
+                                       commentPrefix: languageMode.lineCommentPrefix ?? "//")
+        // The first join opens the step, so joining nothing leaves none.
         timedUndoManager.endUndoGrouping()
-        timedUndoManager.beginUndoGrouping()
 
         // Process top-to-bottom, shifting each later start row up by the joins already done
         // above it; record each caret target as (row, column) to resolve once at the end.
@@ -6386,7 +6142,7 @@ extension TextInputView {
 
         let newSelections = caretTargets
             .compactMap { location(forRow: $0.row, column: $0.column) }
-            .map { NSRange(location: min($0, string.length), length: 0) }
+            .map { NSRange(location: min($0, stringView.length), length: 0) }
             .sorted { $0.location < $1.location }
         guard !newSelections.isEmpty else { return }
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
@@ -6402,36 +6158,110 @@ extension TextInputView {
 // MARK: - Surround with / reindent
 extension TextInputView {
     func surroundSelection(with template: SurroundTemplate) {
-        guard let range = selection else { return }
-        let selectedText = string.substring(with: NSRange(location: range.location, length: range.length))
-        let anchorLine = lineManager.line(containingCharacterAt: range.location) ?? lineManager.line(atRow: 0)
-        let anchorLineText = string.substring(with: NSRange(location: anchorLine.location, length: anchorLine.data.length))
-        let indent = String(anchorLineText.prefix { $0 == " " || $0 == "\t" })
+        guard let selection else { return }
+        let bodyLines = template.body.components(separatedBy: "\n")
+        // A block goes around the statements. Around whole lines, their indentation and last line break stay outside.
+        let range = bodyLines.count > 1 ? withoutOuterLineWhitespace(selection) : selection
+        let row = lineManager.linePosition(at: range.location)?.row ?? 0
+        let line = lineManager.lineInfo(atRow: row)
+        let indent = leadingWhitespace(of: stringView.substring(in: NSRange(location: line.location, length: line.length)) ?? "")
         let softTab = indentStrategy.string(indentLevel: 1)
 
-        let nodes = SnippetParser().parse(template.body)
-        let context = SnippetExpansionContext(selectedText: selectedText, softTab: softTab)
-        let expansion = SnippetExpander(nodes: nodes, context: context).expand()
-
-        let expandedLines = expansion.text.components(separatedBy: "\n")
-        let reindented = expandedLines.enumerated()
-            .map { index, line in index == 0 || line.isEmpty ? line : indent + line }
+        // Templates are written with tabs, from the first column.
+        let body = bodyLines.enumerated().map { index, line in
+            let tabs = line.prefix { $0 == "\t" }
+            let text = String(repeating: softTab, count: tabs.count) + line.dropFirst(tabs.count)
+            return index == 0 || line.isEmpty ? text : indent + text
+        }
+        // The selected lines already have their indentation. They go in as deep as the template puts them.
+        let selectionLine = bodyLines.first { $0.contains("TM_SELECTED_TEXT") } ?? ""
+        let extraIndent = leadingWhitespace(of: selectionLine).replacingOccurrences(of: "\t", with: softTab)
+        // LF only until `expansionToInsert` gives every line the document's ending.
+        let selectedText = (stringView.substring(in: range) ?? "")
+            .replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
+            .replacingOccurrences(of: "\r", with: "\n", options: .literal)
+            .components(separatedBy: "\n")
+            .enumerated()
+            .map { index, line in index == 0 || line.allSatisfy(\.isWhitespace) ? line : extraIndent + line }
             .joined(separator: "\n")
 
-        guard shouldChangeText(in: range, replacementText: reindented) else { return }
+        let nodes = SnippetParser().parse(body.joined(separator: "\n"))
+        let context = SnippetExpansionContext(selectedText: selectedText, softTab: softTab)
+        let expansion = expansionToInsert(SnippetExpander(nodes: nodes, context: context).expand())
+
+        guard shouldChangeText(in: range, replacementText: expansion.text) else { return }
         timedUndoManager.endUndoGrouping()
         timedUndoManager.beginUndoGrouping()
         snippetSession = nil
-        replaceText(in: range, with: reindented, undoActionName: L10n.Undo.ActionName.surroundWith)
-        beginSnippetSession(
-            expansion: expansion,
-            origin: range.location,
-            extraIndentPerNewline: (indent as NSString).length
-        )
+        replaceText(in: range, with: expansion.text, undoActionName: L10n.Undo.ActionName.surroundWith)
+        beginSnippetSession(expansion: expansion, origin: range.location)
         timedUndoManager.endUndoGrouping()
     }
 
+    private func leadingWhitespace(of line: String) -> String {
+        String(line.prefix { $0 == " " || $0 == "\t" })
+    }
+
+    /// `range` without the indentation it starts in and without the line break it ends after.
+    private func withoutOuterLineWhitespace(_ range: NSRange) -> NSRange {
+        guard range.length > 0,
+              let startRow = lineManager.linePosition(at: range.location)?.row,
+              let end = lineManager.linePosition(at: range.upperBound) else {
+            return range
+        }
+        let line = lineManager.lineInfo(atRow: startRow)
+        let text = stringView.substring(in: NSRange(location: line.location, length: line.length)) ?? ""
+        let start = max(range.location, line.location + leadingWhitespace(of: text).utf16.count)
+        var upperBound = range.upperBound
+        if end.column == 0, end.row > startRow {
+            let last = lineManager.lineInfo(atRow: end.row - 1)
+            upperBound = last.location + last.length
+        }
+        return start < upperBound ? NSRange(location: start, length: upperBound - start) : range
+    }
+
+    /// `expansion` with the document's line breaks. The placeholders move with their text.
+    private func expansionToInsert(_ expansion: SnippetExpansion) -> SnippetExpansion {
+        let source = Array(expansion.text.utf16)
+        let lineFeed: UInt16 = 0x0A
+        let carriageReturn: UInt16 = 0x0D
+        guard source.contains(where: { $0 == lineFeed || $0 == carriageReturn }) else {
+            return expansion
+        }
+        let lineBreak = Array(lineEndings.symbol.utf16)
+        var result: [UInt16] = []
+        var offsets: [Int] = []
+        var index = 0
+        while index < source.count {
+            offsets.append(result.count)
+            guard source[index] == lineFeed || source[index] == carriageReturn else {
+                result.append(source[index])
+                index += 1
+                continue
+            }
+            if source[index] == carriageReturn, index + 1 < source.count, source[index + 1] == lineFeed {
+                offsets.append(result.count)
+                index += 1
+            }
+            index += 1
+            result += lineBreak
+        }
+        offsets.append(result.count)
+        func mapped(_ offset: Int) -> Int {
+            offsets[min(max(offset, 0), source.count)]
+        }
+        func mapped(_ placeholder: SnippetPlaceholder) -> SnippetPlaceholder {
+            let start = mapped(placeholder.startOffset)
+            return SnippetPlaceholder(id: placeholder.id, startOffset: start, length: mapped(placeholder.endOffset) - start,
+                                      defaultText: placeholder.defaultText, children: placeholder.children.map(mapped))
+        }
+        return SnippetExpansion(text: String(decoding: result, as: UTF16.self),
+                                placeholders: expansion.placeholders.map(mapped),
+                                finalCursorOffset: expansion.finalCursorOffset.map(mapped))
+    }
+
     func insertSnippet(_ expansion: SnippetExpansion, replacing range: NSRange, extraIndentPerNewline: Int = 0) {
+        let expansion = expansionToInsert(expansion)
         let text = expansion.text
         guard shouldChangeText(in: range, replacementText: text) else {
             return
@@ -6495,7 +6325,7 @@ extension TextInputView {
         }
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
         isApplyingSnippetSelection = true
-        selection = NSRange(location: min(origin + caretOffset, string.length), length: 0)
+        selection = NSRange(location: min(origin + caretOffset, stringView.length), length: 0)
         selectionAnchor = selection?.location
         isApplyingSnippetSelection = false
     }
@@ -6513,7 +6343,7 @@ extension TextInputView {
             }
         case .finished(let caret):
             snippetSession = nil
-            selection = NSRange(location: min(caret, string.length), length: 0)
+            selection = NSRange(location: min(caret, stringView.length), length: 0)
             selectionAnchor = selection?.location
         }
         isApplyingSnippetSelection = false
@@ -6550,35 +6380,28 @@ extension TextInputView {
         let indentUnit = indentStrategy.string(indentLevel: 1)
         // Nesting depth at the start of `startLine`, from the document beginning.
         var depth = bracketDepth(in: NSRange(location: 0, length: startLine.location))
-        var edits: [(range: NSRange, replacement: String)] = []
+        var edits: [LineEdit] = []
         var row = startLine.index
         let lastRow = endLine.index
         while row <= lastRow {
             let line = lineManager.line(atRow: row)
-            let content = string.substring(with: NSRange(location: line.location, length: line.data.length))
+            let content = stringView.substring(in: NSRange(location: line.location, length: line.data.length)) ?? ""
             let trimmed = content.drop { $0 == " " || $0 == "\t" }
             let leadingCount = content.count - trimmed.count
             let closesFirst = trimmed.first.map { ")]}".contains($0) } ?? false
             let effectiveDepth = max(0, closesFirst ? depth - 1 : depth)
             let desiredIndent = trimmed.isEmpty ? "" : String(repeating: indentUnit, count: effectiveDepth)
             if String(content.prefix(leadingCount)) != desiredIndent {
-                edits.append((NSRange(location: line.location, length: leadingCount), desiredIndent))
+                edits.append(LineEdit(range: NSRange(location: line.location, length: leadingCount), text: desiredIndent))
             }
             depth = max(0, depth + bracketDelta(in: String(trimmed)))
             row += 1
         }
-        guard !edits.isEmpty else { return }
-        timedUndoManager.endUndoGrouping()
-        timedUndoManager.beginUndoGrouping()
-        for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
-            replaceText(in: edit.range, with: edit.replacement, undoActionName: L10n.Undo.ActionName.typing, updateSelection: false)
-        }
-        timedUndoManager.endUndoGrouping()
-        setNeedsLayout()
+        applyLineEdits(edits, actionName: L10n.Undo.ActionName.typing)
     }
 
     private func bracketDepth(in range: NSRange) -> Int {
-        max(0, bracketDelta(in: string.substring(with: range)))
+        max(0, bracketDelta(in: stringView.substring(in: range) ?? ""))
     }
 
     private func bracketDelta(in text: String) -> Int {

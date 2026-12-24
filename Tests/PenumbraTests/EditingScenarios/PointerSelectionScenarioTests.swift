@@ -49,6 +49,22 @@ final class PointerSelectionScenarioTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 3))
     }
 
+    func testShiftClickAfterADoubleClickKeepsTheWordAndGoesOnByWords() {
+        let textView = makeFocusedTextView(text: "one two three four")
+        func click(_ location: Int, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
+            mouse(.leftMouseDown, point(location, in: textView), in: textView, clicks: clicks, flags: flags)
+            mouse(.leftMouseUp, point(location, in: textView), in: textView, clicks: clicks, flags: flags)
+        }
+        click(5, clicks: 2)
+        click(1, flags: .shift)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 0, length: 7), "one two")
+        click(9, flags: .shift)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 9), "two three")
+        textView.selectedRange = NSRange(location: 4, length: 4)
+        click(9, flags: .shift)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 5), "another selection is extended by character")
+    }
+
     func testADragAfterATripleClickSelectsWholeLines() {
         let textView = makeFocusedTextView(text: "aaa\nbbb\nccc\nddd")
         drag(from: 5, to: 9, in: textView, clicks: 3)
@@ -167,6 +183,37 @@ final class PointerSelectionScenarioTests: XCTestCase {
         textView.selectedRange = NSRange(location: 1, length: 0)
         for _ in 0 ..< 3 { send(keyEvent(keyCode: TestKeyCode.rightArrow, flags: [.control, .shift]), to: textView) }
         XCTAssertEqual(textView.selectedRanges, [NSRange(location: 1, length: 1)])
+    }
+
+    // MARK: - Shift-click
+
+    func testShiftClickExtendsFromWhereTypingLeftTheCaret() {
+        let textView = makeFocusedTextView(text: "one two three")
+        mouse(.leftMouseDown, point(0, in: textView), in: textView)
+        mouse(.leftMouseUp, point(0, in: textView), in: textView)
+        textView.insertText("abc")
+        mouse(.leftMouseDown, point(6, in: textView), in: textView, flags: .shift)
+        mouse(.leftMouseUp, point(6, in: textView), in: textView, flags: .shift)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 3, length: 3))
+    }
+
+    func testShiftClickExtendsFromAProgrammaticCaretAndCanReverse() {
+        let textView = makeFocusedTextView(text: "one two three")
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        for (target, expected) in [(8, NSRange(location: 5, length: 3)), (2, NSRange(location: 2, length: 3)), (10, NSRange(location: 5, length: 5))] {
+            mouse(.leftMouseDown, point(target, in: textView), in: textView, flags: .shift)
+            mouse(.leftMouseUp, point(target, in: textView), in: textView, flags: .shift)
+            XCTAssertEqual(textView.selectedRange, expected, "shift-click at \(target)")
+        }
+    }
+
+    func testAShiftClickToTheLeftKeepsItsHeadForTheKeyboard() {
+        let textView = makeFocusedTextView(text: "one two three")
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        mouse(.leftMouseDown, point(2, in: textView), in: textView, flags: .shift)
+        mouse(.leftMouseUp, point(2, in: textView), in: textView, flags: .shift)
+        send(keyEvent(keyCode: TestKeyCode.leftArrow, flags: [.shift]), to: textView)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 1, length: 4))
     }
 
     // MARK: - Autoscroll

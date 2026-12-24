@@ -13,7 +13,6 @@ import Foundation
 final class OccurrenceHighlightController {
     weak var emphasisManager: EmphasisManager?
     var stringView: StringView
-    var tokenizer: EditorTextInputTokenizer?
 
     /// Master switch. When `false`, existing occurrence emphases are cleared.
     var isEnabled = false {
@@ -121,8 +120,7 @@ private extension OccurrenceHighlightController {
             return nil
         }
         if selectedRange.length == 0 {
-            guard let tokenizer,
-                  let wordRange = SelectNextOccurrence.wordRange(at: selectedRange.location, documentLength: documentLength, tokenizer: tokenizer),
+            guard let wordRange = WordSelection.word(touching: selectedRange.location, in: stringView),
                   wordRange.length >= minimumLength,
                   let word = stringView.substring(in: wordRange),
                   isHighlightable(word) else {

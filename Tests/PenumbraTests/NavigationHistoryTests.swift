@@ -59,4 +59,27 @@ final class NavigationHistoryTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(history.backEntries.count, 3)
     }
+
+    func testStopsOnTheCaretsOwnLineAreSkipped() {
+        let history = NavigationHistory()
+        history.recordCheckpoint(entry(10))
+        history.recordCheckpoint(entry(80))
+        XCTAssertEqual(history.goBack(from: entry(80))?.location.lineNumber, 10)
+        XCTAssertEqual(history.goForward(from: entry(10))?.location.lineNumber, 80)
+    }
+
+    func testPlacesMoveWithTheirText() {
+        let other = UUID()
+        func lines(at start: TextLocation, removed: Int, inserted: Int) -> [Int] {
+            let history = NavigationHistory()
+            for line in [5, 10, 11, 20] { history.recordCheckpoint(entry(line)) }
+            history.recordCheckpoint(entry(30, doc: other))
+            history.noteLineChange(documentID: nil, url: nil, at: start, removedLines: removed, insertedLines: inserted)
+            return history.backEntries.map(\.location.lineNumber)
+        }
+        XCTAssertEqual(lines(at: TextLocation(lineNumber: 10, column: 0), removed: 0, inserted: 3), [5, 13, 14, 23, 30])
+        XCTAssertEqual(lines(at: TextLocation(lineNumber: 10, column: 4), removed: 0, inserted: 3), [5, 10, 14, 23, 30])
+        XCTAssertEqual(lines(at: TextLocation(lineNumber: 8, column: 2), removed: 4, inserted: 0), [5, 8, 8, 16, 30])
+        XCTAssertEqual(lines(at: TextLocation(lineNumber: 10, column: 0), removed: 1, inserted: 0), [5, 10, 10, 19, 30])
+    }
 }

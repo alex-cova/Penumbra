@@ -13,7 +13,7 @@ import XCTest
 @MainActor
 final class EditingFuzzTests: XCTestCase {
     /// Seeds that once failed, kept forever.
-    private static let regressionSeeds: [UInt64] = []
+    private static let regressionSeeds: [UInt64] = [139]
     private static let defaultSeedCount = 40
     private static let stepsPerSeed = 80
 

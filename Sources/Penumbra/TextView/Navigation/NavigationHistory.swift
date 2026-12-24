@@ -123,8 +123,38 @@ public final class NavigationHistory {
         lastObserved = entry
     }
 
-    /// Steps back. `current` is pushed onto the forward stack so ⌘] returns to it.
+    /// Moves the remembered places in a document with its text, after an edit that added or removed lines.
+    /// Bounded by the number of entries.
+    /// - Parameters:
+    ///   - start: Where the edit starts.
+    ///   - removedLines: How many line breaks were removed.
+    ///   - insertedLines: How many line breaks were inserted.
+    func noteLineChange(documentID: UUID?, url: URL?, at start: TextLocation, removedLines: Int, insertedLines: Int) {
+        guard removedLines != insertedLines else { return }
+        func move(_ entry: inout NavigationEntry) {
+            guard entry.documentID == documentID, entry.url == url else { return }
+            let line = entry.location.lineNumber
+            if line > start.lineNumber + removedLines || (line == start.lineNumber + removedLines && start.column == 0) {
+                entry.location = TextLocation(lineNumber: line + insertedLines - removedLines, column: entry.location.column)
+            } else if line > start.lineNumber {
+                entry.location = start
+            }
+        }
+        for index in backEntries.indices { move(&backEntries[index]) }
+        for index in forwardEntries.indices { move(&forwardEntries[index]) }
+        for index in editEntries.indices { move(&editEntries[index]) }
+        if var observed = lastObserved {
+            move(&observed)
+            lastObserved = observed
+        }
+    }
+
+    /// Steps back. `current` is pushed onto the forward stack so ⌘] returns to it. Stops on the line the caret
+    /// is already on are dropped: going there would look like the command did nothing.
     public func goBack(from current: NavigationEntry) -> NavigationEntry? {
+        while let last = backEntries.last, !last.isSignificantlyDifferent(from: current, lineThreshold: 1) {
+            backEntries.removeLast()
+        }
         guard let target = backEntries.popLast() else { return nil }
         pushForward(current)
         lastObserved = target
@@ -133,6 +163,9 @@ public final class NavigationHistory {
 
     /// Steps forward. `current` is pushed back onto the back stack.
     public func goForward(from current: NavigationEntry) -> NavigationEntry? {
+        while let last = forwardEntries.last, !last.isSignificantlyDifferent(from: current, lineThreshold: 1) {
+            forwardEntries.removeLast()
+        }
         guard let target = forwardEntries.popLast() else { return nil }
         pushBack(current)
         lastObserved = target

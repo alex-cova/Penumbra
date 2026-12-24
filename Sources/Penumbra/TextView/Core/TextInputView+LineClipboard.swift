@@ -26,8 +26,9 @@ extension TextInputView {
         let rows = caretRows
         guard !rows.isEmpty else { return false }
         let pieces = rows.map { row -> String in
-            let line = lineManager.line(atRow: row)
-            return (stringView.substring(in: NSRange(location: line.location, length: line.data.length)) ?? "") + lineEndings.symbol
+            let start = lineManager.location(ofRow: row)
+            let line = lineManager.lineInfo(atRow: lastRowOfCollapsedFold(at: row))
+            return (stringView.substring(in: NSRange(location: start, length: line.location + line.length - start)) ?? "") + lineEndings.symbol
         }
         EditorPasteboard.general.setPieces(pieces, separator: "", isLineCopy: true)
         return true

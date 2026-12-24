@@ -57,77 +57,31 @@ final class IndentController {
         self.indentFont = indentFont
     }
 
-    func shiftLeft(in selectedRange: NSRange) {
-        let lines = lineManager.lines(in: selectedRange)
-        let originalRange = range(surrounding: lines)
-        var newSelectedRange = selectedRange
-        var replacementString: String?
-        let indentString = indentStrategy.string(indentLevel: 1)
-        let utf8IndentLength = indentString.count
-        let utf16IndentLength = indentString.utf16.count
-        for (lineIndex, line) in lines.enumerated() {
-            let lineRange = NSRange(location: line.location, length: line.data.totalLength)
-            let lineString = stringView.substring(in: lineRange) ?? ""
-            // A full indent unit comes off; a line indented by less (or by the other kind of whitespace) loses what is
-            // there, up to one unit, as IntelliJ's Unindent does.
-            let removed: Int
-            if lineString.hasPrefix(indentString) {
-                removed = utf8IndentLength
-            } else if lineString.hasPrefix("\t") {
-                removed = 1
-            } else {
-                removed = min(lineString.prefix { $0 == " " }.count, indentStrategy.tabLength)
-            }
-            guard removed > 0 else {
-                replacementString = (replacementString ?? "") + lineString
-                continue
-            }
-            let utf16Removed = removed == utf8IndentLength ? utf16IndentLength : removed
-            let startIndex = lineString.index(lineString.startIndex, offsetBy: removed)
-            let endIndex = lineString.endIndex
-            replacementString = (replacementString ?? "") + lineString[startIndex ..< endIndex]
-            if lineIndex == 0 {
-                // We don't want the selection to move to the previous line when we can't shift left anymore.
-                // Therefore we keep it to the minimum location, which is the location the line starts on.
-                // If we try to exceed that, we need to adjust the length of the selected range.
-                let preferredLocation = newSelectedRange.location - utf16Removed
-                let newLocation = max(preferredLocation, originalRange.location)
-                newSelectedRange.location = newLocation
-                if newLocation > preferredLocation {
-                    let preferredLength = newSelectedRange.length - (newLocation - preferredLocation)
-                    newSelectedRange.length = max(preferredLength, 0)
-                }
-            } else {
-                newSelectedRange.length -= utf16Removed
-            }
-        }
-        if let replacementString = replacementString {
-            delegate?.indentController(self, shouldInsert: replacementString, in: originalRange)
-            delegate?.indentController(self, shouldSelect: newSelectedRange)
-        }
+    /// Adds one level of indentation to the line at `row`.
+    func indentEdit(atRow row: Int) -> TextInputView.LineEdit? {
+        TextInputView.LineEdit(range: NSRange(location: lineManager.location(ofRow: row), length: 0),
+                               text: indentStrategy.string(indentLevel: 1))
     }
 
-    func shiftRight(in selectedRange: NSRange) {
-        let lines = lineManager.lines(in: selectedRange)
-        let originalRange = range(surrounding: lines)
-        var newSelectedRange = selectedRange
-        var replacementString: String?
+    /// Removes one level of indentation from the line at `row`. A line indented by less (or by the other kind
+    /// of whitespace) loses what is there, up to one unit, as IntelliJ's Unindent does.
+    func outdentEdit(atRow row: Int) -> TextInputView.LineEdit? {
+        let line = lineManager.lineInfo(atRow: row)
         let indentString = indentStrategy.string(indentLevel: 1)
-        let indentLength = indentString.utf16.count
-        for (lineIndex, line) in lines.enumerated() {
-            let lineRange = NSRange(location: line.location, length: line.data.totalLength)
-            let lineString = stringView.substring(in: lineRange) ?? ""
-            replacementString = (replacementString ?? "") + indentString + lineString
-            if lineIndex == 0 {
-                newSelectedRange.location += indentLength
-            } else {
-                newSelectedRange.length += indentLength
-            }
+        let prefixLength = min(line.length, max(indentString.utf16.count, indentStrategy.tabLength))
+        let prefix = stringView.substring(in: NSRange(location: line.location, length: prefixLength)) ?? ""
+        let removed: Int
+        if prefix.hasPrefix(indentString) {
+            removed = indentString.utf16.count
+        } else if prefix.hasPrefix("\t") {
+            removed = 1
+        } else {
+            removed = min(prefix.prefix { $0 == " " }.count, indentStrategy.tabLength)
         }
-        if let replacementString = replacementString {
-            delegate?.indentController(self, shouldInsert: replacementString, in: originalRange)
-            delegate?.indentController(self, shouldSelect: newSelectedRange)
+        guard removed > 0 else {
+            return nil
         }
+        return TextInputView.LineEdit(range: NSRange(location: line.location, length: removed), text: "")
     }
 
     /// Set while Enter runs at several carets, last one first; see ``EnterScanCache``.
@@ -184,11 +138,4 @@ final class IndentController {
 }
 
 extension IndentController {
-    private func range(surrounding lines: [DocumentLineNode]) -> NSRange {
-        let firstLine = lines[0]
-        let lastLine = lines[lines.count - 1]
-        let location = firstLine.location
-        let length = (lastLine.location - location) + lastLine.data.totalLength
-        return NSRange(location: location, length: length)
-    }
 }

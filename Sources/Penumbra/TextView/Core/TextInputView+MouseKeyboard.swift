@@ -10,6 +10,7 @@ extension TextInputView {
         }
         // What is typed after a click is a step of its own.
         timedUndoManager.endUndoGrouping()
+        forgetVerticalGoals()
         let point = convert(event.locationInWindow, from: nil)
         if !didRegisterTextDrag {
             registerForDraggedTypes([.string])
@@ -31,6 +32,9 @@ extension TextInputView {
             delegate?.textInputView(self, didRequestSelectionInteraction: true)
         }
         isMouseSelecting = true
+        // Shift-click goes on by words or lines from a double or triple click whose selection is still there.
+        let clickedGranularity = selection == selectionByUnits && !isMultiCursorActive ? dragGranularity : .character
+        selectionByUnits = nil
         dragGranularity = .character
         pendingOptionClickPoint = nil
         pendingGutterClick = nil
@@ -56,9 +60,15 @@ extension TextInputView {
             // otherwise win this modifier combination.
             beginBlockSelectionAtCurrentCaretIfNeeded()
             extendBlockSelection(to: point)
+        } else if event.modifierFlags.contains(.shift), clickedGranularity.isUnit {
+            dragGranularity = clickedGranularity
+            extendDragSelection(to: point)
         } else if event.modifierFlags.contains(.shift) {
             collapseMultiSelectionToPrimary()
-            let anchor = selectionAnchor ?? selection?.location ?? 0
+            // The end of the selection that stays, which typing and commands move without updating
+            // `selectionAnchor`. Setting it first also records which end is the head.
+            let anchor = selectionEnds?.anchor ?? 0
+            selectionAnchor = anchor
             if let index = characterIndex(at: point) {
                 setSelectedRange(from: anchor, to: index)
             }
@@ -231,6 +241,7 @@ extension TextInputView {
         if selection?.length == 0 {
             selectionAnchor = selection?.location
         }
+        selectionByUnits = dragGranularity.isUnit ? selection : nil
         super.mouseUp(with: event)
     }
 
@@ -257,7 +268,8 @@ extension TextInputView {
             delegate?.textInputView(self, didRequestSelectionInteraction: true)
         }
         if let index = characterIndex(at: point) {
-            if selection?.contains(index) != true {
+            // The menu acts on what is selected when the click is on any of it.
+            if !selectedRanges.contains(where: { $0.length > 0 && $0.location <= index && index <= $0.upperBound }) {
                 selection = NSRange(location: index, length: 0)
             }
         }
@@ -444,7 +456,9 @@ extension TextInputView {
             return
         }
 
-        if let characters = event.characters, !characters.isEmpty, shouldInsert(characters: characters, flags: flags) {
+        if event.characters == "\t", flags.isEmpty {
+            doCommand(by: #selector(insertTab(_:)))
+        } else if let characters = event.characters, !characters.isEmpty, shouldInsert(characters: characters, flags: flags) {
             insertText(characters)
         } else {
             super.keyDown(with: event)
@@ -552,7 +566,7 @@ extension TextInputView {
                 shiftRight()
                 break
             }
-            insertText("\t")
+            insertTab()
         case #selector(insertBacktab(_:)) where isEditable:
             if retreatSnippetSession() {
                 break
@@ -627,7 +641,7 @@ extension TextInputView {
     }
 
     private func wordRange(at index: Int) -> NSRange? {
-        range(of: .word, at: index)
+        WordSelection.unit(touching: index, in: stringView)
     }
 
     private func paragraphRange(at index: Int) -> NSRange? {
@@ -805,6 +819,7 @@ extension TextInputView {
 
     func moveSelections(to stop: CaretStop, direction: EditorTextDirection, extending: Bool) {
         timedUndoManager.endUndoGrouping()
+        forgetVerticalGoals()
         guard isMultiCursorActive else {
             moveSelectionToCaretStop(stop, direction: direction, extending: extending)
             return
@@ -864,6 +879,8 @@ extension TextInputView {
                 ? currentSelectionEnds.map(\.active)
                 : [selectionEnds?.active ?? selection?.location ?? 0]
             beginVerticalMoves(from: carets)
+        } else {
+            forgetVerticalGoals()
         }
         defer {
             if (direction == .up || direction == .down), stop == nil { endVerticalMoves() }
@@ -963,8 +980,10 @@ extension TextInputView {
         }
         let carets = isMultiCursorActive ? currentSelectionEnds.map(\.active) : [selectionEnds?.active ?? selection?.location ?? 0]
         var goals: [Int: CGFloat] = [:]
+        // Page and line moves share one goal column. Lines measure it without the leading inset.
+        let leadingInset = layoutManager.leadingLineSpacing
         for caret in carets {
-            if let goal = pageGoalX[caret] { goals[caret] = goal }
+            if let goal = lineMovementController.goal(at: caret) { goals[caret] = goal + leadingInset }
         }
         var newGoals: [Int: CGFloat] = [:]
         if extending {
@@ -994,7 +1013,7 @@ extension TextInputView {
             newGoals[result.location] = result.x
             updateSelection(anchor: result.location, activeLocation: result.location, extending: false)
         }
-        pageGoalX = newGoals
+        lineMovementController.setGoals(newGoals.mapValues { $0 - leadingInset })
         delegate?.textInputView(self, didRequestScrollBy: CGPoint(x: 0, y: delta))
     }
 
@@ -1013,14 +1032,14 @@ extension TextInputView {
             updateSelection(anchor: ends.anchor, activeLocation: newPosition.index, extending: true)
             return
         }
-        // A non-empty selection collapses to its near edge without moving further,
-        // matching NSTextView. Only an already-empty caret moves by one character.
-        if currentRange.length > 0 {
-            let collapseIndex = direction == .left || direction == .up ? currentRange.location : currentRange.upperBound
+        // As in NSTextView, ← and → only collapse a selection to that edge; ↑ and ↓ go on to the next line from it.
+        let edge = direction == .left || direction == .up ? currentRange.location : currentRange.upperBound
+        if currentRange.length > 0, direction == .left || direction == .right {
+            let collapseIndex = edge
             updateSelection(anchor: collapseIndex, activeLocation: collapseIndex, extending: false)
             return
         }
-        let referencePosition = IndexedPosition(index: currentRange.location)
+        let referencePosition = IndexedPosition(index: edge)
         guard let newPosition = position(from: referencePosition, in: direction, offset: 1) as? IndexedPosition else {
             return
         }

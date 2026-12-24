@@ -110,6 +110,19 @@ private extension TextInputView {
         guard replacementRange.location != NSNotFound, multiCaretMarkedRanges == nil else {
             return
         }
-        selection = replacementRange
+        guard isMultiCursorActive, let primary = selection else {
+            selection = replacementRange
+            return
+        }
+        // The input method knows the primary caret only. What it replaces there (the letter before the caret,
+        // when an accent is picked from the press-and-hold menu) is replaced the same way at every caret.
+        let offset = replacementRange.location - primary.location
+        let ranges = selectedRanges.map { NSRange(location: $0.location + offset, length: replacementRange.length) }
+        guard ranges.allSatisfy({ $0.location >= 0 && $0.upperBound <= stringView.length }),
+              MultiSelectionController.normalize(ranges) == ranges else {
+            selection = replacementRange
+            return
+        }
+        applySelectedRanges(ranges, primaryIndex: multiSelectionController.primaryIndex)
     }
 }

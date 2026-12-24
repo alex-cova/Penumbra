@@ -124,6 +124,17 @@ final class EmacsKeyBindingTests: XCTestCase {
         XCTAssertEqual(textView.selectedRanges, [NSRange(location: 2, length: 0), NSRange(location: 7, length: 0)])
     }
 
+    func testTransposeLeavesASelectionBesideACaretAlone() {
+        let (textView, textInputView) = makeTextView("ab cde fg")
+        textView.selectedRanges = [NSRange(location: 1, length: 0), NSRange(location: 3, length: 3), NSRange(location: 8, length: 0)]
+        textInputView.doCommand(by: #selector(NSResponder.transpose(_:)))
+        XCTAssertEqual(textView.text, "ba cde gf")
+        XCTAssertEqual(textView.selectedRanges, [NSRange(location: 2, length: 0), NSRange(location: 3, length: 3), NSRange(location: 9, length: 0)])
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "ab cde fg")
+        XCTAssertEqual(textView.selectedRanges, [NSRange(location: 1, length: 0), NSRange(location: 3, length: 3), NSRange(location: 8, length: 0)])
+    }
+
     func testReadOnlyEditorIgnoresKillAndTranspose() {
         let (textView, textInputView) = makeTextView("abc")
         textView.isEditable = false

@@ -2998,7 +2998,10 @@ public struct DocumentTextExport: Sendable {
            onNavigateToHistoryEntry?(entry) == true {
             return true
         }
-        guard let location = location(at: entry.location) else { return false }
+        // The text may have become shorter since: the closest place that is left is better than nothing.
+        let row = min(max(entry.location.lineNumber, 0), max(textInputView.lineManager.lineCount - 1, 0))
+        let line = textInputView.lineManager.lineInfo(atRow: row)
+        let location = line.location + min(max(entry.location.column, 0), line.length)
         isApplyingHistoryNavigation = true
         defer { isApplyingHistoryNavigation = false }
         textInputView.selection = NSRange(location: location, length: 0)
@@ -3383,7 +3386,7 @@ private extension TextView {
     /// right after it, wrap a selection, complete a pair where `CharacterPairContext` allows — and
     /// a caret where no pair applies gets the plain character. Nil when no caret pairs.
     func planMultiCaretPairs(_ text: String, in ranges: [NSRange]) -> [TextInputView.MultiCaretInsertion]? {
-        guard isEditable, !textInputView.isRestoringPreviouslyDeletedText else {
+        guard isEditable, textInputView.isInsertingTypedText, !textInputView.isRestoringPreviouslyDeletedText else {
             return nil
         }
         let trailingPair = characterPairs.first { $0.trailing == text }
@@ -3908,8 +3911,9 @@ extension TextView: TextInputViewDelegate {
         guard isEditable else {
             return false
         }
-        if textInputView.isRestoringPreviouslyDeletedText {
-            // UIKit is inserting text to combine characters, for example to combine two Korean characters into one, and we do not want to interfere with that.
+        if !textInputView.isInsertingTypedText || textInputView.isRestoringPreviouslyDeletedText {
+            // Only typing completes pairs and tags. The second case is an input method
+            // inserting text to combine characters, for example to combine two Korean characters into one, and we do not want to interfere with that.
             return editorDelegate?.textView(self, shouldChangeTextIn: range, replacementText: text) ?? true
         } else if !tagAutoClosing.isEmpty, range.length == 0, text == ">" || text == "/",
                   applyTagAutoClosing(typed: text, at: range.location) {
@@ -4026,6 +4030,15 @@ extension TextView: TextInputViewDelegate {
     }
 
     func textInputView(_ view: TextInputView, didChangeContent change: TextContentChange) {
+        // A mirrored edit was already noted by the view it was typed in, which shares the history.
+        if !isApplyingMirroredEdit,
+           let end = textInputView.lineManager.linePosition(at: change.range.location + change.replacementText.utf16.count) {
+            navigationHistory.noteLineChange(documentID: documentIdentifier,
+                                             url: documentURL,
+                                             at: change.start,
+                                             removedLines: change.oldEnd.lineNumber - change.start.lineNumber,
+                                             insertedLines: end.row - change.start.lineNumber)
+        }
         editorDelegate?.textView(self, didChangeContent: change)
         for observer in contentChangeObservers {
             observer(change)

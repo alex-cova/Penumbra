@@ -25,6 +25,16 @@ final class LineMovementController {
         goals.removeAll()
     }
 
+    /// The goal x of a caret that is still where a vertical move left it.
+    func goal(at location: Int) -> CGFloat? {
+        goals[location]
+    }
+
+    /// Records the goals of moves made elsewhere (Page Up and Page Down).
+    func setGoals(_ goals: [Int: CGFloat]) {
+        self.goals = goals
+    }
+
     /// Call before a batch of vertical moves (one per caret) with the carets' current active locations; keeps
     /// the goals of the carets that have not moved since.
     func beginVerticalMoves(from carets: [Int]) {

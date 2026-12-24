@@ -51,4 +51,28 @@ final class SurroundTemplateTests: XCTestCase {
         textView.undoManager?.undo()
         XCTAssertEqual(textView.text, "value")
     }
+
+    func testSurroundingSeveralIndentedLinesIndentsThemOnce() {
+        let text = "f {\n    a()\n\n    if x {\n        b()\n    }\n}"
+        let expected = "f {\n    {\n        a()\n\n        if x {\n            b()\n        }\n    }\n}"
+        let statements = (text as NSString).range(of: "a()\n\n    if x {\n        b()\n    }")
+        let wholeLines = NSRange(location: 4, length: statements.upperBound + 1 - 4)
+        for selection in [statements, wholeLines] {
+            let textView = makeFocusedTextView(text: text)
+            textView.indentStrategy = .space(length: 4)
+            textView.selectedRange = selection
+            textView.surroundSelection(with: SurroundTemplate.cFamily.first { $0.id == "block" }!)
+            XCTAssertEqual(textView.text, expected)
+            textView.undoManager?.undo()
+            XCTAssertEqual(textView.text, text)
+            XCTAssertEqual(textView.selectedRange, selection)
+        }
+    }
+
+    func testParenthesesLeaveTheSelectedLinesAsTheyAre() {
+        let textView = makeFocusedTextView(text: "    a +\n  b")
+        textView.selectedRange = NSRange(location: 4, length: 7)
+        textView.surroundSelection(with: SurroundTemplate.universal.first { $0.id == "parentheses" }!)
+        XCTAssertEqual(textView.text, "    (a +\n  b)")
+    }
 }

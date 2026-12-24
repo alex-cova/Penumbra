@@ -57,6 +57,8 @@ final class TimedUndoManager: UndoManager {
             if oldValue, !isComposing, hasOpenGroup, explicitStepDepth == 0 { scheduleTimer() }
         }
     }
+    /// Tells one group from the next: changes each time a group opens.
+    private(set) var groupNumber = 0
     private var explicitStepDepth = 0
     /// A step opened by ``beginHeldUndoStep()`` that stays open across events.
     private var isHoldingStep = false
@@ -96,7 +98,7 @@ final class TimedUndoManager: UndoManager {
     override func beginUndoGrouping() {
         guard explicitStepDepth == 0 else { return }
         if !hasOpenGroup {
-            super.beginUndoGrouping()
+            openGroup()
         }
         scheduleTimer()
     }
@@ -124,7 +126,7 @@ final class TimedUndoManager: UndoManager {
     func performUndoStep<T>(actionName: String? = nil, _ body: () throws -> T) rethrows -> T {
         if explicitStepDepth == 0 {
             closeGroup()
-            super.beginUndoGrouping()
+            openGroup()
         }
         explicitStepDepth += 1
         defer {
@@ -145,7 +147,7 @@ final class TimedUndoManager: UndoManager {
         guard !isHoldingStep else { return }
         if explicitStepDepth == 0 {
             closeGroup()
-            super.beginUndoGrouping()
+            openGroup()
         }
         explicitStepDepth += 1
         isHoldingStep = true
@@ -160,6 +162,11 @@ final class TimedUndoManager: UndoManager {
         isHoldingStep = false
         explicitStepDepth -= 1
         if explicitStepDepth == 0 { closeGroup() }
+    }
+
+    private func openGroup() {
+        super.beginUndoGrouping()
+        groupNumber += 1
     }
 
     private func closeGroup() {

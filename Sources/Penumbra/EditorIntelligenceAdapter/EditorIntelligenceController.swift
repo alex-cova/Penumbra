@@ -2950,20 +2950,22 @@ public final class EditorIntelligenceController {
         let insertText = insertion.text
         let caretOffset = insertion.caretOffset
 
-        textView.undoManager?.beginUndoGrouping()
-        if textView.isMultiCursorActive {
-            // Apply the same relative edit -- "replace these N characters around the primary
-            // caret" -- at every caret, not just the primary one.
-            let relativeStartOffset = nsRange.location - caret
-            textView.replaceAtAllSelections(relativeStartOffset: relativeStartOffset, length: nsRange.length, with: insertText)
-        } else {
-            textView.replace(nsRange, withText: insertText)
-            if let caretOffset {
-                textView.selectedRange = NSRange(location: nsRange.location + caretOffset, length: 0)
+        // One step of its own: not split by the imports, which are a step when applied alone, and not
+        // joined to the prefix typed before it.
+        textView.performUndoStep {
+            if textView.isMultiCursorActive {
+                // Apply the same relative edit -- "replace these N characters around the primary
+                // caret" -- at every caret, not just the primary one.
+                let relativeStartOffset = nsRange.location - caret
+                textView.replaceAtAllSelections(relativeStartOffset: relativeStartOffset, length: nsRange.length, with: insertText)
+            } else {
+                textView.replace(nsRange, withText: insertText)
+                if let caretOffset {
+                    textView.selectedRange = NSRange(location: nsRange.location + caretOffset, length: 0)
+                }
             }
+            applyAdditionalEdits(item.additionalEdits, in: textView)
         }
-        applyAdditionalEdits(item.additionalEdits, in: textView)
-        textView.undoManager?.endUndoGrouping()
 
         if item.triggersSignatureHelp {
             requestSignatureHelp()
@@ -2988,21 +2990,21 @@ public final class EditorIntelligenceController {
         // Imports and the deleted receiver sit before the snippet. Apply them first, then
         // insert at the range those edits moved, so one undo puts the whole template back.
         let shifted = TextEditApplicator.shifted(nsRange, by: item.additionalEdits)
-        textView.undoManager?.beginUndoGrouping()
-        applyAdditionalEdits(item.additionalEdits, in: textView)
-        if textView.isMultiCursorActive {
-            // Multi-caret completion still collapses placeholders: there is no per-caret
-            // tab-stop session, so every site gets the default snippet text.
-            let relativeStartOffset = shifted.location - textView.selectedRange.location
-            textView.replaceAtAllSelections(
-                relativeStartOffset: relativeStartOffset,
-                length: shifted.length,
-                with: expansion.text
-            )
-        } else {
-            textView.insertSnippet(expansion, replacing: shifted)
+        textView.performUndoStep {
+            applyAdditionalEdits(item.additionalEdits, in: textView)
+            if textView.isMultiCursorActive {
+                // Multi-caret completion still collapses placeholders: there is no per-caret
+                // tab-stop session, so every site gets the default snippet text.
+                let relativeStartOffset = shifted.location - textView.selectedRange.location
+                textView.replaceAtAllSelections(
+                    relativeStartOffset: relativeStartOffset,
+                    length: shifted.length,
+                    with: expansion.text
+                )
+            } else {
+                textView.insertSnippet(expansion, replacing: shifted)
+            }
         }
-        textView.undoManager?.endUndoGrouping()
     }
 
     /// Accepts a command item: deletes the trigger dots and typed filter in one undo group,

@@ -40,6 +40,20 @@ final class VerticalMovementScenarioTests: XCTestCase {
         }
     }
 
+    func testMovingSidewaysAndBackResetsTheGoalColumn() {
+        let detours: [[(UInt16, NSEvent.ModifierFlags)]] = [
+            [(TestKeyCode.leftArrow, []), (TestKeyCode.rightArrow, [])],
+            [(TestKeyCode.leftArrow, .command), (TestKeyCode.rightArrow, .command)]
+        ]
+        for detour in detours {
+            assertScenario("abcde|f\nab\nabcdef", "abcdef\nab\nab|cdef") { textView in
+                self.press(TestKeyCode.downArrow, in: textView)
+                for (key, flags) in detour { self.press(key, in: textView, flags: flags) }
+                self.press(TestKeyCode.downArrow, in: textView)
+            }
+        }
+    }
+
     func testShiftDownKeepsTheGoalColumn() {
         assertScenario("abc|def\n\nabcdef", "abc«def\n\nabc»def") { textView in
             self.press(TestKeyCode.downArrow, in: textView, flags: .shift)
@@ -94,5 +108,12 @@ final class VerticalMovementScenarioTests: XCTestCase {
         textView.addCaretBelow()
         textView.addCaretBelow()
         XCTAssertEqual(textView.selectedRanges.map(\.location), [5, 9, 15])
+    }
+
+    func testUpAndDownFromASelectionGoToTheNextLine() {
+        assertScenario("abcd\na«bc»d\nabcd", "abcd\nabcd\nabc|d") { self.press(TestKeyCode.downArrow, in: $0) }
+        assertScenario("abcd\na«bc»d\nabcd", "a|bcd\nabcd\nabcd") { self.press(TestKeyCode.upArrow, in: $0) }
+        assertScenario("«a»b\n«a»b\nab", "ab\na|b\na|b") { self.press(TestKeyCode.downArrow, in: $0) }
+        assertScenario("a«bc»d", "abc|d") { self.press(TestKeyCode.rightArrow, in: $0) }
     }
 }
