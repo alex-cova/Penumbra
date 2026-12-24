@@ -71,13 +71,13 @@ struct IDEEmptyEditorView: View {
                 header(root)
             }
             VStack(spacing: IDEAppearance.Spacing.xxs) {
-                IDEEmptyEditorHint(title: "Go to File…", shortcut: "⌘P", action: workspace.palette.showQuickOpen)
-                IDEEmptyEditorHint(title: "Find in Files…", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
-                IDEEmptyEditorHint(title: "New File", shortcut: "⌘N", action: workspace.newFile)
+                IDEEmptyEditorHint(title: "Go to File…", shortcut: IDEMenuShortcuts.displayString(for: .goToFile), action: workspace.palette.showQuickOpen)
+                IDEEmptyEditorHint(title: "Find in Files…", shortcut: IDEMenuShortcuts.displayString(for: .findInFiles), action: workspace.showFindInFiles)
+                IDEEmptyEditorHint(title: "New File", shortcut: IDEMenuShortcuts.displayString(for: .newFile), action: workspace.newFile)
             }
             if showsRecent, !recentFiles.isEmpty {
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
-                    Text("Recent")
+                    Text("Recent Files")
                         .font(IDEAppearance.Typography.sidebarHeader)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                         .textCase(.uppercase)

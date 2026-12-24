@@ -182,7 +182,7 @@ private struct IDEBreakpointPopoverView: View {
                 .focused($conditionFocused)
             }
             HStack {
-                Button("More (⇧⌘F8)", action: onMore)
+                Button("More Options…", action: onMore)
                     .buttonStyle(.link)
                 Spacer()
                 Button("Done") {

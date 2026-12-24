@@ -57,7 +57,8 @@ struct IDEBottomToolWindowDescriptor {
     let tab: IDEBottomPanelTab
     let systemImage: String
     let title: String
-    let shortcut: String?
+    /// The menu item that toggles the window, whose key is shown beside it.
+    let menuCommand: IDEMenuCommand?
     let tint: PaletteIcon.Tint
     /// Stripe order (`IDEToolWindow.Order`), not the bottom strip's own order.
     let order: Int
@@ -66,27 +67,27 @@ struct IDEBottomToolWindowDescriptor {
     static let builtIn: [IDEBottomToolWindowDescriptor] = [
         IDEBottomToolWindowDescriptor(
             tab: .sourceControl, systemImage: "clock.arrow.circlepath", title: "Git History",
-            shortcut: nil, tint: .green, order: IDEToolWindow.Order.history,
+            menuCommand: nil, tint: .green, order: IDEToolWindow.Order.history,
             isAvailable: { $0.bottomTabs.isAvailable(.sourceControl) }
         ),
         IDEBottomToolWindowDescriptor(
             tab: .usages, systemImage: "text.magnifyingglass", title: "Usages",
-            shortcut: nil, tint: .secondary, order: IDEToolWindow.Order.usages,
+            menuCommand: nil, tint: .secondary, order: IDEToolWindow.Order.usages,
             isAvailable: { $0.bottomTabs.isAvailable(.usages) }
         ),
         IDEBottomToolWindowDescriptor(
             tab: .problems, systemImage: "exclamationmark.triangle", title: "Problems",
-            shortcut: "⌘⇧M", tint: .orange, order: IDEToolWindow.Order.problems,
+            menuCommand: .toggleProblems, tint: .orange, order: IDEToolWindow.Order.problems,
             isAvailable: { $0.bottomTabs.isAvailable(.problems) }
         ),
         IDEBottomToolWindowDescriptor(
             tab: .terminal, systemImage: "terminal", title: "Terminal",
-            shortcut: "⌃`", tint: .secondary, order: IDEToolWindow.Order.terminal,
+            menuCommand: .toggleTerminal, tint: .secondary, order: IDEToolWindow.Order.terminal,
             isAvailable: { _ in true }
         ),
         IDEBottomToolWindowDescriptor(
             tab: .docker, systemImage: "shippingbox", title: "Docker",
-            shortcut: nil, tint: .secondary, order: IDEToolWindow.Order.docker,
+            menuCommand: nil, tint: .secondary, order: IDEToolWindow.Order.docker,
             isAvailable: { _ in true }
         ),
     ]
@@ -105,13 +106,14 @@ extension IDEWorkspace {
                 windows.append(sidebarToolWindow(tab, order: IDEToolWindow.Order.sidebarTabs + index))
             }
             windows.append(IDEToolWindow(
-                id: "find", systemImage: "magnifyingglass", title: "Find in Files", shortcut: "⌘⇧F",
+                id: "find", systemImage: "magnifyingglass", title: "Find in Files",
+                shortcut: IDEMenuShortcuts.displayString(for: .findInFiles),
                 tint: .secondary, placement: .leadingTop, isOpen: findInFiles.isVisible, toggle: toggleFindInFiles,
                 order: IDEToolWindow.Order.findInFiles
             ))
             for descriptor in IDEBottomToolWindowDescriptor.builtIn where descriptor.isAvailable(self) {
                 windows.append(bottomToolWindow(
-                    descriptor.tab, descriptor.systemImage, descriptor.title, descriptor.shortcut,
+                    descriptor.tab, descriptor.systemImage, descriptor.title, descriptor.menuCommand.flatMap { IDEMenuShortcuts.displayString(for: $0) },
                     descriptor.tint, .leadingBottom, order: descriptor.order
                 ))
             }
@@ -134,7 +136,8 @@ extension IDEWorkspace {
         let descriptor = IDESidebarTabs.descriptor(for: tab)
         return IDEToolWindow(
             id: tab == .explorer ? "explorer" : tab.rawValue, systemImage: tab.systemImage, title: tab.title,
-            shortcut: descriptor?.shortcut, tint: descriptor?.tint ?? .secondary, placement: .leadingTop,
+            shortcut: descriptor?.menuCommand.flatMap { IDEMenuShortcuts.displayString(for: $0) },
+            tint: descriptor?.tint ?? .secondary, placement: .leadingTop,
             isOpen: sidebar.showsSidebar && sidebar.activeSidebarTab == tab,
             toggle: { [weak self] in self?.sidebar.toggleSidebarTab(tab) },
             order: order

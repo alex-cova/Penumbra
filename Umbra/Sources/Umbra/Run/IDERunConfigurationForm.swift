@@ -137,7 +137,7 @@ struct IDERunConfigurationForm: View {
         if configuration.supportsWorkingDirectory {
             field(
                 "JRE",
-                caption: "Which JDK runs it. “Project JDK” follows Java ▸ Project JDK.",
+                caption: "Which JDK runs it. “Project JDK” follows File ▸ Project JDK.",
                 problems: problems.filter { $0.field == .jdk }
             ) {
                 jdkPicker
@@ -297,7 +297,8 @@ struct IDERunConfigurationForm: View {
     }
 
     private var debugSection: some View {
-        field("Debug", caption: "⌃⌥D debugs the last configuration. "
+        field("Debug", caption: "\(IDEMenuShortcuts.label("Run ▸ Debug Last Configuration", key: IDEMenuShortcuts.displayString(for: .debugLastConfiguration))) "
+            + "runs it in the debugger. "
             + "Gradle tasks run with --debug-jvm on port \(JavaLaunchCommand.gradleDebugJdwpPort).", problems: []) {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Launch in debug mode", isOn: Binding(

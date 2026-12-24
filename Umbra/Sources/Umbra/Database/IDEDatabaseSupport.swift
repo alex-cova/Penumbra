@@ -946,7 +946,7 @@ final class IDEDatabaseSupport {
         // and result while it is still going (audit F-08), and a connection runs one statement at
         // once anyway. Say so instead of silently queueing or dropping it.
         guard !isRunning else {
-            banner = "A statement is already running. Cancel it (Database ▸ Cancel Statement) or wait for it to finish."
+            banner = "A statement is already running. Cancel it (Tools ▸ Database ▸ Cancel Statement) or wait for it to finish."
             return
         }
         if let consoleID, consoles[consoleID] != binding { return }

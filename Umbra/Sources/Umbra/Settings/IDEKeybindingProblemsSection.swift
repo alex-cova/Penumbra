@@ -10,10 +10,12 @@ struct IDEKeybindingProblemsSection: View {
     var body: some View {
         IDESettingsSection(
             "Custom Keybindings",
-            footer: "Entries in keybindings.json that are invalid are skipped; the preset's binding stays. Reload reads the file again and applies it to open editors."
+            footer: "keybindings.json changes single shortcuts on top of the keymap. It is a list of entries such as " +
+                "{ \"key\": \"cmd+shift+y\", \"command\": \"menu.findInFiles\" }; the command \"-\" removes a key. " +
+                "An entry that is not valid is skipped and listed here. Reload applies your changes to open windows."
         ) {
             if !report.fileExists {
-                Text("No keybindings.json yet.")
+                Text("No custom keybindings. Every shortcut comes from the keymap above.")
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             } else if report.isClean {
                 Text("keybindings.json loaded with no problems.")

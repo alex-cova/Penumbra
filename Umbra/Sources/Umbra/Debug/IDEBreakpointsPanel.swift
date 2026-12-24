@@ -272,7 +272,8 @@ struct IDEBreakpointsPanel: View {
             Text("No breakpoints")
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            Text("Click a line number of a Java, Swift or JavaScript file, or press F3, to add one.")
+            Text("Click a line number in a Java, Swift or JavaScript file, or choose Run ▸ "
+                + IDEMenuShortcuts.label("Toggle Breakpoint", key: IDEMenuShortcuts.displayString(for: .toggleBreakpoint)) + ".")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .multilineTextAlignment(.center)

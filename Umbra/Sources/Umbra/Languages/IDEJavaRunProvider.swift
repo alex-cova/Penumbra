@@ -419,7 +419,7 @@ final class IDEJavaRunProvider: IDERunProvider {
     /// The plan for `configuration`, with the reason shown when there is none.
     func instrumentationPlan(for configuration: JavaRunConfiguration, tasks: [String]) async -> InstrumentationPlan? {
         guard let jdk = await resolveRunJDK(for: configuration) else {
-            host?.reportRunProblem("No JDK found to run on. Choose one under Java ▸ Project JDK.")
+            host?.reportRunProblem("No JDK found to run on. Choose one in File ▸ Project JDK.")
             return nil
         }
         switch await makeInstrumentationPlan(for: configuration, jdk: jdk, tasks: tasks) {

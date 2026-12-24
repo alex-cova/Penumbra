@@ -78,20 +78,21 @@ struct IDEInspectionWidget: View {
     }
 
     private func helpText(pending: Bool, compilerOff: Bool, state: JavaCompilerState) -> String {
-        if pending { return "Analyzing this file. Click to open its problems; F2 goes to the next one." }
+        let nextProblem = IDEMenuShortcuts.nextProblemKey().map { "; \($0) goes to the next one." } ?? "."
+        if pending { return "Analyzing this file. Click to open its problems" + nextProblem }
         if compilerOff {
             switch state {
             case .disabled:
-                return "Compiler diagnostics are off in Settings. Turn them on for live errors; build output still lists problems."
+                return "Compiler diagnostics are off. Turn them on in Settings ▸ Java for errors as you type; building still lists problems."
             case .waitingForModel:
-                return "Waiting for the project's first sync. Live compiler errors start once it finishes; build output still lists problems."
+                return "Waiting for the project to sync. Compiler errors appear as you type once it finishes; building still lists problems."
             case .noJDK:
-                return "No JDK with javac found. Choose one to get live compiler errors; build output still lists problems."
+                return "No JDK with javac found. Choose one in File ▸ Project JDK to see compiler errors as you type."
             case .ready:
-                return "Problems in this file. Click to open them; F2 goes to the next one."
+                break
             }
         }
-        return "Problems in this file. Click to open them; F2 goes to the next one."
+        return "Problems in this file. Click to open them" + nextProblem
     }
 
     private func badge(_ symbol: String, _ count: Int, _ color: Color) -> some View {

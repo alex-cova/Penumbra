@@ -341,7 +341,7 @@ struct IDEPreferencesEditorPane: View {
                 valueSuffix: " ms"
             )
 
-            IDESettingsPicker("Next Problem (F2)", selection: $preferences.nextErrorScope) {
+            IDESettingsPicker(nextProblemTitle, selection: $preferences.nextErrorScope) {
                 Text("All problems").tag(ProblemNavigationScope.all)
                 Text("Highest severity only").tag(ProblemNavigationScope.highestSeverity)
             }
@@ -389,8 +389,8 @@ struct IDEPreferencesEditorPane: View {
                     font: .system(.body, design: .monospaced)
                 )
             }
-            Text("Edit prediction and Inline Assist (⌃↩, or ⌃\\ in the IntelliJ keymap, rewrites the selection) use this model. " +
-                "A remote model needs the AI chat's data disclosure accepted first.")
+            Text("Used by edit prediction and by \(IDEMenuShortcuts.label("Inline Assist", key: preferences.displayString(for: .inlineAssist))), " +
+                "which rewrites the selection. For a hosted model, open AI Mode once and allow sending code to it first.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -413,14 +413,17 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Keyboard",
-            footer: "Umbra defaults to Sublime Text shortcuts. Switch to IntelliJ if that is what your muscle memory expects. Picking a Go to File " +
-                "key replaces the double-tap Shift trigger."
+            footer: "Go to File has one shortcut at a time: choosing a key turns off double-tap Shift, and takes the key from any command that had it."
         ) {
             IDESettingsPicker("Keymap", selection: $preferences.keymapPreset) {
                 ForEach(KeymapPreset.allCases) { preset in
                     Text(preset.title).tag(preset)
                 }
             }
+            Text(preferences.keymapPreset.summary)
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .fixedSize(horizontal: false, vertical: true)
             IDESettingsPicker("Go to File", selection: $preferences.goToFileShortcut) {
                 ForEach(GoToFileShortcut.allCases) { shortcut in
                     Text(shortcut.title).tag(shortcut)
@@ -437,6 +440,10 @@ struct IDEPreferencesEditorPane: View {
         IDEKeybindingProblemsSection(preset: preferences.keymapPreset.keymap)
 
         IDEPreferencesFocusPane(preferences: preferences)
+    }
+
+    private var nextProblemTitle: String {
+        IDEMenuShortcuts.label("Next Problem Goes to", key: IDEMenuShortcuts.nextProblemKey(preferences: preferences))
     }
 
     private var editorAIModelText: Binding<String> {

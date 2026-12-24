@@ -208,7 +208,10 @@ struct IDETypeHierarchyPanel: View {
                 Divider()
                 tree(store)
             } else {
-                emptyState(store.message ?? "Place the caret in a type and press ⌃H, or in a method and press ⇧⌘H")
+                emptyState(store.message ?? "Put the caret in a type and choose Navigate ▸ "
+                    + IDEMenuShortcuts.label("Type Hierarchy", key: workspace.preferences.displayString(for: .typeHierarchy))
+                    + ", or in a method and choose Navigate ▸ "
+                    + IDEMenuShortcuts.label("Method Hierarchy", key: workspace.preferences.displayString(for: .methodHierarchy)) + ".")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
