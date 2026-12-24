@@ -76,4 +76,16 @@ final class OccurrenceScenarioTests: XCTestCase {
         XCTAssertEqual(SelectNextOccurrence.previousMatch(for: "needle", length: 6, in: source, before: 200_003),
                        NSRange(location: 10, length: 6))
     }
+
+    func testStartingFromACaretOnlyWholeWordsMatch() {
+        assertScenario("i|d width id my_id id", "«id» width «id» my_id «id»") { textView in
+            for _ in 0 ..< 5 { textView.selectNextOccurrence() }
+        }
+        assertScenario("i|d width id my_id id", "«id» width «id» my_id «id»") { $0.selectAllOccurrences() }
+        assertScenario("i|d width id", "«id» width «id»") { textView in
+            textView.selectNextOccurrence()
+            textView.selectAllOccurrences()
+        }
+        assertScenario("«id» width id", "«id» w«id»th «id»") { $0.selectAllOccurrences() }
+    }
 }

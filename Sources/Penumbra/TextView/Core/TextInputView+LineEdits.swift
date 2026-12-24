@@ -160,8 +160,34 @@ extension TextInputView {
         shiftSelectedLines { indentController.indentEdit(atRow: $0) }
     }
 
+    /// Tab at carets, or with selections inside one line: a tab character, or spaces up to the next tab stop.
+    func insertTab() {
+        guard case .space(let length) = indentController.indentStrategy, length > 0 else {
+            insertText("\t")
+            return
+        }
+        let insertions = selectedRanges.map { range -> (range: NSRange, text: String) in
+            let column = visualColumn(at: range.location, tabLength: length)
+            return (range, String(repeating: " ", count: length - column % length))
+        }
+        if insertions.count == 1 {
+            insertText(insertions[0].text)
+        } else {
+            replaceRangesAtAllSelections(insertions)
+        }
+    }
+
+    /// The column of `location` in its line, with tabs reaching to the next stop.
+    private func visualColumn(at location: Int, tabLength: Int) -> Int {
+        let row = lineManager.linePosition(at: location)?.row ?? 0
+        // Far into a very long line the exact column is not worth reading it all.
+        let start = max(lineManager.location(ofRow: row), location - 4096)
+        let text = stringView.substring(in: NSRange(location: start, length: location - start)) ?? ""
+        return text.reduce(0) { $1 == "\t" ? $0 + tabLength - $0 % tabLength : $0 + 1 }
+    }
+
     private func shiftSelectedLines(_ edit: (Int) -> LineEdit?) {
-        let rows = contiguousRowGroups(in: selectedRanges).joined()
+        let rows = contiguousRowGroups(in: selectedRanges, includingCollapsedFolds: true).joined()
         let textRows = rows.filter { lineManager.lineInfo(atRow: $0).length > 0 }
         // Empty lines between others get no trailing whitespace; on its own an empty line can be indented.
         let edits = (textRows.isEmpty ? Array(rows) : textRows).compactMap(edit)

@@ -86,4 +86,27 @@ final class PageMovementScenarioTests: XCTestCase {
         XCTAssertGreaterThan(carets[0], 9 * 5)
         XCTAssertGreaterThan(carets[1], 9 * 105)
     }
+
+    func testPagingOnTheFirstAndLastRowGoesToTheVeryStartAndEnd() {
+        let textView = makeDocument()
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        send(keyEvent(keyCode: pageUp, characters: "\u{F72C}"), to: textView)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 0, length: 0))
+        let length = textView.text.utf16.count
+        textView.selectedRange = NSRange(location: length - 3, length: 0)
+        send(keyEvent(keyCode: pageDown, characters: "\u{F72D}"), to: textView)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: length, length: 0))
+    }
+
+    func testPagingAndArrowsShareTheColumn() {
+        var lines = Array(repeating: "abcdefgh", count: 200)
+        lines[1] = "a"
+        let textView = makeFocusedTextView(text: lines.joined(separator: "\n"))
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        send(keyEvent(keyCode: TestKeyCode.downArrow), to: textView)
+        XCTAssertEqual(textView.selectedRange.location, 10, "the end of the short line")
+        send(keyEvent(keyCode: pageDown, characters: "\u{F72D}"), to: textView)
+        let line = (textView.text as NSString).lineRange(for: textView.selectedRange)
+        XCTAssertEqual(textView.selectedRange.location - line.location, 5)
+    }
 }

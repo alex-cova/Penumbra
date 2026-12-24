@@ -36,4 +36,23 @@ final class JoinLinesScenarioTests: XCTestCase {
     func testAWebAddressIsNotAComment() {
         join("let a = 1|\n// note", "let a = 1| // note")
     }
+
+    func testDocumentationCommentMarkersAreRemovedWhole() {
+        join("/// one|\n/// two", "/// one| two")
+        join("//! one|\n//! two", "//! one| two")
+    }
+
+    func testTheLanguagesOwnCommentMarkerIsRemoved() {
+        let stringView = StringView(string: "# one\n## two")
+        let lineManager = LineManager(stringView: stringView)
+        lineManager.rebuild()
+        let operation = JoinLinesService(stringView: stringView, lineManager: lineManager, commentPrefix: "#").joinOperation(atRow: 0)
+        XCTAssertEqual(operation?.range, NSRange(location: 5, length: 4))
+        XCTAssertEqual(operation?.replacement, " ")
+    }
+
+    func testASelectionEndingAtALineStartDoesNotJoinThatLine() {
+        join("«a\nb\n»c", "a| b\nc")
+        join("«a\n»b\nc", "a| b\nc")
+    }
 }

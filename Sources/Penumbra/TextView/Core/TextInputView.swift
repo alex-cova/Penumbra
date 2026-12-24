@@ -1289,14 +1289,11 @@ final class TextInputView: EditorView {
     var structureRelayoutDeferred = false
     /// A parse restart requested while a multi-site edit runs; done once when it ends.
     private var syntaxParseRestartDeferred = false
-    /// Horizontal goal of each caret after the last Page Up/Down, keyed by where it landed.
-    var pageGoalX: [Int: CGFloat] = [:]
 
     /// Call when a caret is put somewhere by anything but a vertical move: the column it was heading for
     /// before does not matter any more, even if it ends up where it was.
     func forgetVerticalGoals() {
         lineMovementController.forgetGoals()
-        pageGoalX = [:]
     }
     private let highlightService: HighlightService
     let foldingModel: FoldingModel
@@ -1409,8 +1406,18 @@ final class TextInputView: EditorView {
         /// The word or paragraph the click selected, which the drag keeps.
         case word(NSRange)
         case paragraph(NSRange)
+
+        var isUnit: Bool {
+            if case .character = self { return false }
+            return true
+        }
     }
     var dragGranularity = DragGranularity.character
+    /// The selection the last double or triple click (and its drag) left, for a Shift-click that extends it.
+    var selectionByUnits: NSRange?
+    /// The selections the occurrence commands made starting from a caret. While they are the current ones,
+    /// only whole words count as further occurrences; text the user selected is looked for anywhere.
+    var wholeWordSelections: SelectionSet?
     var isMouseSelecting = false
     var dragAutoscrollTimer: Timer?
     /// An Option-click's point, held until `mouseDragged`/`mouseUp` resolve whether it was a
@@ -3320,21 +3327,24 @@ extension TextInputView {
         if words != current.ranges {
             pushCaretHistory()
             applySelectedRanges(words, reversed: current.reversed, primaryIndex: current.primaryIndex)
+            wholeWordSelections = multiSelectionController.current
             return
         }
+        let wholeWords = wholeWordSelections == current
         guard let primary = selection, primary.length > 0,
-              let added = unselectedOccurrence(of: primary, forward: forward) else {
+              let added = unselectedOccurrence(of: primary, forward: forward, wholeWords: wholeWords) else {
             return
         }
         // Selections that are not occurrences (another length) are dropped, as they always were.
         let ranges = selectedRanges.filter { $0.length == primary.length }
         pushCaretHistory()
         applySelectedRanges(ranges + [added], primaryIndex: ranges.count)
+        wholeWordSelections = wholeWords ? multiSelectionController.current : nil
     }
 
     /// The closest match of the text in `origin`, after or before it and then around the end of the document,
     /// that overlaps no selection.
-    private func unselectedOccurrence(of origin: NSRange, forward: Bool) -> NSRange? {
+    private func unselectedOccurrence(of origin: NSRange, forward: Bool, wholeWords: Bool) -> NSRange? {
         guard let query = text(in: origin), !query.isEmpty else {
             return nil
         }
@@ -3355,7 +3365,7 @@ extension TextInputView {
                 ? SelectNextOccurrence.nextMatch(for: query, length: origin.length, in: source, after: location)
                 : SelectNextOccurrence.previousMatch(for: query, length: origin.length, in: source, before: location)
             if let match, !wrapped || (forward ? match.location < origin.location : match.location > origin.location) {
-                if !overlapsSelection(match) { return match }
+                if !overlapsSelection(match), !wholeWords || isWholeWord(match) { return match }
                 location = forward ? match.upperBound : match.location
             } else if wrapped {
                 return nil
@@ -3370,14 +3380,20 @@ extension TextInputView {
     /// losing the others. No-op with fewer than two selections.
     func skipCurrentOccurrence() {
         let current = multiSelectionController.current
+        let wholeWords = wholeWordSelections == current
         guard current.ranges.count > 1, let primary = current.primary, primary.length > 0,
-              let next = unselectedOccurrence(of: primary, forward: true) else {
+              let next = unselectedOccurrence(of: primary, forward: true, wholeWords: wholeWords) else {
             return
         }
         var ranges = current.ranges
         ranges[current.primaryIndex] = next
         pushCaretHistory()
         applySelectedRanges(ranges, primaryIndex: current.primaryIndex)
+        wholeWordSelections = wholeWords ? multiSelectionController.current : nil
+    }
+
+    private func isWholeWord(_ range: NSRange) -> Bool {
+        WordSelection.word(touching: range.location, in: stringView) == range
     }
 
     /// Removes the occurrence added last (the primary). No-op with fewer than two selections.
@@ -3417,6 +3433,7 @@ extension TextInputView {
     /// Selects every occurrence of the current query in the document. If the selection is empty,
     /// the word under the caret becomes the query first (matching `selectNextOccurrence()`).
     func selectAllOccurrences() {
+        let wholeWords = selection?.length == 0 || wholeWordSelections == multiSelectionController.current
         let queryRange: NSRange?
         if let selection, selection.length > 0 {
             queryRange = selection
@@ -3427,6 +3444,7 @@ extension TextInputView {
             return
         }
         let matches = SelectNextOccurrence.allMatches(for: query, in: occurrenceSource())
+            .filter { !wholeWords || isWholeWord($0) }
         guard !matches.isEmpty else {
             return
         }
@@ -3492,14 +3510,14 @@ extension TextInputView {
         endBlockSelectionUnlessSticky()
         var newSelections: [NSRange] = []
         for range in selectedRanges {
-            if range.length > 0 {
-                // Like a single selection (and NSTextView): collapse to the near edge, don't move on.
-                let edge = direction == .left || direction == .up ? range.location : range.upperBound
+            let edge = direction == .left || direction == .up ? range.location : range.upperBound
+            if range.length > 0, direction == .left || direction == .right {
+                // Like a single selection: collapse to the near edge, don't move on.
                 newSelections.append(NSRange(location: edge, length: 0))
                 continue
             }
-            guard let newLocation = lineMovementController.location(from: range.location, in: direction, offset: 1) else {
-                newSelections.append(range)
+            guard let newLocation = lineMovementController.location(from: edge, in: direction, offset: 1) else {
+                newSelections.append(NSRange(location: edge, length: 0))
                 continue
             }
             newSelections.append(NSRange(location: newLocation, length: 0))
@@ -4364,6 +4382,13 @@ extension TextInputView {
         layoutManager.prepareLineForDisplay(atLocation: location)
         let rect = caretRect(at: location)
         let x = goalX ?? rect.minX
+        // Already on the first or last row: go to the very start or end.
+        if deltaY < 0, rect.midY <= caretRect(at: 0).midY {
+            return (0, x)
+        }
+        if deltaY > 0, rect.midY >= caretRect(at: stringView.length).midY {
+            return (stringView.length, x)
+        }
         let y = rect.midY + deltaY
         let row = min(max(layoutManager.lineIndex(forYPosition: y), 0), max(lineManager.lineCount - 1, 0))
         layoutManager.prepareLineForDisplay(atLocation: lineManager.location(ofRow: row))
@@ -6071,12 +6096,15 @@ extension TextInputView {
                   let end = lineManager.linePosition(at: range.upperBound) else {
                 continue
             }
-            let lastRow = end.row == start.row ? start.row + 1 : end.row
+            // A selection that ends at the start of a line does not touch that line.
+            let endRow = range.length > 0 && end.column == 0 ? end.row - 1 : end.row
+            let lastRow = max(endRow, start.row + 1)
             joinsByRow[start.row] = max(joinsByRow[start.row] ?? 0, max(1, lastRow - start.row))
         }
         guard !joinsByRow.isEmpty else { return }
 
-        let service = JoinLinesService(stringView: stringView, lineManager: lineManager)
+        let service = JoinLinesService(stringView: stringView, lineManager: lineManager,
+                                       commentPrefix: languageMode.lineCommentPrefix ?? "//")
         // The first join opens the step, so joining nothing leaves none.
         timedUndoManager.endUndoGrouping()
 

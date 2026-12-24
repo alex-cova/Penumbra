@@ -43,4 +43,18 @@ final class MultiCaretAndTabScenarioTests: XCTestCase {
             self.send(self.keyEvent(keyCode: TestKeyCode.tab, characters: "\t"), to: textView)
         }
     }
+
+    func testTabInAFileIndentedWithSpacesFillsToTheNextStop() {
+        func tab(_ before: String, _ after: String, line: UInt = #line) {
+            assertScenario(before, after, configure: { $0.indentStrategy = .space(length: 4) }, line: line) { textView in
+                self.send(self.keyEvent(keyCode: TestKeyCode.tab, characters: "\t"), to: textView)
+            }
+        }
+        tab("|a", "    |a")
+        tab("ab|", "ab  |")
+        tab("abcd|", "abcd    |")
+        tab("\ta|", "\ta   |")
+        tab("a«bc»d", "a   |d")
+        tab("a|\nabc|\n|", "a   |\nabc |\n    |")
+    }
 }

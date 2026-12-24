@@ -6,6 +6,8 @@ import Foundation
 struct JoinLinesService {
     let stringView: StringView
     let lineManager: LineManager
+    /// What starts a line comment in this language.
+    var commentPrefix = "//"
 
     struct JoinOperation {
         /// The span to replace — from the end of the first line's trimmed content through the
@@ -41,11 +43,16 @@ struct JoinLinesService {
         let firstTrimmed = firstContent.utf16.prefix(firstTrimmedLength)
         var secondTrimmed = secondContent.utf16.dropFirst(secondLeading)
 
-        // Two adjacent `//` line comments: drop the second `//` so the text reads as one comment.
-        if firstTrimmed.drop(while: Self.isBlank).starts(with: "//".utf16), secondTrimmed.starts(with: "//".utf16) {
-            let afterSlashes = secondTrimmed.dropFirst(2)
-            secondTrimmed = afterSlashes.drop(while: Self.isBlank)
-            joinEnd += 2 + afterSlashes.count - secondTrimmed.count
+        // Two adjacent line comments: drop the second marker so the text reads as one comment. `///`, `//!`
+        // and `##` are markers too.
+        let marker = commentPrefix.utf16
+        if let markerEnd = marker.last,
+           firstTrimmed.drop(while: Self.isBlank).starts(with: marker), secondTrimmed.starts(with: marker) {
+            let count = secondTrimmed.count
+            secondTrimmed = secondTrimmed.dropFirst(marker.count)
+                .drop { $0 == markerEnd || $0 == 0x21 }
+                .drop(while: Self.isBlank)
+            joinEnd += count - secondTrimmed.count
         }
 
         let replacement = separator(firstTrimmed: firstTrimmed, secondTrimmed: secondTrimmed)

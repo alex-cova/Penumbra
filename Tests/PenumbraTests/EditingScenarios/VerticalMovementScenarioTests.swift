@@ -109,4 +109,11 @@ final class VerticalMovementScenarioTests: XCTestCase {
         textView.addCaretBelow()
         XCTAssertEqual(textView.selectedRanges.map(\.location), [5, 9, 15])
     }
+
+    func testUpAndDownFromASelectionGoToTheNextLine() {
+        assertScenario("abcd\na«bc»d\nabcd", "abcd\nabcd\nabc|d") { self.press(TestKeyCode.downArrow, in: $0) }
+        assertScenario("abcd\na«bc»d\nabcd", "a|bcd\nabcd\nabcd") { self.press(TestKeyCode.upArrow, in: $0) }
+        assertScenario("«a»b\n«a»b\nab", "ab\na|b\na|b") { self.press(TestKeyCode.downArrow, in: $0) }
+        assertScenario("a«bc»d", "abc|d") { self.press(TestKeyCode.rightArrow, in: $0) }
+    }
 }

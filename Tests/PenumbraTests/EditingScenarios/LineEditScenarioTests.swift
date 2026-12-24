@@ -160,4 +160,11 @@ final class LineEditScenarioTests: XCTestCase {
         assertScenario("a|b|c", "«ABC»", checkUndo: false) { $0.toggleCase() }
         assertScenario("snake_case|", "«SNAKE_CASE»") { $0.toggleCase() }
     }
+
+    func testIndentingACollapsedFoldTakesItsHiddenLines() {
+        assertScenario("f| {\n    a\n}\nb", "    f| {\n        a\n    }\nb", configure: {
+            self.spaces($0)
+            self.collapse(0 ... 2, in: $0)
+        }) { $0.shiftRight() }
+    }
 }
