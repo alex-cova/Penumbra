@@ -1,6 +1,7 @@
 import XCTest
 import EditorIntelligence
 
+@MainActor
 final class IndexingServiceTests: XCTestCase {
     func testIndexesDocumentOnOpen() async throws {
         let parser = MockLanguageParser()
@@ -9,7 +10,7 @@ final class IndexingServiceTests: XCTestCase {
         let document = makeDocument(text: "hello world")
         let task = await service.connect(to: workspace)
         await workspace.openDocument(document)
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the document to be indexed") { await !service.index.allSymbols().isEmpty }
         let index = await service.index
         let results = await index.search(prefix: "foo")
         XCTAssertEqual(results.map(\.name), ["foo"])
@@ -23,9 +24,9 @@ final class IndexingServiceTests: XCTestCase {
         let document = makeDocument(text: "hello world")
         let task = await service.connect(to: workspace)
         await workspace.openDocument(document)
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the document to be indexed") { await !service.index.allSymbols().isEmpty }
         await workspace.closeDocument(document.id)
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the document to be forgotten") { await service.index.allSymbols().isEmpty }
         let index = await service.index
         let results = await index.search(prefix: "foo")
         XCTAssertTrue(results.isEmpty)

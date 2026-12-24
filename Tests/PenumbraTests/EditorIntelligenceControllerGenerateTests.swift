@@ -68,7 +68,7 @@ final class EditorIntelligenceControllerGenerateTests: XCTestCase {
             completion(CodeGenerationChoice(kind: .constructor, fieldNames: ["a", "b"]))
         }
         XCTAssertTrue(textView.perform(.generate))
-        try await Task.sleep(nanoseconds: 300_000_000)
+        await waitForCondition("the generated edit") { textView.text != "class Foo {}" }
         XCTAssertEqual(offered?.typeName, "Foo")
         XCTAssertEqual(provider.generated.count, 1)
         XCTAssertEqual(provider.generated.first?.1, ["a", "b"])

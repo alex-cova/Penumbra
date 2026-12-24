@@ -69,7 +69,7 @@ final class ToolWindowPaletteTests: XCTestCase {
         XCTAssertTrue(textView.perform(.goToTool))
         XCTAssertEqual(controller.paletteModel.mode, .toolWindows)
 
-        try await Task.sleep(nanoseconds: 400_000_000)
+        await waitForCondition("the tool windows") { !controller.flatItems.isEmpty }
         XCTAssertEqual(controller.flatItems.map(\.title), ["Project", "Terminal", "Problems", "Source Control"])
     }
 

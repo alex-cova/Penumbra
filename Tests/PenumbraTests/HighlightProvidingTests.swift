@@ -9,14 +9,16 @@ final class HighlightProvidingTests: XCTestCase {
         textView.text = "let value = 42"
         let provider = TreeSitterHighlightProvider()
         provider.setUp(textView: textView)
+        var highlights: [SyntaxHighlightRange]?
         let expectation = expectation(description: "highlights")
         provider.queryHighlightsFor(range: NSRange(location: 0, length: textView.text.utf16.count)) { result in
             if case .success(let ranges) = result {
-                XCTAssertTrue(ranges.isEmpty || !ranges.isEmpty)
+                highlights = ranges
             }
             expectation.fulfill()
         }
         wait(for: [expectation], timeout: 2)
+        XCTAssertEqual(highlights?.count, 0, "plain text has no captures")
     }
 
     func testHighlightProviderCoordinatorMergesProviders() async {
@@ -27,8 +29,11 @@ final class HighlightProvidingTests: XCTestCase {
             SyntaxHighlightRange(range: NSRange(location: 0, length: 2), highlightName: "keyword")
         ])
         textView.configureHighlightProviders([mock])
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        let highlights = textView.highlightProviderCoordinator?.highlights(intersecting: NSRange(location: 0, length: 5))
+        let range = NSRange(location: 0, length: 5)
+        await waitForCondition("the provider's highlight") {
+            textView.highlightProviderCoordinator?.highlights(intersecting: range).isEmpty == false
+        }
+        let highlights = textView.highlightProviderCoordinator?.highlights(intersecting: range)
         XCTAssertEqual(highlights?.count, 1)
     }
 }

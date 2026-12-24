@@ -99,12 +99,12 @@ final class TypeDefinitionNavigationTests: XCTestCase {
             diagnosticEngine: DiagnosticEngine(providers: []),
             navigationEngine: NavigationEngine(providers: [provider])
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document") { controller.adapter.currentDocument != nil }
 
         withExtendedLifetime(controller) {
             XCTAssertTrue(textView.perform(.goToTypeDefinition))
         }
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the request") { !provider.kinds.isEmpty }
 
         XCTAssertEqual(provider.kinds, [.typeDefinition])
     }

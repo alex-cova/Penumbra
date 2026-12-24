@@ -3,6 +3,7 @@ import EditorIntelligence
 @testable import JavaIntelligence
 @testable import LanguageSyntax
 
+@MainActor
 final class JavaOverlayServiceTests: XCTestCase {
     private func makeDocument(text: String, version: Int = 0, url: URL? = nil, language: String? = "java") -> Document {
         let snapshot = TextSnapshot(version: version, text: text)
@@ -19,8 +20,14 @@ final class JavaOverlayServiceTests: XCTestCase {
         )
     }
 
-    private func waitBriefly() async throws {
-        try await Task.sleep(nanoseconds: 100_000_000)
+    private func waitUntilIndexed(_ documents: Document..., by service: JavaOverlayService, line: UInt = #line) async {
+        for document in documents {
+            await waitForCondition("\(document.id) to be indexed", line: line) { await service.fileStubs(for: document.id) != nil }
+        }
+    }
+
+    private func waitUntilForgotten(_ document: Document, by service: JavaOverlayService, line: UInt = #line) async {
+        await waitForCondition("\(document.id) to be forgotten", line: line) { await service.fileStubs(for: document.id) == nil }
     }
 
     func testOpeningJavaDocumentPublishesOverlayImmediately() async throws {
@@ -32,7 +39,7 @@ final class JavaOverlayServiceTests: XCTestCase {
 
         let document = makeDocument(text: "package com.example;\nclass Foo { int x; }")
         await workspace.openDocument(document)
-        try await waitBriefly()
+        await waitUntilIndexed(document, by: service)
 
         let stub = await index.classStub(qualifiedName: "com.example.Foo")
         XCTAssertNotNil(stub)
@@ -47,7 +54,7 @@ final class JavaOverlayServiceTests: XCTestCase {
 
         let document = makeDocument(text: "class Foo {}", language: "swift")
         await workspace.openDocument(document)
-        try await waitBriefly()
+        try await Task.sleep(nanoseconds: 100_000_000)
 
         let stub = await index.classStub(qualifiedName: "Foo")
         XCTAssertNil(stub)
@@ -62,7 +69,7 @@ final class JavaOverlayServiceTests: XCTestCase {
 
         let opened = makeDocument(text: "class Foo { int a; }", version: 0)
         await workspace.openDocument(opened)
-        try await waitBriefly()
+        await waitUntilIndexed(opened, by: service)
 
         let edited = Document(
             id: opened.id, url: opened.url, displayName: opened.displayName,
@@ -71,7 +78,7 @@ final class JavaOverlayServiceTests: XCTestCase {
             languageIdentifier: "java"
         )
         await workspace.updateDocument(edited)
-        try await Task.sleep(nanoseconds: 250_000_000)
+        await waitForCondition("the edited class") { await index.classStub(qualifiedName: "Foo")?.fields.count == 2 }
 
         let stub = await index.classStub(qualifiedName: "Foo")
         XCTAssertEqual(stub?.fields.count, 2)
@@ -88,7 +95,7 @@ final class JavaOverlayServiceTests: XCTestCase {
         let second = makeDocument(text: "class Bar {}")
         await workspace.openDocument(first)
         await workspace.openDocument(second)
-        try await waitBriefly()
+        await waitUntilIndexed(first, second, by: service)
 
         var foo = await index.classStub(qualifiedName: "Foo")
         var bar = await index.classStub(qualifiedName: "Bar")
@@ -96,7 +103,7 @@ final class JavaOverlayServiceTests: XCTestCase {
         XCTAssertNotNil(bar)
 
         await workspace.closeDocument(first.id)
-        try await waitBriefly()
+        await waitUntilForgotten(first, by: service)
 
         foo = await index.classStub(qualifiedName: "Foo")
         bar = await index.classStub(qualifiedName: "Bar")
@@ -116,7 +123,7 @@ final class JavaOverlayServiceTests: XCTestCase {
         let second = makeDocument(text: "class Bar {}")
         await workspace.openDocument(first)
         await workspace.openDocument(second)
-        try await waitBriefly()
+        await waitUntilIndexed(first, second, by: service)
 
         let firstCached = await parseCache.contains(first.url!)
         let secondCached = await parseCache.contains(second.url!)
@@ -124,7 +131,7 @@ final class JavaOverlayServiceTests: XCTestCase {
         XCTAssertTrue(secondCached)
 
         await workspace.closeDocument(first.id)
-        try await waitBriefly()
+        await waitUntilForgotten(first, by: service)
 
         let firstKept = await parseCache.contains(first.url!)
         let secondKept = await parseCache.contains(second.url!)
@@ -143,15 +150,15 @@ final class JavaOverlayServiceTests: XCTestCase {
         let second = makeDocument(text: "package p;\nclass Dup { int a; int b; }")
         await workspace.openDocument(first)
         await workspace.openDocument(second)
-        try await waitBriefly()
+        await waitUntilIndexed(first, second, by: service)
 
         await workspace.closeDocument(second.id)
-        try await waitBriefly()
+        await waitUntilForgotten(second, by: service)
         let afterSecondClosed = await index.classStub(qualifiedName: "p.Dup")
         XCTAssertEqual(afterSecondClosed?.fields.count, 1, "the still-open document's definition should remain")
 
         await workspace.closeDocument(first.id)
-        try await waitBriefly()
+        await waitUntilForgotten(first, by: service)
         let afterBothClosed = await index.classStub(qualifiedName: "p.Dup")
         XCTAssertNil(afterBothClosed)
     }
@@ -165,7 +172,7 @@ final class JavaOverlayServiceTests: XCTestCase {
 
         let opened = makeDocument(text: "class OldName {}", version: 0)
         await workspace.openDocument(opened)
-        try await waitBriefly()
+        await waitUntilIndexed(opened, by: service)
 
         let edited = Document(
             id: opened.id, url: opened.url, displayName: opened.displayName,
@@ -174,7 +181,7 @@ final class JavaOverlayServiceTests: XCTestCase {
             languageIdentifier: "java"
         )
         await workspace.updateDocument(edited)
-        try await Task.sleep(nanoseconds: 250_000_000)
+        await waitForCondition("the new class name") { await index.classStub(qualifiedName: "NewName") != nil }
 
         let oldStub = await index.classStub(qualifiedName: "OldName")
         let newStub = await index.classStub(qualifiedName: "NewName")
@@ -191,7 +198,7 @@ final class JavaOverlayServiceTests: XCTestCase {
 
         let document = makeDocument(text: "package com.example;\nimport java.util.List;\nclass Foo {}")
         await workspace.openDocument(document)
-        try await waitBriefly()
+        await waitUntilIndexed(document, by: service)
 
         let fileStubs = await service.fileStubs(for: document.id)
         XCTAssertEqual(fileStubs?.packageName, "com.example")

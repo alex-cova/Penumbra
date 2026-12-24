@@ -9,13 +9,13 @@ final class PenumbraEditorAdapterMultiSelectionTests: XCTestCase {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         textView.text = "foo bar foo"
         let adapter = PenumbraEditorAdapter(textView: textView, context: EditorContext())
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the initial document") { adapter.currentDocument != nil }
         textView.selectedRanges = [
             NSRange(location: 0, length: 3),
             NSRange(location: 8, length: 3)
         ]
         adapter.textViewDidChangeSelection(textView)
-        try await Task.sleep(nanoseconds: 50_000_000)
+        await waitForCondition("both selections") { adapter.currentDocument?.selection.allRanges.count == 2 }
         let selection = adapter.currentDocument?.selection
         XCTAssertEqual(selection?.allRanges.count, 2)
         XCTAssertEqual(selection?.range.start.utf16Offset, 0)
