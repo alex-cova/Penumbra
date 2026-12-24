@@ -1291,6 +1291,13 @@ final class TextInputView: EditorView {
     private var syntaxParseRestartDeferred = false
     /// Horizontal goal of each caret after the last Page Up/Down, keyed by where it landed.
     var pageGoalX: [Int: CGFloat] = [:]
+
+    /// Call when a caret is put somewhere by anything but a vertical move: the column it was heading for
+    /// before does not matter any more, even if it ends up where it was.
+    func forgetVerticalGoals() {
+        lineMovementController.forgetGoals()
+        pageGoalX = [:]
+    }
     private let highlightService: HighlightService
     let foldingModel: FoldingModel
     let codeFoldingManager: CodeFoldingManager
@@ -1501,7 +1508,6 @@ final class TextInputView: EditorView {
         bracketMatchingController.isStructural = { [weak self] in self?.isStructuralBracket(at: $0) ?? true }
         diagnosticEmphasisController.emphasisManager = emphasisManager
         occurrenceHighlightController.emphasisManager = emphasisManager
-        occurrenceHighlightController.tokenizer = tokenizer
         scopeHighlightController.apply = { [weak self] rows in
             self?.layoutManager.scopeHighlightRows = rows
         }
@@ -1723,6 +1729,7 @@ final class TextInputView: EditorView {
 
     @objc override func selectAll(_ sender: Any?) {
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
+        selectionAnchor = 0
         selection = NSRange(location: 0, length: stringView.length)
     }
 
@@ -4071,7 +4078,7 @@ extension TextInputView {
             rebasingInlayOffsets = false
             inlayHintsDidChange(editedLines: textEditResult.lineChangeSet.editedLines)
         }
-        lineMovementController.forgetGoals()
+        forgetVerticalGoals()
         let textChange = textEditResult.textChange
         let lineChangeSet = textEditResult.lineChangeSet
         if var markerEdit {

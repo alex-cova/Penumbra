@@ -68,8 +68,16 @@ extension TextInputView {
             let line = lineManager.lineInfo(atRow: row)
             return NSRange(location: line.location + line.length, length: 0)
         }
-        applyMappedSelections(carets, notifyDelegate: false)
-        insertText(lineEndings.symbol)
+        guard delegate?.textInputViewIsEditable(self) ?? true else {
+            return
+        }
+        timedUndoManager.performUndoStep {
+            // Undone last: the carets go back to where they were, not to the line ends they were moved to.
+            let original = multiSelectionController.current
+            timedUndoManager.registerUndo(withTarget: self) { $0.restoreSelections(original) }
+            applyMappedSelections(carets, notifyDelegate: false)
+            insertText(lineEndings.symbol)
+        }
     }
 }
 

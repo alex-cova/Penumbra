@@ -40,6 +40,20 @@ final class VerticalMovementScenarioTests: XCTestCase {
         }
     }
 
+    func testMovingSidewaysAndBackResetsTheGoalColumn() {
+        let detours: [[(UInt16, NSEvent.ModifierFlags)]] = [
+            [(TestKeyCode.leftArrow, []), (TestKeyCode.rightArrow, [])],
+            [(TestKeyCode.leftArrow, .command), (TestKeyCode.rightArrow, .command)]
+        ]
+        for detour in detours {
+            assertScenario("abcde|f\nab\nabcdef", "abcdef\nab\nab|cdef") { textView in
+                self.press(TestKeyCode.downArrow, in: textView)
+                for (key, flags) in detour { self.press(key, in: textView, flags: flags) }
+                self.press(TestKeyCode.downArrow, in: textView)
+            }
+        }
+    }
+
     func testShiftDownKeepsTheGoalColumn() {
         assertScenario("abc|def\n\nabcdef", "abc«def\n\nabc»def") { textView in
             self.press(TestKeyCode.downArrow, in: textView, flags: .shift)

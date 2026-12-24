@@ -10,6 +10,7 @@ extension TextInputView {
         }
         // What is typed after a click is a step of its own.
         timedUndoManager.endUndoGrouping()
+        forgetVerticalGoals()
         let point = convert(event.locationInWindow, from: nil)
         if !didRegisterTextDrag {
             registerForDraggedTypes([.string])
@@ -260,7 +261,8 @@ extension TextInputView {
             delegate?.textInputView(self, didRequestSelectionInteraction: true)
         }
         if let index = characterIndex(at: point) {
-            if selection?.contains(index) != true {
+            // The menu acts on what is selected when the click is on any of it.
+            if !selectedRanges.contains(where: { $0.length > 0 && $0.location <= index && index <= $0.upperBound }) {
                 selection = NSRange(location: index, length: 0)
             }
         }
@@ -808,6 +810,7 @@ extension TextInputView {
 
     func moveSelections(to stop: CaretStop, direction: EditorTextDirection, extending: Bool) {
         timedUndoManager.endUndoGrouping()
+        forgetVerticalGoals()
         guard isMultiCursorActive else {
             moveSelectionToCaretStop(stop, direction: direction, extending: extending)
             return
@@ -867,6 +870,8 @@ extension TextInputView {
                 ? currentSelectionEnds.map(\.active)
                 : [selectionEnds?.active ?? selection?.location ?? 0]
             beginVerticalMoves(from: carets)
+        } else {
+            forgetVerticalGoals()
         }
         defer {
             if (direction == .up || direction == .down), stop == nil { endVerticalMoves() }

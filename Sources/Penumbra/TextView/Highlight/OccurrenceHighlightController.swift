@@ -13,7 +13,6 @@ import Foundation
 final class OccurrenceHighlightController {
     weak var emphasisManager: EmphasisManager?
     var stringView: StringView
-    var tokenizer: EditorTextInputTokenizer?
 
     /// Master switch. When `false`, existing occurrence emphases are cleared.
     var isEnabled = false {
