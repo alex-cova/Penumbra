@@ -119,6 +119,7 @@ public final class IDEWorkspace {
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
     @ObservationIgnored private var focusBeforeNotifications: KeyboardFocusBookmark?
+    @ObservationIgnored private var focusBeforeFirstRunGuide: KeyboardFocusBookmark?
     @ObservationIgnored private var modeBeforeNotifications: IDEWindowMode?
     private(set) var agentContext: IDEAgentProjectContext
     var agent: IDEAgentController { agentContext.agent }
@@ -757,6 +758,7 @@ public final class IDEWorkspace {
     // MARK: - Commands
 
     public func showFirstRunGuide() {
+        focusBeforeFirstRunGuide = KeyboardFocusBookmark(window: window)
         showsFirstRunGuide = true
     }
 
@@ -765,6 +767,9 @@ public final class IDEWorkspace {
         preferences.hasCompletedFirstRunGuide = true
         // The guide's first page chose a startup mode: the window it was shown in follows it.
         mode.applyChosenStartupModeAfterFirstRun()
+        // The guide's buttons had the keyboard; without this it would end up nowhere.
+        if focusBeforeFirstRunGuide?.restore() != true, mode.current == .editor { focusActiveEditor() }
+        focusBeforeFirstRunGuide = nil
     }
 
     /// A file is being opened: the empty tab from `openEmptyFileIfNeeded` goes away if it is still

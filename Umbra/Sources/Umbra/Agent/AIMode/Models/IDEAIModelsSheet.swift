@@ -20,7 +20,7 @@ struct IDEAIModelsSheet: View {
             HStack {
                 Text("Manage Models").font(IDEAppearance.Typography.titlebarTitle)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                IDESheetDoneButton { dismiss() }
             }
             .foregroundStyle(IDEAppearance.ColorToken.foreground)
             .padding(IDEAppearance.Spacing.md)

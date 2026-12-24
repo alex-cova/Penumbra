@@ -121,7 +121,6 @@ private struct PhotoEditorCanvasHeader: View {
                         session.setCropping(!session.isCropping)
                     }
                     .foregroundStyle(session.isCropping ? PhotoStudio.accent : .secondary)
-                    .keyboardShortcut("r", modifiers: [])
                     .help("Crop & straighten (R)")
                     .accessibilityAddTraits(session.isCropping ? .isSelected : [])
                     Button("Redact", systemImage: "eye.slash") {

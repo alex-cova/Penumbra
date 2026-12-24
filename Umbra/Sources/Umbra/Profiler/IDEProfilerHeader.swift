@@ -51,7 +51,8 @@ struct IDEProfilerHeader: View {
                 if !session.zoomStack.isEmpty, session.mode == .flame, session.kind != .gc {
                     Button { session.zoomOut() } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
                         .controlSize(.small)
-                        .keyboardShortcut(.escape, modifiers: [])
+                        // Escape zooms out from the graph itself (`IDEFlameGraphNSView.keyDown`). As a
+                        // window shortcut it took the key from the completion popup and the find bar.
                     Button("Fit") { session.resetZoom() }
                         .controlSize(.small)
                         .help("Show the whole graph again")

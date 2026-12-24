@@ -575,6 +575,7 @@ struct IDEDatabaseResultView: View {
                 HStack {
                     Spacer()
                     Button("Cancel", role: .cancel) { pendingSort = nil }
+                        .keyboardShortcut(.cancelAction)
                     Button("Run Sorted Query") {
                         pendingSort = nil
                         Task {

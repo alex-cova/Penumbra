@@ -49,6 +49,10 @@ final class IDEHexSession {
     var littleEndianFirst: Bool
     var showsGoToOffset = false
     var findBarVisible = false
+    /// Goes up each time Find is asked for, so the field takes the keyboard even with the bar open.
+    private(set) var findFocusRequest = 0
+    /// The bar closed: the bytes take the keyboard back.
+    @ObservationIgnored var onFindClosed: (() -> Void)?
     var findText = ""
     var findMode: IDEHexFindMode = .hex
     var findEncoding: HexSearchTextEncoding = .utf8
@@ -509,6 +513,7 @@ final class IDEHexSession {
 
     func beginFind() {
         findBarVisible = true
+        findFocusRequest += 1
         onChange?()
     }
 
@@ -619,6 +624,7 @@ final class IDEHexSession {
         findBarVisible = false
         cancelFind()
         onChange?()
+        onFindClosed?()
     }
 
     var matchStatus: String {
