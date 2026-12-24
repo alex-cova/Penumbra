@@ -527,7 +527,8 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
                 id: "xcode", systemImage: "hammer", title: "Xcode", shortcut: nil, tint: .blue,
                 placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
                 toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
-                order: IDEToolWindow.Order.gradleSidebar
+                order: IDEToolWindow.Order.gradleSidebar,
+                focus: { [weak workspace] in workspace?.sidebar.showAndFocusProjectSidebar() }
             ))
         }
         if showsConsole {

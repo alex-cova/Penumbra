@@ -48,6 +48,7 @@ struct IDEDockerContainersTable: View {
             }
             .width(min: 80, ideal: 190)
         }
+        .ideBottomTabFocus()
         .task { await sampleUsage() }
     }
 

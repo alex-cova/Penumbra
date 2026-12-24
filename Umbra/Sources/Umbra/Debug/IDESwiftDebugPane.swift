@@ -155,6 +155,7 @@ struct IDESwiftDebugPane: View {
                 }
                 .tag(frame.id)
             }
+            .ideBottomTabFocus()
         }
     }
 

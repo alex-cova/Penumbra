@@ -728,7 +728,8 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                 id: "maven", systemImage: "shippingbox", title: "Maven", shortcut: nil, tint: .orange,
                 placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
                 toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
-                order: IDEToolWindow.Order.mavenSidebar
+                order: IDEToolWindow.Order.mavenSidebar,
+                focus: { [weak workspace] in workspace?.sidebar.showAndFocusProjectSidebar() }
             ))
         }
         if workspace.bottomTabs.isAvailable(.maven) {

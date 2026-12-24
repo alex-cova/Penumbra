@@ -50,6 +50,7 @@ struct IDEGitStashPanel: View {
             .padding(.bottom, IDEAppearance.Spacing.panelGap)
         }
         .onAppear { gitStatus.loadStashes() }
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     private var list: some View {

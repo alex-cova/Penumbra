@@ -330,6 +330,7 @@ private struct IDEDebugFramesList: View {
                 }
             }
         }
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     private func handleKey(_ press: KeyPress, rows: [JavaDebugStackFrame]) -> KeyPress.Result {

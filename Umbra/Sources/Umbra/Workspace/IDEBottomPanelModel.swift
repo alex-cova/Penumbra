@@ -47,7 +47,19 @@ final class IDEBottomPanelModel {
     var draggedTabID: UUID?
     /// Height of the editor column the panel sits in, reported by the root view.
     @ObservationIgnored private var availableHeight = 0.0
-    var focusRequestID: UInt64 = 0
+    /// Bumped when the user asked for the panel by name (a shortcut, a menu, Go to Tool Window), so
+    /// the tab they asked for takes the keyboard. Views hear the bump and then ``consumeFocusRequest(for:)``.
+    private(set) var focusRequestID: UInt64 = 0
+    /// The tab that should answer ``focusRequestID``. Only a request moves the keyboard: a tab that
+    /// comes to the front on its own (a run started, another tab closed, a window was restored) leaves
+    /// it where the user is typing.
+    @ObservationIgnored private(set) var pendingFocusTab: IDEBottomPanelTab?
+    @ObservationIgnored private var focusRequestedAt = ContinuousClock.now
+    /// How long a request waits for its view. A tab that loads its list first (Docker) may mount it
+    /// seconds later, when the user has moved on and the keyboard should not follow. A shell's view
+    /// mounts with the panel, so its request has no limit: a slow launch into Terminal mode still
+    /// ends in the shell.
+    static let focusRequestLifetime = Duration.seconds(1)
     var tabs: [IDETerminalTab] = []
     var selectedTabID: UUID?
     /// Which tab the panel is showing. Not persisted in the session: each launch starts on a shell
@@ -64,8 +76,24 @@ final class IDEBottomPanelModel {
     /// True when a terminal tab (rather than one of the read-only tabs) is showing.
     var isShellSelected: Bool { selectedTab == .terminal }
 
-    func requestFocus() {
+    /// Asks the tab that is showing to take the keyboard.
+    func requestFocus(at now: ContinuousClock.Instant = .now) {
+        pendingFocusTab = selectedTab
+        focusRequestedAt = now
         focusRequestID += 1
+    }
+
+    /// True when `tab` should take the keyboard now; clears the request, so a later remount or tab
+    /// change cannot take the keyboard again.
+    func consumeFocusRequest(for tab: IDEBottomPanelTab, at now: ContinuousClock.Instant = .now) -> Bool {
+        guard isVisible, selectedTab == tab, pendingFocusTab == tab else { return false }
+        pendingFocusTab = nil
+        return tab == .terminal || now - focusRequestedAt <= Self.focusRequestLifetime
+    }
+
+    /// Drops a request nothing answered (the panel hid, or another tab came to the front).
+    func cancelFocusRequest() {
+        pendingFocusTab = nil
     }
 
     // MARK: Layout
@@ -352,8 +380,12 @@ final class IDEBottomPanelModel {
 
     /// Appends text to the command's display tab, opening one in `directory` the first time. `nil`
     /// ends the command: a closed tab, and anything sent after this, is dropped rather than opening
-    /// another tab. Returns true when it opened a tab, which the window saves.
-    func showAgentCommand(id: UUID, title: String, line: String?, directory: @autoclosure () -> URL) -> Bool {
+    /// another tab. Returns true when it opened a tab, which the window saves. With `inBackground` the
+    /// new tab waits in the tab bar while a shell is showing: the user is typing into that shell, and
+    /// covering it would send the rest of their line somewhere they cannot see.
+    func showAgentCommand(
+        id: UUID, title: String, line: String?, inBackground: Bool = false, directory: @autoclosure () -> URL
+    ) -> Bool {
         guard let line else {
             finishedAgentCommands.insert(id)
             return false
@@ -368,7 +400,11 @@ final class IDEBottomPanelModel {
             let tab = IDETerminalTab(
                 id: UUID(), title: IDETerminalTab.commandTitle(for: title),
                 workingDirectory: directory(), agentCommandID: id)
-            append(tab)
+            if inBackground, isVisible, isShellSelected, selectedTabID != nil {
+                tabs.append(tab)
+            } else {
+                append(tab)
+            }
             agentCommandTabs[id] = tab.id
             tabID = tab.id
             opened = true

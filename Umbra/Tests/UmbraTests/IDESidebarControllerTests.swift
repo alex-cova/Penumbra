@@ -100,4 +100,15 @@ final class IDESidebarControllerTests: XCTestCase {
         XCTAssertTrue(host.bottomPanel.isExpanded)
         XCTAssertEqual(host.terminalLeaves, 2)
     }
+
+    func testChoosingTheOpenProjectPanelReturnsTheKeyboardWithoutHidingIt() {
+        sidebar.isProjectSidebarVisible = true
+        sidebar.showAndFocusProjectSidebar()
+        XCTAssertTrue(sidebar.isProjectSidebarVisible)
+        XCTAssertTrue(sidebar.consumeProjectSidebarFocusIfNeeded())
+        sidebar.isProjectSidebarVisible = false
+        sidebar.showAndFocusProjectSidebar()
+        XCTAssertTrue(sidebar.isProjectSidebarVisible)
+        XCTAssertTrue(sidebar.consumeProjectSidebarFocusIfNeeded())
+    }
 }

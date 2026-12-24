@@ -208,6 +208,7 @@ final class IDETerminalHostView: NSView {
     func setActive(_ active: Bool) {
         guard isActive != active else { return }
         isActive = active
+        if !active { pendingFocus = false }
         if active, !mirrorsOutput {
             startProcessIfNeeded()
         }
@@ -445,7 +446,11 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
     let editorFontName: String
     let editorFontSize: Double
     let uiColorSchemeID: String
+    /// Read so a new request updates the view; `takeFocusRequest` answers it.
     let focusRequestID: UInt64
+    /// Whether the user asked for the terminal. A shell that comes to the front on its own (a tab
+    /// closed, a restored window) must not take the keyboard from the editor.
+    let takeFocusRequest: () -> Bool
     let restartRequestID: UInt64
     let clearRequestID: UInt64
     let mirrorsOutput: Bool
@@ -470,13 +475,10 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
         view.setColumnVisible(isColumnVisible)
         view.applyTerminalAppearance(terminalSettings, editorFontName: editorFontName, editorFontSize: editorFontSize)
         context.coordinator.hostView = view
-        context.coordinator.lastFocusRequestID = focusRequestID
         context.coordinator.lastRestartRequestID = restartRequestID
         context.coordinator.lastClearRequestID = clearRequestID
         context.coordinator.lastUIColorSchemeID = uiColorSchemeID
-        if isActive, !mirrorsOutput {
-            view.scheduleFocus()
-        }
+        focusIfRequested(view)
         deliverAgentFeed(generation: agentFeedGeneration, to: view, coordinator: context.coordinator)
         return view
     }
@@ -492,21 +494,9 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
             view.applyUIColorScheme()
         }
         view.applyTerminalAppearance(terminalSettings, editorFontName: editorFontName, editorFontSize: editorFontSize)
-        let wasActive = context.coordinator.wasActive
         view.setActive(isActive)
         view.setColumnVisible(isColumnVisible)
-        context.coordinator.wasActive = isActive
-
-        if isActive && !wasActive && !mirrorsOutput {
-            view.scheduleFocus()
-        }
-
-        if context.coordinator.lastFocusRequestID != focusRequestID {
-            context.coordinator.lastFocusRequestID = focusRequestID
-            if isActive, !mirrorsOutput {
-                view.scheduleFocus()
-            }
-        }
+        focusIfRequested(view)
 
         if context.coordinator.lastClearRequestID != clearRequestID {
             context.coordinator.lastClearRequestID = clearRequestID
@@ -522,6 +512,12 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
             }
         }
         deliverAgentFeed(generation: agentFeedGeneration, to: view, coordinator: context.coordinator)
+    }
+
+    /// An agent command's tab answers the request without taking the keyboard: it has no input.
+    private func focusIfRequested(_ view: IDETerminalHostView) {
+        guard isActive, takeFocusRequest(), !mirrorsOutput else { return }
+        view.scheduleFocus()
     }
 
     private func deliverAgentFeed(generation: UInt64, to view: IDETerminalHostView, coordinator: Coordinator) {
@@ -540,12 +536,10 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
 
     final class Coordinator {
         weak var hostView: IDETerminalHostView?
-        var lastFocusRequestID: UInt64 = 0
         var lastRestartRequestID: UInt64 = 0
         var lastClearRequestID: UInt64 = 0
         var lastAgentFeedGeneration: UInt64 = 0
         var lastUIColorSchemeID = ""
-        var wasActive = false
     }
 }
 
@@ -603,6 +597,7 @@ struct IDETerminalPanel: View {
 
                 if workspace.bottomTabs.isSelected(.docker) {
                     IDEDockerPanel()
+                        .environment(\.ideBottomTabFocus, focusRequest(for: .docker))
                 }
 
                 if workspace.bottomTabs.isAvailable(.problems) {
@@ -611,6 +606,8 @@ struct IDETerminalPanel: View {
                         .opacity(workspace.bottomTabs.isSelected(.problems) ? 1 : 0)
                         .allowsHitTesting(workspace.bottomTabs.isSelected(.problems))
                         .accessibilityHidden(!workspace.bottomTabs.isSelected(.problems))
+                        .disabled(!workspace.bottomTabs.isSelected(.problems))
+                        .environment(\.ideBottomTabFocus, focusRequest(for: .problems))
                 }
 
                 if workspace.bottomTabs.isAvailable(.usages) {
@@ -619,6 +616,8 @@ struct IDETerminalPanel: View {
                         .opacity(workspace.bottomTabs.isSelected(.usages) ? 1 : 0)
                         .allowsHitTesting(workspace.bottomTabs.isSelected(.usages))
                         .accessibilityHidden(!workspace.bottomTabs.isSelected(.usages))
+                        .disabled(!workspace.bottomTabs.isSelected(.usages))
+                        .environment(\.ideBottomTabFocus, focusRequest(for: .usages))
                 }
 
                 if workspace.bottomTabs.isAvailable(.sourceControl) {
@@ -627,6 +626,8 @@ struct IDETerminalPanel: View {
                         .opacity(workspace.bottomTabs.isSelected(.sourceControl) ? 1 : 0)
                         .allowsHitTesting(workspace.bottomTabs.isSelected(.sourceControl))
                         .accessibilityHidden(!workspace.bottomTabs.isSelected(.sourceControl))
+                        .disabled(!workspace.bottomTabs.isSelected(.sourceControl))
+                        .environment(\.ideBottomTabFocus, focusRequest(for: .sourceControl))
                 }
 
                 // The language modules' tabs (Run, Gradle, HTTP, hierarchies, tests, debugger).
@@ -637,13 +638,23 @@ struct IDETerminalPanel: View {
                         .opacity(isSelected ? 1 : 0)
                         .allowsHitTesting(isSelected)
                         .accessibilityHidden(!isSelected)
+                        .disabled(!isSelected)
+                        .environment(\.ideBottomTabFocus, focusRequest(for: contribution.tab))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
         }
         .background(IDEAppearance.ColorToken.panel)
+        // The tabs behind the selected one, and the whole panel while it is hidden, stay mounted.
+        // Disabled, they leave the Tab loop and their key equivalents (⌘R in an inspection's
+        // toolbar) stop answering for a view nobody can see.
+        .disabled(!workspace.bottomPanel.isVisible)
         .onExitCommand { workspace.terminal.hideTerminal() }
+    }
+
+    private func focusRequest(for tab: IDEBottomPanelTab) -> IDEBottomTabFocusRequest {
+        IDEBottomTabFocusRequest(tab: tab, id: workspace.bottomPanel.focusRequestID, panel: workspace.bottomPanel)
     }
 }
 
@@ -689,6 +700,7 @@ struct IDETerminalPanes: View {
                         editorFontSize: workspace.preferences.fontSize,
                         uiColorSchemeID: workspace.preferences.uiColorSchemeID,
                         focusRequestID: workspace.bottomPanel.focusRequestID,
+                        takeFocusRequest: { [panel = workspace.bottomPanel] in panel.consumeFocusRequest(for: .terminal) },
                         restartRequestID: tab.restartRequestID,
                         clearRequestID: tab.clearRequestID,
                         mirrorsOutput: tab.agentCommandID != nil,

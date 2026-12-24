@@ -105,6 +105,7 @@ struct IDEUsagesPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     private func handleListKey(_ press: KeyPress, flat: [Location]) -> KeyPress.Result {

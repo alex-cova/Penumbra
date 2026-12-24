@@ -226,4 +226,58 @@ final class IDEBottomPanelLayoutTests: XCTestCase {
         XCTAssertEqual(model.height, IDEAppearance.Spacing.terminalMinHeight)
         XCTAssertFalse(model.isExpanded)
     }
+
+    // MARK: - Focus requests
+
+    func testOnlyTheRequestedTabTakesTheKeyboard() {
+        let model = IDEBottomPanelModel()
+        model.append(tab("zsh"))
+        model.selectedTab = .problems
+        model.requestFocus()
+        XCTAssertFalse(model.consumeFocusRequest(for: .terminal))
+        XCTAssertFalse(model.consumeFocusRequest(for: .usages))
+        XCTAssertTrue(model.consumeFocusRequest(for: .problems))
+    }
+
+    func testAHiddenPanelNeverTakesTheKeyboard() {
+        let model = IDEBottomPanelModel()
+        model.requestFocus()
+        XCTAssertFalse(model.consumeFocusRequest(for: .terminal))
+        model.isVisible = true
+        XCTAssertTrue(model.consumeFocusRequest(for: .terminal), "the view mounts after the panel shows")
+    }
+
+    func testAListThatLoadsLateDoesNotStealTheKeyboard() {
+        let model = IDEBottomPanelModel()
+        model.isVisible = true
+        let asked = ContinuousClock.now
+        for (delay, takes) in [(Duration.milliseconds(300), true), (.seconds(5), false)] {
+            model.selectedTab = .docker
+            model.requestFocus(at: asked)
+            XCTAssertEqual(model.consumeFocusRequest(for: .docker, at: asked + delay), takes, "\(delay)")
+            XCTAssertNil(model.pendingFocusTab)
+        }
+        model.selectedTab = .terminal
+        model.requestFocus(at: asked)
+        XCTAssertTrue(model.consumeFocusRequest(for: .terminal, at: asked + .seconds(5)), "a slow launch still ends in the shell")
+    }
+
+    func testAnAgentCommandWaitsBehindTheShellBeingTypedIn() {
+        let model = IDEBottomPanelModel()
+        let shell = tab("zsh")
+        model.append(shell)
+        let command = UUID()
+        XCTAssertTrue(model.showAgentCommand(id: command, title: "make", line: "x", inBackground: true, directory: home))
+        XCTAssertEqual(model.tabs.count, 2)
+        XCTAssertEqual(model.selectedTabID, shell.id)
+        XCTAssertEqual(model.visibleTabIDs, [shell.id])
+        XCTAssertEqual(model.takeAgentCommandFeed(tabID: model.tabs[1].id), "x", "its output still arrives")
+    }
+
+    func testABackgroundAgentCommandStillShowsWhenNoShellIsInFront() {
+        let model = IDEBottomPanelModel()
+        XCTAssertTrue(model.showAgentCommand(id: UUID(), title: "make", line: "x", inBackground: true, directory: home))
+        XCTAssertTrue(model.isVisible)
+        XCTAssertEqual(model.selectedTabID, model.tabs[0].id)
+    }
 }

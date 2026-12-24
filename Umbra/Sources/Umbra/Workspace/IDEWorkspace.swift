@@ -849,9 +849,13 @@ public final class IDEWorkspace {
     }
 
     /// Shows an agent command's output on a tab of its own, opened on the first line and not given
-    /// the keyboard. The user's shell tabs are left alone. `nil` ends the command.
+    /// the keyboard. The user's shell tabs are left alone, and a shell being typed in stays in front.
+    /// `nil` ends the command.
     func showAgentCommand(id: UUID, title: String, line: String?) {
-        if bottomPanel.showAgentCommand(id: id, title: title, line: line, directory: defaultTerminalDirectory()) {
+        let isTypingInShell = IDETerminalHostView.owning(window?.firstResponder) != nil
+        if bottomPanel.showAgentCommand(
+            id: id, title: title, line: line, inBackground: isTypingInShell, directory: defaultTerminalDirectory()
+        ) {
             persistence.save()
         }
     }
@@ -865,12 +869,9 @@ public final class IDEWorkspace {
         bottomTabs.show(.problems)
     }
 
+    /// The menu's Problems command: shows the list with the keyboard in it, or hides it again.
     func toggleProblems() {
-        if bottomPanel.isVisible && bottomTabs.isSelected(.problems) {
-            terminal.hideTerminal()
-        } else {
-            showProblems()
-        }
+        bottomTabs.toggleToolWindow(.problems)
     }
 
     func cancelGradleSync() {

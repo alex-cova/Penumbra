@@ -52,6 +52,7 @@ struct IDEInspectionResultsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     private var emptyState: some View {

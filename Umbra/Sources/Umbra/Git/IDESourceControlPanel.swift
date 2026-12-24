@@ -33,6 +33,7 @@ struct IDESourceControlPanel: View {
             switch subTab {
             case .log:
                 historyContent
+                    .ideBottomTabFocus(on: $isListFocused)
             case .stashes:
                 IDEGitStashPanel(gitStatus: gitStatus)
             case .compare:

@@ -5,6 +5,7 @@ import SwiftUI
 /// session's console, and an input line for the program's standard input.
 struct IDERunPanel: View {
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.ideBottomTabFocus) private var focusRequest
 
     var body: some View {
         let runs = workspace.runs
@@ -29,6 +30,8 @@ struct IDERunPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .opacity(isSelected ? 1 : 0)
                     .allowsHitTesting(isSelected)
+                    .accessibilityHidden(!isSelected)
+                    .environment(\.ideBottomTabFocus, isSelected ? focusRequest : nil)
                 }
                 if runs.sessions.isEmpty {
                     Text("Nothing has run yet")

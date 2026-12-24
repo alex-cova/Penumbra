@@ -35,6 +35,8 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         let row: Int
     }
 
+    @Environment(\.ideBottomTabFocus) private var focusRequest
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -88,6 +90,7 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
                                    themeID: themeID)
         context.coordinator.updateRows(deleted: deletedRows, onRowAction: onRowAction)
         context.coordinator.reveal(reveal)
+        if let table = scroll.documentView { focusRequest?.focusIfRequested(table) }
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {

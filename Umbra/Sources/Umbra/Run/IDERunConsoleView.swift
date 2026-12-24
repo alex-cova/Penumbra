@@ -13,6 +13,7 @@ struct IDERunConsoleView: NSViewRepresentable {
     var onOpenHeapDump: (String) -> Void = { _ in }
     /// Bumped by "Scroll to End" so the view jumps to the bottom even after the reader scrolled up.
     var scrollToEndRequest = 0
+    @Environment(\.ideBottomTabFocus) private var focusRequest
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -26,6 +27,10 @@ struct IDERunConsoleView: NSViewRepresentable {
         let textView = NSTextView()
         textView.isEditable = false
         textView.isSelectable = true
+        // ⌘F while this view has focus opens its find bar, as in the other consoles
+        // (`IDEBufferFindController.showFind` routes it here).
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
         textView.isRichText = true
         textView.drawsBackground = true
         textView.backgroundColor = IDEAppearance.NSToken.editor
@@ -65,6 +70,7 @@ struct IDERunConsoleView: NSViewRepresentable {
             coordinator.lastScrollRequest = scrollToEndRequest
             coordinator.textView?.scrollToEndOfDocument(nil)
         }
+        if let textView = coordinator.textView { focusRequest?.focusIfRequested(textView) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }

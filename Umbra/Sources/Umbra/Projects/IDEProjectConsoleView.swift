@@ -15,6 +15,7 @@ struct IDEProjectConsoleView: NSViewRepresentable {
     /// Hosts a selection in bytes of the whole log instead of AppKit's page-local one.
     var byteSelection: IDEConsoleByteSelection? = nil
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.ideBottomTabFocus) private var focusRequest
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = ConsoleScrollView()
@@ -70,6 +71,7 @@ struct IDEProjectConsoleView: NSViewRepresentable {
         (scrollView as? ConsoleScrollView)?.onReadEarlierOutput = onReadEarlierOutput
         (scrollView as? ConsoleScrollView)?.onScrollPastPage = onScrollPastPage
         context.coordinator.byteSelection = byteSelection
+        if let textView = context.coordinator.textView { focusRequest?.focusIfRequested(textView) }
         let fullReplace = context.coordinator.lastRunID != log.runID
             || context.coordinator.lastFontName != fontName
             || context.coordinator.lastFontSize != fontSize

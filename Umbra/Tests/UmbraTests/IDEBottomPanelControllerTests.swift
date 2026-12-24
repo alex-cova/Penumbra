@@ -129,4 +129,62 @@ final class IDEBottomPanelControllerTests: XCTestCase {
         tabs.fallBackFromUnavailableTabs()
         XCTAssertEqual(panel.selectedTab, .usages)
     }
+
+    // MARK: - The keyboard
+
+    func testAskingForATabMovesTheKeyboardIntoIt() {
+        tabs.toggleToolWindow(.problems)
+        XCTAssertEqual(panel.pendingFocusTab, .problems)
+        XCTAssertTrue(panel.consumeFocusRequest(for: .problems))
+        XCTAssertFalse(panel.consumeFocusRequest(for: .problems), "answered once, so a remount cannot take the keyboard again")
+    }
+
+    func testShowingATabLeavesTheKeyboardAlone() {
+        // A run, a build or a click on the tab strip brings its tab forward while the user types.
+        let before = panel.focusRequestID
+        tabs.show(run)
+        tabs.show(.problems)
+        XCTAssertEqual(panel.focusRequestID, before)
+        XCTAssertNil(panel.pendingFocusTab)
+    }
+
+    func testChoosingAnOpenTabReturnsTheKeyboardWithoutHidingIt() {
+        tabs.show(run)
+        tabs.showAndFocus(run)
+        XCTAssertTrue(tabs.isToolWindowOpen(run))
+        XCTAssertTrue(panel.consumeFocusRequest(for: run))
+        terminal.addTerminalTab(saveSession: false)
+        _ = panel.consumeFocusRequest(for: .terminal)
+        tabs.showAndFocus(.terminal)
+        XCTAssertTrue(tabs.isToolWindowOpen(.terminal))
+        XCTAssertTrue(panel.consumeFocusRequest(for: .terminal))
+    }
+
+    func testAskingForAnUnavailableTabDoesNotLeaveARequestBehind() {
+        host.available = []
+        tabs.showAndFocus(.problems)
+        XCTAssertNil(panel.pendingFocusTab)
+        XCTAssertFalse(panel.isVisible)
+    }
+
+    func testAnotherTabComingForwardDropsTheRequest() {
+        tabs.showAndFocus(run)
+        tabs.show(.docker)
+        XCTAssertNil(panel.pendingFocusTab)
+        tabs.show(run)
+        XCTAssertFalse(panel.consumeFocusRequest(for: run), "the user has moved on")
+    }
+
+    func testATabThatClosesDoesNotHandTheKeyboardToTheShellBehindIt() {
+        terminal.addTerminalTab(saveSession: false)
+        XCTAssertTrue(panel.consumeFocusRequest(for: .terminal))
+        tabs.show(run)
+        tabs.deselect(run)
+        XCTAssertEqual(panel.selectedTab, .terminal)
+        XCTAssertFalse(panel.consumeFocusRequest(for: .terminal), "nobody asked for the terminal")
+
+        tabs.show(run)
+        tabs.fallBackFromUnavailableTabs()
+        XCTAssertFalse(panel.consumeFocusRequest(for: .terminal))
+    }
 }

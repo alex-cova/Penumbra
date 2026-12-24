@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Sets a `FocusState` when a workspace focus request lands.
@@ -78,7 +79,82 @@ private struct IDEProjectSidebarFocus: ViewModifier {
     }
 }
 
+/// The bottom tab a view sits in, and the panel's latest focus request. `IDETerminalPanel` sets it
+/// around each tab's content, so a tab's list or console answers only a request meant for that tab.
+struct IDEBottomTabFocusRequest: Equatable {
+    let tab: IDEBottomPanelTab
+    let id: UInt64
+    let panel: IDEBottomPanelModel
+
+    /// True once per request, for the first view of the tab that asks.
+    @MainActor
+    func take() -> Bool {
+        panel.consumeFocusRequest(for: tab)
+    }
+
+    /// For an AppKit view, from `makeNSView` and `updateNSView`: makes `view` first responder when the
+    /// tab was asked for. Waits a turn, since a new view is not in its window yet.
+    @MainActor
+    func focusIfRequested(_ view: NSView) {
+        guard take() else { return }
+        Task { @MainActor [weak view] in
+            guard let view else { return }
+            view.window?.makeFirstResponder(view)
+        }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.tab == rhs.tab && lhs.id == rhs.id && lhs.panel === rhs.panel
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var ideBottomTabFocus: IDEBottomTabFocusRequest?
+}
+
+/// A bottom tab's view that takes the keyboard when the tab's shortcut, menu command or Go to Tool
+/// Window shows it.
+private struct IDEBottomTabFocus: ViewModifier {
+    @Environment(\.ideBottomTabFocus) private var request
+    let takeFocus: () -> Void
+
+    func body(content: Content) -> some View {
+        content.modifier(IDEFocusRequestTaker(
+            requestID: request?.id ?? 0,
+            consume: { request?.take() ?? false },
+            takeFocus: takeFocus
+        ))
+    }
+}
+
+/// The same with a focus state of its own, for a table or list that has none.
+private struct IDEBottomTabOwnFocus: ViewModifier {
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .modifier(IDEBottomTabFocus(takeFocus: { isFocused = true }))
+    }
+}
+
 extension View {
+    /// Sets `focus` when the user asked for the bottom tab this view is in.
+    func ideBottomTabFocus(on focus: FocusState<Bool>.Binding) -> some View {
+        modifier(IDEBottomTabFocus(takeFocus: { focus.wrappedValue = true }))
+    }
+
+    /// Runs `takeFocus` when the user asked for the bottom tab this view is in, for a view that keeps
+    /// more than one field of focus.
+    func ideBottomTabFocus(perform takeFocus: @escaping () -> Void) -> some View {
+        modifier(IDEBottomTabFocus(takeFocus: takeFocus))
+    }
+
+    /// Focuses this table or list when the user asked for the bottom tab it is in.
+    func ideBottomTabFocus() -> some View {
+        modifier(IDEBottomTabOwnFocus())
+    }
+
     func ideFocus(onRequest requestID: UInt64, consume: @escaping () -> Bool) -> some View {
         modifier(IDEFocusOnRequest(requestID: requestID, consume: consume))
     }

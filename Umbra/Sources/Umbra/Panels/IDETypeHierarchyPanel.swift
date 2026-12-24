@@ -212,6 +212,7 @@ struct IDETypeHierarchyPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ideBottomTabFocus(on: $isFocused)
     }
 
     private func header(_ store: IDETypeHierarchyStore, root: HierarchyItem) -> some View {

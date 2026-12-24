@@ -1062,7 +1062,8 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 id: "gradle", systemImage: "square.stack.3d.up", title: "Gradle", shortcut: nil, tint: .purple,
                 placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
                 toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
-                order: IDEToolWindow.Order.gradleSidebar
+                order: IDEToolWindow.Order.gradleSidebar,
+                focus: { [weak workspace] in workspace?.sidebar.showAndFocusProjectSidebar() }
             ))
         }
         if workspace.bottomTabs.isAvailable(.gradle) {

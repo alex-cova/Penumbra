@@ -19,50 +19,42 @@ extension IDEWorkspace {
         add("breakpoints", "Breakpoints") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.breakpoints) }
         if let system = projectSystems.active {
             add(system.id, system.displayName) { [weak self] in
-                guard let self, !self.sidebar.isProjectSidebarVisible else {
-                    return
-                }
-                self.sidebar.toggleProjectSidebar()
+                self?.sidebar.showAndFocusProjectSidebar()
             }
         }
-        add("terminal", "Terminal") { [weak self] in
-            guard let self, !self.bottomTabs.isToolWindowOpen(.terminal) else {
-                return
-            }
-            self.bottomTabs.toggleToolWindow(.terminal)
-        }
+        add("terminal", "Terminal") { [weak self] in self?.bottomTabs.showAndFocus(.terminal) }
         if bottomTabs.isAvailable(.problems) {
-            add("problems", "Problems") { [weak self] in self?.bottomTabs.show(.problems) }
+            add("problems", "Problems") { [weak self] in self?.bottomTabs.showAndFocus(.problems) }
         }
         if bottomTabs.isAvailable(.sourceControl) {
-            add("sourceControl", "Git History") { [weak self] in self?.bottomTabs.show(.sourceControl) }
+            add("sourceControl", "Git History") { [weak self] in self?.bottomTabs.showAndFocus(.sourceControl) }
         }
         if bottomTabs.isAvailable(.debug) {
-            add("debug", "Debug") { [weak self] in self?.bottomTabs.show(.debug) }
+            add("debug", "Debug") { [weak self] in self?.bottomTabs.showAndFocus(.debug) }
         }
         if bottomTabs.isAvailable(.usages) {
-            add("usages", "Usages") { [weak self] in self?.bottomTabs.show(.usages) }
+            add("usages", "Usages") { [weak self] in self?.bottomTabs.showAndFocus(.usages) }
         }
         if bottomTabs.isAvailable(.typeHierarchy) {
-            add("typeHierarchy", "Type Hierarchy") { [weak self] in self?.bottomTabs.show(.typeHierarchy) }
+            add("typeHierarchy", "Type Hierarchy") { [weak self] in self?.bottomTabs.showAndFocus(.typeHierarchy) }
         }
         if bottomTabs.isAvailable(.callHierarchy) {
-            add("callHierarchy", "Call Hierarchy") { [weak self] in self?.bottomTabs.show(.callHierarchy) }
+            add("callHierarchy", "Call Hierarchy") { [weak self] in self?.bottomTabs.showAndFocus(.callHierarchy) }
         }
         if bottomTabs.isAvailable(.testResults) {
-            add("testResults", "Test Results") { [weak self] in self?.bottomTabs.show(.testResults) }
+            add("testResults", "Test Results") { [weak self] in self?.bottomTabs.showAndFocus(.testResults) }
         }
         if bottomTabs.isAvailable(.run) {
-            add("run", "Run Output") { [weak self] in self?.bottomTabs.show(.run) }
+            add("run", "Run Output") { [weak self] in self?.bottomTabs.showAndFocus(.run) }
         }
         if bottomTabs.isAvailable(.gradle) {
-            add("gradleConsole", "Gradle Output") { [weak self] in self?.bottomTabs.show(.gradle) }
+            add("gradleConsole", "Gradle Output") { [weak self] in self?.bottomTabs.showAndFocus(.gradle) }
         }
         if bottomTabs.isAvailable(.maven) {
-            add("mavenConsole", "Maven Output") { [weak self] in self?.bottomTabs.show(.maven) }
+            add("mavenConsole", "Maven Output") { [weak self] in self?.bottomTabs.showAndFocus(.maven) }
         }
         if bottomTabs.isAvailable(.http) {
-            add("http", "HTTP Response") { [weak self] in self?.bottomTabs.show(.http) }
+            add("http", "HTTP Response") { [weak self] in self?.bottomTabs.showAndFocus(.http) }
         }
         return entries
     }

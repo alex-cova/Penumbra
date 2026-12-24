@@ -22,6 +22,7 @@ struct IDECoveragePanel: View {
                 list(controller)
             }
         }
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     // swiftlint:disable:next function_body_length

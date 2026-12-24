@@ -88,6 +88,7 @@ struct IDEGitCompareView: View {
                 }
             }
         }
+        .ideBottomTabFocus(perform: { focusedPane = .files })
     }
 
     private func fileRow(_ file: GitChangedFile, comparison: GitComparison) -> some View {

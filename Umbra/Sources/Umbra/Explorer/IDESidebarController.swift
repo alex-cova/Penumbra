@@ -182,6 +182,15 @@ final class IDESidebarController {
         }
     }
 
+    /// Shows the project panel, or returns the keyboard to it when it already shows.
+    func showAndFocusProjectSidebar() {
+        if isProjectSidebarVisible {
+            requestProjectSidebarFocus()
+        } else {
+            toggleProjectSidebar()
+        }
+    }
+
     func toggleProjectSidebar() {
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isProjectSidebarVisible.toggle() }
         if isProjectSidebarVisible {

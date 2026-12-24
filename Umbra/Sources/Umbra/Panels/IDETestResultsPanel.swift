@@ -304,6 +304,7 @@ struct IDETestResultsPanel: View {
                 }
             }
         }
+        .ideBottomTabFocus(on: $isListFocused)
     }
 
     private func toolbar(_ store: IDETestResultsStore) -> some View {
