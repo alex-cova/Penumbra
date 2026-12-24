@@ -19,13 +19,14 @@ struct IDEAIChatView: View {
     private var conversation: IDEAIChatConversation { chat.selected }
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEAIChatView")
         VStack(spacing: 0) {
             header
             if conversation.isEmpty {
                 emptyGreeting
                     .ideTransition(.move(edge: .top).combined(with: .opacity))
             } else {
-                transcript
+                IDEAIChatTranscript(conversation: conversation)
                     .ideTransition(.opacity.combined(with: .move(edge: .bottom)))
             }
             // One composer for both states: a field that moved between the empty greeting and
@@ -100,32 +101,6 @@ struct IDEAIChatView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: - Transcript
-
-    private var transcript: some View {
-        IDEAgentFollowingScrollView(
-            resetKey: conversation.id,
-            pinKey: conversation.entries.last { $0.kind == .user }?.id
-        ) {
-            LazyVStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
-                ForEach(conversation.entries) { entry in
-                    IDEAIChatMessageView(entry: entry, retry: conversation.retry).id(entry.id)
-                }
-                if let status = conversation.status {
-                    HStack(spacing: IDEAppearance.Spacing.xs) {
-                        IDEATypingDots()
-                        Text(status)
-                            .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    }
-                }
-            }
-            .frame(maxWidth: IDEAgentLayoutMetrics.readingColumn)
-            .padding(IDEAppearance.Spacing.md)
-            .frame(maxWidth: .infinity)
-        }
-    }
-
     // MARK: - Composer
 
     /// With no usable model, Send asks for one instead of doing nothing.
@@ -188,10 +163,43 @@ struct IDEAIChatView: View {
     }
 }
 
+/// The messages. This is the one view of Chat that reads `entries`, which change on every streamed flush, so the
+/// header, the list of chats and the message field are not evaluated with it (`IDEAgentTranscriptPane` does the
+/// same for Code).
+private struct IDEAIChatTranscript: View {
+    let conversation: IDEAIChatConversation
+
+    var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEAIChatTranscript")
+        IDEAgentFollowingScrollView(
+            resetKey: conversation.id,
+            pinKey: conversation.entries.last { $0.kind == .user }?.id
+        ) {
+            LazyVStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
+                ForEach(conversation.entries) { entry in
+                    IDEAIChatMessageView(entry: entry, conversation: conversation).id(entry.id)
+                }
+                if let status = conversation.status {
+                    HStack(spacing: IDEAppearance.Spacing.xs) {
+                        IDEATypingDots()
+                        Text(status)
+                            .font(IDEAppearance.Typography.caption)
+                            .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    }
+                }
+            }
+            .frame(maxWidth: IDEAgentLayoutMetrics.readingColumn)
+            .padding(IDEAppearance.Spacing.md)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
 /// One message: yours in a card, the model's as Markdown, and what went wrong as a line of red text.
 private struct IDEAIChatMessageView: View {
     let entry: IDEAgentEntry
-    let retry: () -> Void
+    /// The chat rather than a closure from it, which would make every message look new on each flush.
+    let conversation: IDEAIChatConversation
 
     var body: some View {
         switch entry.kind {
@@ -219,7 +227,7 @@ private struct IDEAIChatMessageView: View {
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.error)
                     .textSelection(.enabled)
-                if entry.canRetry { Button("Retry", action: retry).controlSize(.small) }
+                if entry.canRetry { Button("Retry", action: conversation.retry).controlSize(.small) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .toolCall, .changes, .subagent:

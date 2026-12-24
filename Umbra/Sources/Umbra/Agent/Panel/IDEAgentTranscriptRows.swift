@@ -101,7 +101,12 @@ enum IDEAgentTranscriptRows {
     /// Folds runs of two or more tool calls into work groups. Calls the user has to see stay on their own:
     /// one waiting for an approval, a question, a plan, and a call that failed. Notices between two calls
     /// (a retry, a continuation) go inside the group; one after the last call stays outside.
-    static func make(_ entries: [IDEAgentEntry], isRunning: Bool) -> [IDEAgentTranscriptRow] {
+    ///
+    /// `paths` remembers which files the edits name between calls (a chat passes its own); without one every
+    /// edit's arguments are parsed.
+    static func make(
+        _ entries: [IDEAgentEntry], isRunning: Bool, paths: IDEAgentEditedPaths = IDEAgentEditedPaths()
+    ) -> [IDEAgentTranscriptRow] {
         var rows: [IDEAgentTranscriptRow] = []
         rows.reserveCapacity(entries.count)
         var group: [IDEAgentEntry] = []
@@ -109,7 +114,7 @@ enum IDEAgentTranscriptRows {
 
         func flush(isLive: Bool) {
             if group.count > 1 {
-                rows.append(.work(IDEAgentWorkGroup(entries: group, isLive: isLive, summary: summarize(group))))
+                rows.append(.work(IDEAgentWorkGroup(entries: group, isLive: isLive, summary: summarize(group, paths: paths))))
             } else {
                 rows += group.map(IDEAgentTranscriptRow.entry)
             }
@@ -159,29 +164,32 @@ enum IDEAgentTranscriptRows {
         return true
     }
 
-    static func summarize(_ entries: [IDEAgentEntry]) -> IDEAgentWorkSummary {
+    static func summarize(_ entries: [IDEAgentEntry], paths known: IDEAgentEditedPaths = IDEAgentEditedPaths()) -> IDEAgentWorkSummary {
         var summary = IDEAgentWorkSummary()
         var paths = Set<String>()
         for entry in entries {
             guard case .toolCall(let name) = entry.kind else { continue }
             summary.steps += 1
             if isCommandTool(name) { summary.commands += 1 }
-            // Arguments are parsed only for the editing tools, so a long transcript stays cheap to group.
-            switch name {
-            case "edit_file", "write_file":
-                if let path = (try? JSONValue(parsing: entry.text))?.objectValue?["path"]?.stringValue {
-                    paths.insert(path)
-                }
-            case "apply_patch":
-                if let patch = (try? JSONValue(parsing: entry.text))?.objectValue?["patch"]?.stringValue {
-                    paths.formUnion(patchedPaths(patch))
-                }
-            default:
-                break
-            }
+            paths.formUnion(known.paths(of: entry))
         }
         summary.filesEdited = paths.count
         return summary
+    }
+
+    /// Tools whose arguments name the files they write. Only these calls' arguments are parsed, so a long
+    /// transcript stays cheap to group.
+    static func isEditingTool(_ name: String) -> Bool {
+        name == "edit_file" || name == "write_file" || name == "apply_patch"
+    }
+
+    /// The files an editing call writes, read from its JSON arguments.
+    static func editedPaths(tool name: String, arguments: String) -> [String] {
+        let object = (try? JSONValue(parsing: arguments))?.objectValue
+        if name == "apply_patch" {
+            return object?["patch"]?.stringValue.map(patchedPaths) ?? []
+        }
+        return object?["path"]?.stringValue.map { [$0] } ?? []
     }
 
     /// The files a unified diff writes: its `+++ b/path` lines.

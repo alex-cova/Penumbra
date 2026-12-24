@@ -37,7 +37,7 @@ struct IDEAgentTranscriptPane: View {
                 scrollTarget: $scrollTarget,
                 position: scrollPosition
             ) {
-                let rows = IDEAgentTranscriptRows.make(chat.entries, isRunning: chat.isRunning)
+                let rows = IDEAgentTranscriptRows.make(chat.entries, isRunning: chat.isRunning, paths: chat.editedPaths)
                 LazyVStack(alignment: .leading, spacing: IDEAgentLayoutMetrics.groupSpacing) {
                     ForEach(rows) { row in
                         Group {

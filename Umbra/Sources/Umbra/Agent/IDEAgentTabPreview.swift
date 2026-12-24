@@ -20,8 +20,9 @@ enum IDEAgentTabPreview {
         }
         return make(
             title: conversation.title, status: status(of: conversation, now: now),
-            lastReply: conversation.entries.last { $0.kind == .assistant && !$0.text.isEmpty }?.text,
-            filesChanged: IDEAIChangedFiles.summarize(conversation.entries).filter { !$0.isReverted }.count,
+            // Not from `entries`: the tab would be drawn again for every streamed flush.
+            lastReply: conversation.transcriptChanges.replyExcerpt,
+            filesChanged: IDEAIChangedFiles.summarize(conversation.transcriptChanges.cards).filter { !$0.isReverted }.count,
             cost: conversation.cost)
     }
 
@@ -30,14 +31,21 @@ enum IDEAgentTabPreview {
         var lines = [title]
         if let status { lines.append(status) }
         if let lastReply {
-            let reply = lastReply.split(whereSeparator: \.isNewline).prefix(3).joined(separator: " ")
-            lines.append("“" + (reply.count <= 200 ? reply : String(reply.prefix(199)) + "…") + "”")
+            lines.append("“" + excerpt(of: lastReply) + "”")
         }
         var footer: [String] = []
         if filesChanged > 0 { footer.append("\(filesChanged) \(filesChanged == 1 ? "file" : "files") changed") }
         if let cost, cost > 0 { footer.append("~" + IDEAgentPrices.format(cost)) }
         if !footer.isEmpty { lines.append(footer.joined(separator: " · ")) }
         return lines.joined(separator: "\n")
+    }
+
+    /// A reply's first three lines as one, at most 200 characters. It reads no further than it shows, so it
+    /// costs the same however long the reply has grown.
+    nonisolated static func excerpt(of reply: String) -> String {
+        let lines = reply.split(maxSplits: 3, whereSeparator: \.isNewline).prefix(3).map { $0.prefix(201) }
+        let text = lines.joined(separator: " ")
+        return text.count <= 200 ? text : String(text.prefix(199)) + "…"
     }
 
     static func status(of conversation: IDEAgentConversation, now: Date) -> String? {

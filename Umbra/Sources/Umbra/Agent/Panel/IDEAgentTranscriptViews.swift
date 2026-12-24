@@ -41,7 +41,7 @@ struct IDEAgentErrorRow: View {
     @Environment(\.pinnedConversation) private var pinned
 
     private var chat: IDEAgentConversation { workspace.agent.shown(pinned) }
-    private var isNewest: Bool { !chat.isRunning && chat.entries.last?.id == entry.id }
+    private var isNewest: Bool { !chat.isRunning && chat.lastEntryID == entry.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {

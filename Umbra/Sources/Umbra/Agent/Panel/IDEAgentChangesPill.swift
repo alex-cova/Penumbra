@@ -12,7 +12,7 @@ struct IDEAgentChangesPill: View {
     private var conversation: IDEAgentConversation { agent.shown(pinned) }
 
     var body: some View {
-        let files = IDEAIChangedFiles.summarize(conversation.entries, live: conversation.liveChanges)
+        let files = IDEAIChangedFiles.summarize(conversation.transcriptChanges.cards, live: conversation.liveChanges)
         let live = files.filter { !$0.isReverted }.count
         if live > 0 || conversation.isRunning {
             let totals = workspace.aiMode.changes.totals

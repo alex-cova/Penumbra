@@ -1,5 +1,6 @@
 import AgentKit
 import AppKit
+import Observation
 import SwiftUI
 import XCTest
 
@@ -122,6 +123,80 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         workspace.teardown()
     }
 
+    /// Only the block being written changes, so the blocks above it are not drawn again: each looks up the files
+    /// its prose names on disk and builds its attributed text.
+    func testSettledMarkdownBlocksAreNotDrawnAgainWhileTheLastOneGrows() async throws {
+        IDEWorkspace.isSessionPersistenceEnabled = false
+        defer { IDEWorkspace.isSessionPersistenceEnabled = true }
+        let workspace = IDEWorkspace()
+        let message = StreamedMessage()
+        message.text = (0..<30).map { "Paragraph \($0) names src/File\($0).swift.\n\n" }.joined() + "The last one"
+        let host = NSHostingView(rootView: StreamedMessageView(message: message).environment(workspace).frame(width: 400))
+        host.frame = NSRect(x: 0, y: 0, width: 400, height: 2_000)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(200))
+
+        let before = IDEBodyDiagnostics.count("IDEAgentMarkdownBlockView")
+        XCTAssertGreaterThanOrEqual(before, 31, "every block is drawn once")
+        for index in 0..<20 {
+            message.text += " and word \(index)"
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        let during = IDEBodyDiagnostics.count("IDEAgentMarkdownBlockView") - before
+        print("STREAMCOST Markdown blocks drawn during 20 flushes of a 31-block message: \(during)")
+        XCTAssertGreaterThan(during, 0, "the last block must follow the text")
+        XCTAssertLessThanOrEqual(during, 40, "31 blocks were drawn again for each flush")
+
+        // A finished message is drawn once more in full: a file it names may have been written meanwhile.
+        message.isStreaming = false
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertGreaterThanOrEqual(IDEBodyDiagnostics.count("IDEAgentMarkdownBlockView") - before - during, 31)
+        window.contentView = nil
+        workspace.teardown()
+    }
+
+    /// The Changes tab, the inspector's badges and the chat tabs sit beside a streaming answer; what they read
+    /// of the chat must not change with it, and must still change with the files.
+    func testWhatTheViewsBesideTheTranscriptReadDoesNotFollowTheText() async throws {
+        IDEWorkspace.isSessionPersistenceEnabled = false
+        defer { IDEWorkspace.isSessionPersistenceEnabled = true }
+        let workspace = IDEWorkspace()
+        defer { workspace.teardown() }
+        let chat = workspace.agent.selected
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Explain the rounding."))
+        chat.handle(.textDelta("One.\nTwo.\nThree.\nFour."))
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(chat.transcriptChanges.replyExcerpt, "One. Two. Three.")
+
+        final class Flag: @unchecked Sendable { var changes = 0 }
+        let flag = Flag()
+        func track() {
+            withObservationTracking {
+                _ = chat.transcriptChanges
+                _ = (chat.isEmpty, chat.title, chat.entryCount, chat.lastEntryID)
+                _ = IDEAgentTabPreview.text(for: chat, saved: nil)
+            } onChange: { flag.changes += 1 }
+        }
+        track()
+        let length = chat.entries.last?.text.count ?? 0
+        for _ in 0..<5 {
+            chat.handle(.textDelta(" More text."))
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        XCTAssertGreaterThan(chat.entries.last?.text.count ?? 0, length, "the text did stream")
+        XCTAssertEqual(flag.changes, 0)
+
+        var card = IDEAgentEntry(kind: .changes, text: "")
+        card.fileChanges = [IDEAgentFileChange(path: "A.swift", original: nil)]
+        chat.appendEntryForTesting(card)
+        XCTAssertEqual(flag.changes, 1)
+        XCTAssertEqual(IDEAIChangedFiles.summarize(chat.transcriptChanges.cards).map(\.path), ["A.swift"])
+    }
+
     private func streamChunks(
         _ text: String, to chat: IDEAgentConversation, composerBefore: Int, panelBefore: Int, paneBefore: Int
     ) async -> StreamCounts {
@@ -142,6 +217,17 @@ final class IDEAgentStreamingCostTests: XCTestCase {
             pane: IDEBodyDiagnostics.count("IDEAgentTranscriptPane") - paneBefore,
             pieces: pieces.count)
     }
+}
+
+@MainActor @Observable
+private final class StreamedMessage {
+    var text = ""
+    var isStreaming = true
+}
+
+private struct StreamedMessageView: View {
+    let message: StreamedMessage
+    var body: some View { IDEAgentMarkdownView(text: message.text, isStreaming: message.isStreaming) }
 }
 
 private struct StreamCounts {

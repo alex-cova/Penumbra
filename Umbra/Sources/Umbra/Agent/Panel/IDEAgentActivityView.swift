@@ -169,7 +169,7 @@ struct IDEAgentActivityView: View {
         // A chat whose turn has ended is listed only for the children it left running; its Stop ends them all.
         let idle = conversation.isRunning ? "Running" : conversation.subagents.live.isEmpty ? "Commands running" : "Subagents working"
         let state = conversation.isAwaitingUser ? "Waiting for you" : conversation.status ?? idle
-        let hasChanges = !conversation.liveChanges.isEmpty || conversation.entries.contains { $0.kind == .changes && !$0.isReverted }
+        let hasChanges = !conversation.liveChanges.isEmpty || conversation.transcriptChanges.cards.contains { !$0.isReverted }
         let scheduled = agent.scheduler.runs.contains { $0.conversationID == conversation.conversationID }
         return activityRow(
             title: conversation.title,

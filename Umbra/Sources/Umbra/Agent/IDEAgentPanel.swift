@@ -345,7 +345,7 @@ struct IDEAgentPanel: View {
     /// Scrolls to an entry, opening the work group it is folded into first.
     private func reveal(_ entryID: UUID) {
         chat.openSubagentID = nil
-        let rows = IDEAgentTranscriptRows.make(chat.entries, isRunning: chat.isRunning)
+        let rows = IDEAgentTranscriptRows.make(chat.entries, isRunning: chat.isRunning, paths: chat.editedPaths)
         guard let rowID = IDEAgentTranscriptRows.rowID(containing: entryID, in: rows) else {
             return
         }

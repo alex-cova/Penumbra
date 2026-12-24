@@ -98,7 +98,8 @@ enum IDEAgentMinimapItems {
     }
 
     private static func firstLine(_ text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        // Stops at the first line break: the rail is built again on every streamed flush, for every message.
+        let line = text.split(maxSplits: 1, whereSeparator: \.isNewline).first.map(String.init) ?? text
         return line.count <= 120 ? line : String(line.prefix(119)) + "…"
     }
 }

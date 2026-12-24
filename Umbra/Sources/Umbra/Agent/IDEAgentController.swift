@@ -220,7 +220,7 @@ final class IDEAgentController {
             if case .finished(let ending, _) = attention {
                 self.scheduler.runEnded(
                     conversationID: conversation.conversationID, ending: ending,
-                    filesChanged: IDEAIChangedFiles.summarize(conversation.entries).filter { !$0.isReverted }.count,
+                    filesChanged: IDEAIChangedFiles.summarize(conversation.transcriptChanges.cards).filter { !$0.isReverted }.count,
                     cost: conversation.cost, iterationLimit: self.settings.iterationCap)
             }
             self.notify(attention, from: conversation)

@@ -70,24 +70,61 @@ enum IDEAIBrowserAddress {
     /// Addresses of local servers named in the chat's tool output (a dev server's "ready on http://localhost:3000"),
     /// newest first, `0.0.0.0` shown as `localhost`, at most `limit`.
     static func localServers(in entries: [IDEAgentEntry], limit: Int = 5) -> [URL] {
+        localServers(in: entries, limit: limit) { servers(inOutput: $0.output) }
+    }
+
+    fileprivate static func localServers(
+        in entries: [IDEAgentEntry], limit: Int, search: ((entry: UUID, output: String)) -> [URL]
+    ) -> [URL] {
         var found: [URL] = []
         var seen = Set<String>()
         for entry in entries.suffix(60).reversed() {
             guard case .toolCall = entry.kind else { continue }
             let text = entry.liveOutput.isEmpty ? (entry.output?.text ?? "") : entry.liveOutput
-            // A chatty build can hold a lot of output; the start of a server's log is where it says where it listens.
-            let sample = text.count > 200_000 ? String(text.prefix(200_000)) : text
-            let nsText = sample as NSString
-            let matches = serverPattern?.matches(in: sample, range: NSRange(location: 0, length: nsText.length)) ?? []
-            for match in matches.reversed() {
-                var raw = nsText.substring(with: match.range)
-                while let last = raw.last, ".,;:".contains(last) { raw.removeLast() }
-                raw = raw.replacing("0.0.0.0", with: "localhost")
-                guard let url = URL(string: raw), seen.insert(url.absoluteString).inserted else { continue }
+            for url in search((entry.id, text)) where seen.insert(url.absoluteString).inserted {
                 found.append(url)
                 if found.count == limit { return found }
             }
         }
+        return found
+    }
+
+    /// The addresses one call's output names, the last one first.
+    fileprivate static func servers(inOutput text: String) -> [URL] {
+        // A chatty build can hold a lot of output; the start of a server's log is where it says where it listens.
+        let sample = text.utf8.count > 200_000 ? String(text.prefix(200_000)) : text
+        let nsText = sample as NSString
+        let matches = serverPattern?.matches(in: sample, range: NSRange(location: 0, length: nsText.length)) ?? []
+        return matches.reversed().compactMap { match in
+            var raw = nsText.substring(with: match.range)
+            while let last = raw.last, ".,;:".contains(last) { raw.removeLast() }
+            return URL(string: raw.replacing("0.0.0.0", with: "localhost"))
+        }
+    }
+}
+
+/// Finds a chat's local servers again and again while it streams, searching an output only when it changed.
+/// A regular expression over the outputs of sixty calls is far too much for every flush.
+@MainActor
+final class IDEAIBrowserServerFinder {
+    private var known: [UUID: (output: String, servers: [URL])] = [:]
+    /// How many outputs were searched, for tests.
+    private(set) var searchCount = 0
+
+    func servers(in entries: [IDEAgentEntry]) -> [URL] {
+        var current: [UUID: (output: String, servers: [URL])] = [:]
+        let found = IDEAIBrowserAddress.localServers(in: entries, limit: 5) { call in
+            // The same output shares its storage, so comparing it is cheap however long it is.
+            if let kept = known[call.entry], kept.output == call.output {
+                current[call.entry] = kept
+                return kept.servers
+            }
+            searchCount += 1
+            let servers = IDEAIBrowserAddress.servers(inOutput: call.output)
+            current[call.entry] = (call.output, servers)
+            return servers
+        }
+        known = current
         return found
     }
 }

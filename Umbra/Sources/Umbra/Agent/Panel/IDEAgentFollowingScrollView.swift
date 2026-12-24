@@ -50,7 +50,6 @@ struct IDEAgentFollowingScrollView<Content: View>: View {
     @State private var isPinned = true
     @State private var hasNewActivity = false
     @State private var isUserScrolling = false
-    @State private var metrics = IDEAgentScrollMetrics(offset: 0, contentHeight: 0, viewportHeight: 0)
 
     private static var bottomID: String { "agent-transcript-bottom" }
 
@@ -70,7 +69,6 @@ struct IDEAgentFollowingScrollView<Content: View>: View {
                     offset: geometry.contentOffset.y, contentHeight: geometry.contentSize.height,
                     viewportHeight: geometry.containerSize.height)
             } action: { old, new in
-                metrics = new
                 if let position, position.metrics != new { position.metrics = new }
                 let pinned = IDEAgentScrollPin.isPinned(wasPinned: isPinned, from: old, to: new, userIsScrolling: isUserScrolling)
                 if pinned != isPinned { isPinned = pinned }

@@ -89,19 +89,7 @@ enum IDEAIChangedFiles {
         guard isRunning else {
             return []
         }
-        let start = entries.lastIndex { $0.kind == .user }.map { $0 + 1 } ?? 0
-        let listed = Set(entries[start...].filter { $0.kind == .changes }.flatMap { $0.fileChanges.map(\.path) })
-        var seen = listed
-        var paths: [String] = []
-        for entry in entries[start...] {
-            guard case .toolCall(let name) = entry.kind, name == "edit_file" || name == "write_file",
-                  let output = entry.output, !output.isError,
-                  let path = (try? JSONValue(parsing: entry.text))?.objectValue?["path"]?.stringValue,
-                  seen.insert(path).inserted
-            else { continue }
-            paths.append(path)
-        }
-        return paths
+        return IDEAgentTranscriptChanges.make(entries, paths: IDEAgentEditedPaths()).turnEditedPaths
     }
 }
 

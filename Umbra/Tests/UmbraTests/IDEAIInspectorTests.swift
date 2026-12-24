@@ -268,6 +268,31 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(IDEAIBrowserAddress.localServers(in: entries, limit: 1).count, 1)
     }
 
+    /// The Browser tab asks on every streamed flush; only output that changed is searched again.
+    func testServersAreSearchedForOnlyInOutputThatChanged() {
+        func command(_ live: String) -> IDEAgentEntry {
+            var entry = IDEAgentEntry(kind: .toolCall(name: "run_command"), text: "{}")
+            entry.liveOutput = live
+            return entry
+        }
+        var entries = [
+            command("ready on http://localhost:3000"), command("no address"),
+            IDEAgentEntry(kind: .assistant, text: "Working")
+        ]
+        let finder = IDEAIBrowserServerFinder()
+        XCTAssertEqual(finder.servers(in: entries), IDEAIBrowserAddress.localServers(in: entries))
+        XCTAssertEqual(finder.searchCount, 2)
+        for _ in 0..<10 {
+            entries[2].text += " more"
+            XCTAssertEqual(finder.servers(in: entries).map(\.absoluteString), ["http://localhost:3000"])
+        }
+        XCTAssertEqual(finder.searchCount, 2)
+
+        entries[1].liveOutput += ", now http://localhost:4000"
+        XCTAssertEqual(finder.servers(in: entries).map(\.absoluteString), ["http://localhost:4000", "http://localhost:3000"])
+        XCTAssertEqual(finder.searchCount, 3)
+    }
+
     // MARK: - Window state
 
     func testThePanelStateIsSavedWithTheWindowAndOlderFilesLackIt() throws {
