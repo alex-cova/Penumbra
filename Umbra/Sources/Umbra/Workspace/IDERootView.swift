@@ -113,7 +113,9 @@ public struct IDERootView: View {
                 agentPanelWidth = workspace.agentPanelWidth
                 aiInspectorWidth = workspace.mode.aiInspectorWidth
                 aiChatSplitWidth = workspace.mode.aiChatSplitWidth
-                workspace.focusActiveEditor()
+                // A window that comes back in AI, Terminal or Git mode covers the editor: typing there
+                // would edit a file nobody can see.
+                if workspace.mode.current == .editor { workspace.focusActiveEditor() }
             }
             .onChange(of: sidebarWidth) { _, newWidth in
                 workspace.sidebar.sidebarWidth = newWidth
@@ -182,6 +184,8 @@ public struct IDERootView: View {
                         .opacity(shown ? workspace.chromeOpacity : 0)
                         .allowsHitTesting(shown && workspace.chromeOpacity > 0.05)
                         .accessibilityHidden(!shown)
+                        // Hidden, it also leaves the Tab loop.
+                        .disabled(!shown)
 
                     if shown {
                         IDESidebarResizeHandle(
@@ -246,6 +250,7 @@ public struct IDERootView: View {
                     .idePanel()
                     .allowsHitTesting(!workspace.bottomPanel.isExpanded)
                     .accessibilityHidden(workspace.bottomPanel.isExpanded)
+                    .disabled(workspace.bottomPanel.isExpanded)
 
                     if workspace.bottomPanel.isVisible {
                         IDETerminalResizeHandle(height: Binding(
@@ -359,6 +364,8 @@ public struct IDERootView: View {
             .opacity((isAIMode && !splitChat) || isGitMode ? 0 : 1)
             .allowsHitTesting((!isAIMode || splitChat) && !isGitMode)
             .accessibilityHidden((isAIMode && !splitChat) || isGitMode)
+            // Covered controls must not take Tab or answer their key equivalents.
+            .disabled((isAIMode && !splitChat) || isGitMode)
             .overlay(alignment: .leading) {
                 if isAIMode {
                     IDEAIModeView(sidebarWidth: $sidebarWidth, inspectorWidth: $aiInspectorWidth)
