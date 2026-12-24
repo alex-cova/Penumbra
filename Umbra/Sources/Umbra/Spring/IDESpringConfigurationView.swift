@@ -81,7 +81,7 @@ struct IDESpringConfigurationView: View {
             }
             .listStyle(.sidebar)
         } else {
-            IDEEmptyState(symbol: "gearshape", title: "No configuration loaded")
+            IDEEmptyState(symbol: "gearshape", title: "Select an application", message: "Its configuration classes appear here.")
         }
     }
 

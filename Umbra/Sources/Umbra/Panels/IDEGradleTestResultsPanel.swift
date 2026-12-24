@@ -22,7 +22,8 @@ struct IDEGradleTestResultsPanel: View {
             } else if store.rows.isEmpty {
                 VStack(spacing: IDEAppearance.Spacing.xs) {
                     if store.isRestoring { ProgressView().controlSize(.small) }
-                    Text(store.status ?? "No Gradle test results")
+                    Text(store.status ?? "No tests have run yet. Use the run button beside a test, or Run ▸ Run in Context.")
+                        .multilineTextAlignment(.center)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

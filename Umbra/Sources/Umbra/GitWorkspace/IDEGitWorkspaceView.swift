@@ -101,7 +101,7 @@ struct IDEGitWorkspaceView: View {
             Image(systemName: "circle.hexagongrid")
                 .font(.system(size: 28))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            Text("No Git repository in this window")
+            Text("This window has no Git repository. Open one, or choose Git ▸ Create Git Repository.")
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Button("Back to Editor") { controller.leave() }

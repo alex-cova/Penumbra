@@ -647,7 +647,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     func toolbarItems(for _: IDEWorkspace) -> [IDEToolbarItem] {
         guard isActive else { return [] }
         return [.button(
-            id: "swiftpm.build", order: IDEToolbarItem.Order.build + 20, systemImage: "hammer", help: "swift build",
+            id: "swiftpm.build", order: IDEToolbarItem.Order.build + 20, systemImage: "hammer", help: "Build Project (swift build)",
             action: { [weak self] in self?.build() }
         )]
     }

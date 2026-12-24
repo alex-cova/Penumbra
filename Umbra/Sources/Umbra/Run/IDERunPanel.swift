@@ -31,7 +31,8 @@ struct IDERunPanel: View {
                     .allowsHitTesting(isSelected)
                 }
                 if runs.sessions.isEmpty {
-                    Text("Nothing has run yet")
+                    Text("Nothing has run yet. Use the run button beside a main method or a test, or choose Run ▸ Edit Configurations…")
+                        .multilineTextAlignment(.center)
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }

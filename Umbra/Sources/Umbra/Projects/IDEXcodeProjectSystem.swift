@@ -542,7 +542,7 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     func toolbarItems(for _: IDEWorkspace) -> [IDEToolbarItem] {
         guard isActive else { return [] }
         return [.button(
-            id: "xcode.build", order: IDEToolbarItem.Order.build + 25, systemImage: "hammer", help: "xcodebuild",
+            id: "xcode.build", order: IDEToolbarItem.Order.build + 25, systemImage: "hammer", help: "Build Project (xcodebuild)",
             action: { [weak self] in self?.build() }
         )]
     }

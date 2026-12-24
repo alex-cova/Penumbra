@@ -97,7 +97,8 @@ struct IDESpringApplicationsView: View {
         }
         .listStyle(.sidebar)
         .overlay {
-            if snapshot?.contexts.isEmpty == true { IDEEmptyState(symbol: "app.badge", title: "No applications found") }
+            if snapshot?.contexts.isEmpty == true { IDEEmptyState(symbol: "app.badge", title: "No applications found",
+                                                                     message: "A Spring Boot application has a class marked @SpringBootApplication.") }
         }
     }
 }

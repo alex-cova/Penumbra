@@ -18,7 +18,7 @@ struct IDEGitWorktreesView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if controller.worktrees.isEmpty {
-                        Text("No worktrees.")
+                        Text("No worktrees yet. A worktree checks out a second branch in its own folder.")
                             .font(IDEAppearance.Typography.body)
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
                             .padding(IDEAppearance.Spacing.lg)

@@ -390,7 +390,7 @@ final class IDENpmProjectSystem: IDEProjectSystem {
     func toolbarItems(for _: IDEWorkspace) -> [IDEToolbarItem] {
         guard isActive, tasks.contains(where: { $0.path == "build" }) else { return [] }
         return [.button(
-            id: "npm.build", order: IDEToolbarItem.Order.build + 10, systemImage: "hammer", help: "npm run build",
+            id: "npm.build", order: IDEToolbarItem.Order.build + 10, systemImage: "hammer", help: "Build Project (run the build script)",
             action: { [weak self] in self?.runTasks(["build"]) }
         )]
     }
