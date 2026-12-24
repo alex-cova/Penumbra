@@ -22,8 +22,8 @@ struct IDEPreferencesGeneralPane: View {
                 "Open with empty file",
                 isOn: $preferences.opensWithEmptyFile,
                 detail: preferences.startupMode == .ide
-                    ? "A window with no files open starts with an empty Untitled tab instead of the Welcome screen."
-                    : "Only applies when new windows open in IDE."
+                    ? "A window with no files open starts with an empty Untitled tab instead of the welcome page."
+                    : "Available when new windows open in \(IDEStartupMode.ide.title)."
             )
             .disabled(preferences.startupMode != .ide)
         }
