@@ -1261,7 +1261,7 @@ final class TextInputView: EditorView {
     private let layoutManager: LayoutManager
     let timedUndoManager = TimedUndoManager()
     let indentController: IndentController
-    private let lineMovementController: LineMovementController
+    let lineMovementController: LineMovementController
     private let pageGuideController = PageGuideController()
     private let gutterWidthService: GutterWidthService
     private let contentSizeService: ContentSizeService

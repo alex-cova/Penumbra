@@ -981,7 +981,7 @@ extension TextInputView {
         let carets = isMultiCursorActive ? currentSelectionEnds.map(\.active) : [selectionEnds?.active ?? selection?.location ?? 0]
         var goals: [Int: CGFloat] = [:]
         // Page and line moves share one goal column. Lines measure it without the leading inset.
-        let leadingInset = layoutManager.leadingLineSpacing
+        let leadingInset = stickyTextOriginX
         for caret in carets {
             if let goal = lineMovementController.goal(at: caret) { goals[caret] = goal + leadingInset }
         }
