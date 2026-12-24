@@ -1298,7 +1298,7 @@ final class IDEGitStatusModel {
         invalidateForMutation()
     }
 
-    static let untrustedMessage = "Not done: this repository was not trusted to run its hooks and configured programs."
+    static let untrustedMessage = "Nothing was done: you chose not to trust this repository. Try again to be asked."
 
     /// True when `repo` may be changed: it names no program to run, or the user trusted it (now, or
     /// before). Staging runs clean filters and committing runs hooks, so a repository that came from

@@ -1055,7 +1055,7 @@ struct IDEGitRebaseSheet: View {
                 IDETextField(text: Binding(
                     get: { steps[index].message ?? "" },
                     set: { steps[index].message = $0.isEmpty ? nil : $0 }
-                ), placeholder: "Message of the combined commit (git's own if empty)", font: IDEAppearance.Typography.caption)
+                ), placeholder: "Message of the combined commit (Git's own if empty)", font: IDEAppearance.Typography.caption)
             }
         }
         .font(IDEAppearance.Typography.caption)

@@ -108,7 +108,7 @@ extension IDEWorkspace {
         guard let url = textView.documentURL?.standardizedFileURL,
               let relative = gitStatus.repositoryRelativePath(for: url.path) else { return }
         if isDirty(textView) {
-            showGitNotice("Save First", "Unsaved editor text is not in the index. Save the file, then stage the change.")
+            showGitNotice("Save First", "This change is not saved yet. Save the file, then stage the change.")
             return
         }
         let status = gitStatus
@@ -118,18 +118,18 @@ extension IDEWorkspace {
             let (index, disk) = await (indexSide, diskSide)
             guard let self else { return }
             guard case .text(let indexText) = index, case .text(let diskText) = disk else {
-                self.showGitNotice("Cannot Stage Here", "This file is new to git, binary, or not UTF-8. Stage the whole file from the Changes tab.")
+                self.showGitNotice("Cannot Stage Here", "This file is new to Git, binary, or not UTF-8. Stage the whole file from the Changes tab.")
                 return
             }
             if indexText.contains(/\r(?!\n)/) || diskText.contains(/\r(?!\n)/) {
-                self.showGitNotice("Cannot Stage Here", "The file has a lone carriage return, which git does not count as a line break. Stage the whole file.")
+                self.showGitNotice("Cannot Stage Here", "The file has a lone carriage return, which Git does not count as a line break. Stage the whole file.")
                 return
             }
             let left = IDEDiffText(indexText)
             let right = IDEDiffText(diskText)
             let chunks = IDEDiffComputer.lineChunks(left: left, right: right, maximumMiddle: IDEChangeMarkerPresentation.maximumMiddleLineCount)
             guard let chunk = chunks.first(where: { $0.right.contains(line) || ($0.right.isEmpty && $0.right.lowerBound == line) }) else {
-                self.showGitNotice("Already Staged", "This change is already in the index.")
+                self.showGitNotice("Already Staged", "This change is already staged.")
                 return
             }
             guard let patch = IDEDiffPatchBuilder.patch(for: chunk, left: left, right: right, path: relative) else {

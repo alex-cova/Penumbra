@@ -41,7 +41,7 @@ enum IDEGitUndoPresentation {
     /// Whether the recovery points are still kept, for the row's footnote.
     static func recoveryNote(_ record: GitOperationRecord, now: Date = Date()) -> String {
         if record.undoneAt != nil { return "Undone" }
-        if !record.isBackedUp { return "No backup kept: undo works while git still has the commits" }
+        if !record.isBackedUp { return "No backup kept: undo works while Git still has the commits" }
         if record.recoveryRefs.isEmpty { return "Recovery point expired" }
         let days = Int((record.expiry.timeIntervalSince(now) / 86400).rounded(.up))
         return days <= 1 ? "Kept for another day" : "Kept for \(days) more days"
