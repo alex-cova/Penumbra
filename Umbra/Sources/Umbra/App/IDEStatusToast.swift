@@ -77,7 +77,7 @@ struct IDEStatusToast: View {
     private func notificationCard(_ notification: IDENotification) -> some View {
         HStack(alignment: .top, spacing: IDEAppearance.Spacing.sm) {
             Button {
-                workspace.activate(notification)
+                if notification.action != nil { workspace.activate(notification) }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: IDEAppearance.Spacing.sm) {
                     Image(systemName: notification.severity.symbolName)
@@ -119,7 +119,8 @@ struct IDEStatusToast: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(notification.action == nil)
+            // Not disabled without an action: that dims the text and turns off Show More inside it.
+            .accessibilityRemoveTraits(notification.action == nil ? .isButton : [])
             .help(notification.detail ?? notification.title)
             Button {
                 workspace.notifications.dismissToast()

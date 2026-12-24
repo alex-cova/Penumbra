@@ -227,7 +227,7 @@ private struct IDEWelcomeProjectContent: View {
                 }
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                     IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", shortcut: "⌘P", action: workspace.palette.showQuickOpen)
-                    IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
+                    IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", shortcut: "⇧⌘F", action: workspace.showFindInFiles)
                     IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: workspace.newFile)
                     IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", shortcut: nil, action: workspace.terminal.showTerminal)
                     IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: { workspace.mode.showAIMode(tab: .code) })
@@ -309,7 +309,7 @@ private struct IDEWelcomeActionList: View {
             IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: openAIMode)
             IDEWelcomeActionRow(title: "New Project…", systemImage: "shippingbox", shortcut: nil, action: newProject)
             IDEWelcomeActionRow(title: "Open File…", systemImage: "doc", shortcut: "⌘O", action: openFile)
-            IDEWelcomeActionRow(title: "Open Folder…", systemImage: "folder", shortcut: "⌘⇧O", action: openFolder)
+            IDEWelcomeActionRow(title: "Open Folder…", systemImage: "folder", shortcut: "⇧⌘O", action: openFolder)
             IDEWelcomeActionRow(title: "Clone Repository…", systemImage: "arrow.down.circle", shortcut: nil, action: cloneRepository)
             IDEWelcomeActionRow(title: "Clone from GitHub…", systemImage: "arrow.down.circle.dotted", shortcut: nil, action: cloneFromGitHub)
             IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: newFile)
@@ -334,7 +334,7 @@ private struct IDEWelcomeActionRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: IDEAppearance.Spacing.md) {
-                Label(title, systemImage: systemImage)
+                IDEWelcomeRowLabel(title: title, systemImage: systemImage)
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(IDEWelcomePalette.foreground)
                 Spacer(minLength: 0)
@@ -354,6 +354,22 @@ private struct IDEWelcomeActionRow: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .accessibilityHint(shortcut.map { "Keyboard shortcut \($0)" } ?? "")
+    }
+}
+
+/// Icon and title of a welcome row. SF Symbols differ in width and height, and `Label` follows them: the
+/// titles started at four different places and the New File row was taller. The icon gets a fixed slot.
+private struct IDEWelcomeRowLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: IDEAppearance.Spacing.sm) {
+            Image(systemName: systemImage)
+                .frame(width: IDEAppearance.IconSize.welcomeRowSlot, height: 0)
+                .accessibilityHidden(true)
+            Text(title)
+        }
     }
 }
 
@@ -425,7 +441,7 @@ private struct IDEWelcomeRecentRow: View {
     var body: some View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             Button(action: onOpen) {
-                Label(title, systemImage: systemImage)
+                IDEWelcomeRowLabel(title: title, systemImage: systemImage)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -464,11 +480,11 @@ private struct IDEWelcomeShortcutsGrid: View {
                 spacing: IDEAppearance.Spacing.xs
             ) {
                 IDEWelcomeShortcutCell(keys: "⌘P", action: "Go to File")
-                IDEWelcomeShortcutCell(keys: "⌘⇧P", action: "Command Palette")
+                IDEWelcomeShortcutCell(keys: "⇧⌘P", action: "Command Palette")
                 IDEWelcomeShortcutCell(keys: "⌘L", action: "Go to Line")
                 IDEWelcomeShortcutCell(keys: "⌘R", action: "Go to Symbol")
                 IDEWelcomeShortcutCell(keys: "⌘F", action: "Find")
-                IDEWelcomeShortcutCell(keys: "⌘⇧F", action: "Find in Files")
+                IDEWelcomeShortcutCell(keys: "⇧⌘F", action: "Find in Files")
             }
         }
     }
@@ -483,7 +499,7 @@ private struct IDEWelcomeShortcutCell: View {
             Text(keys)
                 .font(IDEAppearance.Typography.monoCaption)
                 .foregroundStyle(IDEWelcomePalette.muted)
-                .frame(width: 56, alignment: .trailing)
+                .frame(width: 40, alignment: .leading)
             Text(action)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEWelcomePalette.muted)

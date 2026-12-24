@@ -76,7 +76,7 @@ struct IDEBottomToolWindowDescriptor {
         ),
         IDEBottomToolWindowDescriptor(
             tab: .problems, systemImage: "exclamationmark.triangle", title: "Problems",
-            shortcut: "⌘⇧M", tint: .orange, order: IDEToolWindow.Order.problems,
+            shortcut: "⇧⌘M", tint: .orange, order: IDEToolWindow.Order.problems,
             isAvailable: { $0.bottomTabs.isAvailable(.problems) }
         ),
         IDEBottomToolWindowDescriptor(
@@ -105,7 +105,7 @@ extension IDEWorkspace {
                 windows.append(sidebarToolWindow(tab, order: IDEToolWindow.Order.sidebarTabs + index))
             }
             windows.append(IDEToolWindow(
-                id: "find", systemImage: "magnifyingglass", title: "Find in Files", shortcut: "⌘⇧F",
+                id: "find", systemImage: "magnifyingglass", title: "Find in Files", shortcut: "⇧⌘F",
                 tint: .secondary, placement: .leadingTop, isOpen: findInFiles.isVisible, toggle: toggleFindInFiles,
                 order: IDEToolWindow.Order.findInFiles
             ))

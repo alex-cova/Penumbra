@@ -15,7 +15,7 @@ struct IDEPreferencesStepper<Value: Strideable>: View {
             HStack(spacing: IDEAppearance.Spacing.xs) {
                 Text(text(value))
                     .font(IDEAppearance.Typography.monoCaption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
                     .monospacedDigit()
                     .frame(width: valueWidth, alignment: .trailing)
                     .accessibilityHidden(true)
