@@ -111,7 +111,7 @@ public struct GitRepository: Sendable {
         ))
     }
 
-    private static func isNotARepository(_ error: GitError) -> Bool {
+    static func isNotARepository(_ error: GitError) -> Bool {
         guard case .failed(_, let stderr, let stdout) = error else { return false }
         let text = stderr.isEmpty ? String(decoding: stdout, as: UTF8.self) : stderr
         // A bare repository and the `.git` folder itself are repositories git cannot use as a work tree.

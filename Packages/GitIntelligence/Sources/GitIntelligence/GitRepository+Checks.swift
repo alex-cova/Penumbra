@@ -103,74 +103,31 @@ public struct GitExecutableExposure: Sendable, Equatable, Hashable {
 }
 
 extension GitRepository {
-    /// The executable hooks and the local config keys that name a program, which git would run on a
-    /// commit, a checkout, a stage, a fetch and so on. Reading never runs any of them: the runner
-    /// switches fsmonitor off and the patch commands pass `--no-ext-diff --no-textconv`. Empty for
-    /// a repository with only git's `.sample` hooks and ordinary settings.
-    public func executableExposure() async -> [GitExecutableExposure] {
+    /// The executable hooks and the config keys that name a program, which git would run on a commit,
+    /// a checkout, a stage, a fetch and so on, in this repository and in the submodules checked out in
+    /// it. Only what the repository's own files say counts, included ones too, not the user's settings.
+    /// Asking runs none of them. Empty for a repository with only git's `.sample` hooks and ordinary
+    /// settings. Throws when git cannot answer, which is not the same as "nothing".
+    public func executableExposure() async throws -> [GitExecutableExposure] {
         var found: [GitExecutableExposure] = []
-        if let out = try? await readOnly(["config", "--local", "-z", "--list"]) {
-            for record in out.text.split(separator: "\0", omittingEmptySubsequences: true) {
-                let parts = record.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-                let key = String(parts[0])
-                let value = parts.count > 1 ? String(parts[1]) : ""
-                if Self.keyNamesAProgram(key, value: value) { found.append(GitExecutableExposure(kind: .configuration, name: key)) }
+        for repository in try await GitConfiguredPrograms.scan(root, runner: runner).repositories {
+            let suffix = repository.path.isEmpty ? "" : " (in \(repository.path))"
+            for setting in repository.settings where setting.namesAProgram {
+                found.append(GitExecutableExposure(kind: .configuration, name: setting.displayName + suffix))
             }
-        }
-        if let out = try? await readOnly(["rev-parse", "--git-path", "hooks"]) {
+            let out = try await runner.run(
+                ["--no-optional-locks", "rev-parse", "--git-path", "hooks"], in: repository.directory, stdin: nil, environment: nil)
             let path = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let hooks = path.hasPrefix("/") ? URL(fileURLWithPath: path) : root.appendingPathComponent(path)
+            let hooks = path.hasPrefix("/") ? URL(fileURLWithPath: path) : repository.directory.appendingPathComponent(path)
             let names = (try? FileManager.default.contentsOfDirectory(atPath: hooks.path)) ?? []
             for name in names.sorted() where !name.hasSuffix(".sample") && !name.hasPrefix(".") {
                 var isDirectory: ObjCBool = false
                 let file = hooks.appendingPathComponent(name).path
                 guard FileManager.default.fileExists(atPath: file, isDirectory: &isDirectory), !isDirectory.boolValue,
                       FileManager.default.isExecutableFile(atPath: file) else { continue }
-                found.append(GitExecutableExposure(kind: .hook, name: name))
+                found.append(GitExecutableExposure(kind: .hook, name: name + suffix))
             }
         }
         return found
-    }
-
-    /// `-c filter.<name>.clean=` (and smudge, process, required) for every filter the repository's own
-    /// config defines. `git status` and `git diff` run a file's clean filter to compare it with the
-    /// index, so reading an untrusted repository would run the program. With the commands blank git
-    /// skips the filter. A repository that really uses one (LFS) may then list changed files that
-    /// are not; the host uses this only until the user trusts the repository.
-    public func filterOverrides() async -> [String] {
-        guard let out = try? await readOnly(["config", "--local", "-z", "--list"]) else { return [] }
-        var names = Set<String>()
-        for record in out.text.split(separator: "\0", omittingEmptySubsequences: true) {
-            let key = String(record.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)[0])
-            let lowered = key.lowercased()
-            guard lowered.hasPrefix("filter."), let dot = key.lastIndex(of: "."), dot > key.index(key.startIndex, offsetBy: 7) else { continue }
-            names.insert(String(key[key.index(key.startIndex, offsetBy: 7)..<dot]))
-        }
-        return names.sorted().flatMap { name in
-            ["clean", "smudge", "process"].flatMap { ["-c", "filter.\(name).\($0)="] } + ["-c", "filter.\(name).required=false"]
-        }
-    }
-
-    private static let programKeys: Set<String> = [
-        "core.fsmonitor", "core.sshcommand", "core.hookspath", "core.editor", "core.pager", "core.askpass",
-        "core.gitproxy", "core.alternaterefscommand", "diff.external", "gpg.program", "sequence.editor",
-        "credential.helper", "uploadpack.packobjectshook"
-    ]
-
-    /// `section.subsection.name` with a subsection that may hold dots. Section and name are
-    /// case-insensitive in git, so they are compared lowercased.
-    static func keyNamesAProgram(_ key: String, value: String) -> Bool {
-        let lowered = key.lowercased()
-        if programKeys.contains(lowered) { return true }
-        func has(_ section: String, _ names: [String]) -> Bool {
-            guard lowered.hasPrefix(section + ".") else { return false }
-            return names.contains { lowered.hasSuffix("." + $0) && lowered.count > section.count + $0.count + 1 }
-        }
-        if has("filter", ["clean", "smudge", "process"]) || has("diff", ["textconv", "command"])
-            || has("merge", ["driver"]) || has("mergetool", ["cmd"]) || has("difftool", ["cmd"])
-            || has("credential", ["helper"]) || has("gpg", ["program"])
-            || has("remote", ["receivepack", "uploadpack", "vcs", "proxy"]) { return true }
-        if lowered.hasPrefix("alias."), value.hasPrefix("!") { return true }
-        return false
     }
 }

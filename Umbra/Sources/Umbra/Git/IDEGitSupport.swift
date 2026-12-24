@@ -11,10 +11,12 @@ enum IDEGitSupport {
     /// The repository for `root`: `existing` when it still covers `root`, else a fresh discovery.
     /// Throws `GitError.notARepository` when `root` is not inside a work tree.
     /// A git failure (permissions, a killed process that was not "not a repository") is thrown as that error.
+    /// Without a `runner` a fresh discovery gets the one that protects an untrusted repository: a view
+    /// can ask for a file's history or blame before the model has loaded its repository.
     nonisolated static func repository(
         for root: URL,
         existing: GitRepository?,
-        runner: any GitRunning = IDEGitSupport.runner,
+        runner: (any GitRunning)? = nil,
         network: GitNetworkEnvironment = IDEGitSupport.networkEnvironment
     ) async throws -> GitRepository {
         let standardized = root.standardizedFileURL
@@ -25,7 +27,8 @@ enum IDEGitSupport {
                 return existing
             }
         }
-        switch try await GitRepository.discoverOutcome(from: standardized, runner: runner, network: network) {
+        let protected: any GitRunning = if let runner { runner } else { await IDESharedServices.shared.protectedGitRunner }
+        switch try await GitRepository.discoverOutcome(from: standardized, runner: protected, network: network) {
         case .notARepository:
             throw GitError.notARepository
         case .repository(let discovered):

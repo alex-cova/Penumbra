@@ -14,7 +14,6 @@ final class IDEAgentBridge: IDEAgentHost {
     weak var workspace: IDEWorkspace?
 
     var backgroundRoot: URL?
-    private lazy var backgroundGit = IDEGitTrustRunner(base: IDEGitSupport.runner, trust: IDESharedServices.shared.gitTrust)
 
     init(workspace: IDEWorkspace? = nil) {
         self.workspace = workspace
@@ -466,7 +465,7 @@ final class IDEAgentBridge: IDEAgentHost {
         workspace?.gitStatus.refresh(invalidating: paths)
     }
 
-    func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? backgroundGit }
+    func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? IDESharedServices.shared.protectedGitRunner }
 
     func agentPresentationAnchor() -> NSWindow? { workspace?.window }
 

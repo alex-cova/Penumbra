@@ -1,0 +1,43 @@
+diff --git a/Packages/GitIntelligence/Sources/GitIntelligence/GitRepository+Checks.swift b/Packages/GitIntelligence/Sources/GitIntelligence/GitRepository+Checks.swift
+index bdc3ace..57e8696 100644
+--- a/Packages/GitIntelligence/Sources/GitIntelligence/GitRepository+Checks.swift
++++ b/Packages/GitIntelligence/Sources/GitIntelligence/GitRepository+Checks.swift
+@@ -138,9 +138,13 @@ extension GitRepository {
+     /// skips the filter. A repository that really uses one (LFS) may then list changed files that
+     /// are not; the host uses this only until the user trusts the repository.
+     public func filterOverrides() async -> [String] {
+-        guard let out = try? await readOnly(["config", "--local", "-z", "--list"]) else { return [] }
++        // Without `--local`, which leaves out included files and `config.worktree`. The scope keeps the user's
++        // own filters (a global Git LFS) working.
++        guard let out = try? await readOnly(["config", "--includes", "--show-scope", "-z", "--list"]) else { return [] }
+         var names = Set<String>()
+-        for record in out.text.split(separator: "\0", omittingEmptySubsequences: true) {
++        let fields = out.text.split(separator: "\0", omittingEmptySubsequences: false)
++        for (scope, record) in zip(fields, fields.dropFirst()).enumerated().filter({ $0.offset.isMultiple(of: 2) }).map(\.element)
++        where scope == "local" || scope == "worktree" {
+             let key = String(record.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)[0])
+             let lowered = key.lowercased()
+             guard lowered.hasPrefix("filter."), let dot = key.lastIndex(of: "."), dot > key.index(key.startIndex, offsetBy: 7) else { continue }
+diff --git a/Umbra/Sources/Umbra/Git/IDEGitTrustRunner.swift b/Umbra/Sources/Umbra/Git/IDEGitTrustRunner.swift
+index 8f57123..e07c191 100644
+--- a/Umbra/Sources/Umbra/Git/IDEGitTrustRunner.swift
++++ b/Umbra/Sources/Umbra/Git/IDEGitTrustRunner.swift
+@@ -37,13 +37,14 @@ final class IDEGitTrustRunner: GitRunning, @unchecked Sendable {
+         let stamp = (try? FileManager.default.attributesOfItem(atPath: config.path)[.modificationDate]) as? Date
+         let key = directory.standardizedFileURL.path
+         if let hit = lock.withLock({ cache[key] }), hit.stamp == stamp { return hit.overrides }
+-        let text = (try? String(contentsOf: config, encoding: .utf8))?.lowercased() ?? ""
++        let text = String(decoding: (try? Data(contentsOf: config)) ?? Data(), as: UTF8.self).lowercased()
+         var found: [String] = []
+-        // An include can bring a filter section in from another file, so it is asked about too.
+-        if text.contains("[filter") || text.contains("[include") {
++        // An include or a worktree's own config can bring a filter in from another file, whose changes `stamp` does not see.
++        let readsOtherFiles = text.contains("[include") || text.contains("worktreeconfig")
++        if text.contains("[filter") || readsOtherFiles {
+             found = await GitRepository(root: directory, runner: base).filterOverrides()
+         }
+-        lock.withLock { cache[key] = (stamp, found) }
++        if !readsOtherFiles { lock.withLock { cache[key] = (stamp, found) } }
+         return found
+     }
+ 

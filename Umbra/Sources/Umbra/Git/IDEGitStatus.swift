@@ -1307,7 +1307,8 @@ final class IDEGitStatusModel {
         let root = repo.root
         if gitTrust.isTrusted(root) { return true }
         if let pending = trustPrompt { return await pending.value }
-        let exposure = await repo.executableExposure()
+        // Not knowing what would run is not "nothing".
+        guard let exposure = try? await repo.executableExposure() else { return false }
         if exposure.isEmpty { return true }
         if let pending = trustPrompt { return await pending.value }
         let store = gitTrust
