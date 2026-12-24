@@ -30,7 +30,9 @@ final class SessionSummaryCache: @unchecked Sendable {
     func summary(for url: URL, read: () -> SessionSummary?) -> SessionSummary? {
         // Taken before the read: a file replaced meanwhile then no longer matches and is read again.
         let stamp = Stamp(url)
-        if let stamp, let entry = lock.withLock({ entries[url.path] }), entry.stamp == stamp { return entry.summary }
+        if let stamp, let entry = lock.withLock({ entries[url.path] }), entry.stamp == stamp {
+            return entry.summary
+        }
         let summary = read()
         lock.withLock { entries[url.path] = stamp.flatMap { stamp in summary.map { (stamp, $0) } } }
         return summary

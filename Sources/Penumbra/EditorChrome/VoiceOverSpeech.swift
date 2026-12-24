@@ -10,9 +10,13 @@ enum VoiceOverSpeech {
 
     /// `text` is only built when someone listens.
     static func say(_ text: @autoclosure () -> String, from view: NSView) {
-        guard listener != nil || NSWorkspace.shared.isVoiceOverEnabled else { return }
+        guard listener != nil || NSWorkspace.shared.isVoiceOverEnabled else {
+            return
+        }
         let spoken = text()
-        guard !spoken.isEmpty else { return }
+        guard !spoken.isEmpty else {
+            return
+        }
         if let listener {
             listener(spoken)
             return

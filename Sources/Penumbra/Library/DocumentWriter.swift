@@ -245,6 +245,7 @@ enum DocumentWriter {
         return url.deletingLastPathComponent().appendingPathComponent(target).standardizedFileURL
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func writeUTF8(
         _ source: DocumentWriteSource,
         to url: URL,
@@ -493,6 +494,7 @@ enum DocumentWriter {
     /// Writes to a temp file outside the destination directory, then copies the bytes over `url`.
     /// Used when the destination file is writable and its directory is not.
     private static func writeViaTemporaryDirectory(
+    // swiftlint:disable:previous function_parameter_count
         _ source: DocumentWriteSource,
         to url: URL,
         options: DocumentWriteOptions,
@@ -1100,7 +1102,10 @@ extension DocumentWriteError: LocalizedError {
         case .noDestination: "There is no file to save to."
         case .bufferUnavailable: "The document's text is not available."
         case .contentNotLoaded:
-            "The file could not be read when its tab was reopened, so saving would replace its contents. Reload it from disk, or save under another name."
+            """
+                The file could not be read when its tab was reopened, so saving would replace its contents. Reload it \
+                from disk, or save under another name.
+                """
         case .ioFailure: "The file could not be written."
         case .readOnlyFile: "The file is read-only."
         case .permissionDenied: "You don't have permission to write the file there."

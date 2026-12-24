@@ -130,9 +130,13 @@ public final class NavigationHistory {
     ///   - removedLines: How many line breaks were removed.
     ///   - insertedLines: How many line breaks were inserted.
     func noteLineChange(documentID: UUID?, url: URL?, at start: TextLocation, removedLines: Int, insertedLines: Int) {
-        guard removedLines != insertedLines else { return }
+        guard removedLines != insertedLines else {
+            return
+        }
         func move(_ entry: inout NavigationEntry) {
-            guard entry.documentID == documentID, entry.url == url else { return }
+            guard entry.documentID == documentID, entry.url == url else {
+                return
+            }
             let line = entry.location.lineNumber
             if line > start.lineNumber + removedLines || (line == start.lineNumber + removedLines && start.column == 0) {
                 entry.location = TextLocation(lineNumber: line + insertedLines - removedLines, column: entry.location.column)

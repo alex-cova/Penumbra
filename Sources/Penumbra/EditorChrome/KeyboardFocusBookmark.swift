@@ -8,9 +8,13 @@ public struct KeyboardFocusBookmark {
 
     /// Nil when no view of `window` has the keyboard. A text field's shared editor stands for the field.
     public init?(window: NSWindow?) {
-        guard let window, let responder = window.firstResponder as? NSView else { return nil }
+        guard let window, let responder = window.firstResponder as? NSView else {
+            return nil
+        }
         if let editor = responder as? NSTextView, editor.isFieldEditor {
-            guard let field = editor.delegate as? NSView else { return nil }
+            guard let field = editor.delegate as? NSView else {
+                return nil
+            }
             view = field
         } else {
             view = responder

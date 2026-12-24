@@ -96,6 +96,8 @@ public struct SourceTextMap: Sendable {
         let clamped = max(0, min(offset, utf16Length))
         let lineIndex = lineIndex(utf16: clamped)
         let content = contentBytes(ofLine: lineIndex)
+        // The bytes come from a `String`, so they are valid.
+        // swiftlint:disable:next optional_data_string_conversion
         return (String(decoding: utf8[content], as: UTF8.self), lineIndex, clamped - lineStarts[lineIndex].utf16)
     }
 

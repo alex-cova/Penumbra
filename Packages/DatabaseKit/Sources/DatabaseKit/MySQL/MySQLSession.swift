@@ -245,6 +245,7 @@ public actor MySQLSession {
         }
     }
 
+    // swiftlint:disable:next function_parameter_count
     private func execute(
         _ sql: String, bindings: [MySQLData], into store: ResultStore, isWrapped: Bool, collectNotices: Bool,
         start: ContinuousClock.Instant
@@ -289,14 +290,18 @@ public actor MySQLSession {
     /// A failed statement is undone alone and the transaction goes on. Only a deadlock takes the
     /// whole transaction with it.
     private static func endsTransaction(_ error: any Error) -> Bool {
-        guard case .server(let packet)? = error as? MySQLError else { return false }
+        guard case .server(let packet)? = error as? MySQLError else {
+            return false
+        }
         return packet.errorCode == .LOCK_DEADLOCK
     }
 
     /// Errors with which the server ends the session: shutdown, `KILL`, and the idle timeout.
     private static func endsConnection(_ error: any Error) -> Bool {
-        guard case .server(let packet)? = error as? MySQLError else { return false }
-        return [1053, 1927, 4031].contains(packet.errorCode.rawValue)
+        guard case .server(let packet)? = error as? MySQLError else {
+            return false
+        }
+        return [1_053, 1_927, 4_031].contains(packet.errorCode.rawValue)
     }
 
     /// Runs driver work as the session's one running statement: it can be cancelled, and it ends
@@ -586,16 +591,22 @@ public actor MySQLSession {
     /// The socket closed. The driver normally fails the running statement with the server's
     /// reason; if it does not, the wait ends here.
     private func connectionDidClose() async {
-        guard !isClosed else { return }
+        guard !isClosed else {
+            return
+        }
         markLost()
-        guard let wait = runningWait else { return }
+        guard let wait = runningWait else {
+            return
+        }
         try? await Task.sleep(for: .milliseconds(250))
         wait.abandon(DatabaseError.connectionLost)
     }
 
     /// Ends a connection the server can no longer be reached through.
     private func dropConnection() {
-        guard !isClosed, !isConnectionLost else { return }
+        guard !isClosed, !isConnectionLost else {
+            return
+        }
         markLost()
         let connection = connection, wait = runningWait
         Task {
@@ -614,9 +625,13 @@ public actor MySQLSession {
     }
 
     private func cancelRunning(markRequested: Bool, statementID: UUID? = nil) async {
-        guard let running = runningStatement, !isClosed, statementID == nil || statementID == running else { return }
+        guard let running = runningStatement, !isClosed, statementID == nil || statementID == running else {
+            return
+        }
         if markRequested { cancelRequested = true }
-        if let cancelDelivery { return await cancelDelivery.value }
+        if let cancelDelivery {
+            return await cancelDelivery.value
+        }
         let delivery = Task { await self.deliverCancel(to: running) }
         cancelDelivery = delivery
         await delivery.value
@@ -633,11 +648,15 @@ public actor MySQLSession {
             Task { try? await helper?.close().get() }
             // A server that answered (too many connections, say) is alive, and so is the statement.
             // One that cannot be reached will never end it, and the user asked for it to end.
-            guard cancelRequested, runningStatement == statement, !(Self.map(error) is DatabaseServerError) else { return }
+            guard cancelRequested, runningStatement == statement, !(Self.map(error) is DatabaseServerError) else {
+                return
+            }
             dropConnection()
             return
         }
-        guard cancelRequested, runningStatement == statement else { return }
+        guard cancelRequested, runningStatement == statement else {
+            return
+        }
         Task { await self.dropConnectionIfServerIsDone(with: statement) }
     }
 
@@ -648,17 +667,23 @@ public actor MySQLSession {
         var idleAnswers = 0
         while idleAnswers < 2 {
             try? await Task.sleep(for: cancelDeliveryLimit / 2)
-            guard runningStatement == statement, !isClosed, !isConnectionLost else { return }
+            guard runningStatement == statement, !isClosed, !isConnectionLost else {
+                return
+            }
             let isBusy = try? await AbandonableWait.run(limit: cancelDeliveryLimit) { try await self.serverIsBusy() }
             idleAnswers = isBusy == false ? idleAnswers + 1 : 0
         }
-        guard runningStatement == statement else { return }
+        guard runningStatement == statement else {
+            return
+        }
         dropConnection()
     }
 
     private func sendCancel(_ statement: UUID) async throws {
         let helper = try await cancelHelper()
-        guard !isClosed, runningStatement == statement else { return }
+        guard !isClosed, runningStatement == statement else {
+            return
+        }
         _ = try await Self.collect(helper, "KILL QUERY \(connectionID)")
     }
 

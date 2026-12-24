@@ -94,7 +94,7 @@ extension TextInputView {
     /// Turns edits that are close together into one that also rewrites the text between them.
     /// - Parameter edits: Sorted by location, not overlapping.
     private func joiningNearbyEdits(_ edits: [LineEdit]) -> [LineEdit] {
-        let nearby = 4096
+        let nearby = 4_096
         var joined: [LineEdit] = []
         var index = 0
         while index < edits.count {
@@ -181,7 +181,7 @@ extension TextInputView {
     private func visualColumn(at location: Int, tabLength: Int) -> Int {
         let row = lineManager.linePosition(at: location)?.row ?? 0
         // Far into a very long line the exact column is not worth reading it all.
-        let start = max(lineManager.location(ofRow: row), location - 4096)
+        let start = max(lineManager.location(ofRow: row), location - 4_096)
         let text = stringView.substring(in: NSRange(location: start, length: location - start)) ?? ""
         return text.reduce(0) { $1 == "\t" ? $0 + tabLength - $0 % tabLength : $0 + 1 }
     }
@@ -216,11 +216,15 @@ extension TextInputView {
             let neighbour: ClosedRange<Int>
             if down {
                 let row = group.upperBound + 1
-                guard row < lineManager.lineCount else { return }
+                guard row < lineManager.lineCount else {
+                    return
+                }
                 neighbour = row ... lastRowOfCollapsedFold(at: row)
             } else {
                 var row = group.lowerBound - 1
-                guard row >= 0 else { return }
+                guard row >= 0 else {
+                    return
+                }
                 while row > 0, foldingModel.isLineHidden(lineManager.lineID(atRow: row)) { row -= 1 }
                 neighbour = row ... group.lowerBound - 1
             }
@@ -231,7 +235,9 @@ extension TextInputView {
         let selections = selectedRanges.sorted { $0.location < $1.location }.map { range -> NSRange in
             let row = lineManager.row(containingCharacterAt: range.location) ?? max(lineManager.lineCount - 1, 0)
             while index < groups.count - 1, groups[index].upperBound < row { index += 1 }
-            guard moves.indices.contains(index) else { return range }
+            guard moves.indices.contains(index) else {
+                return range
+            }
             let location = range.location + moves[index].offset
             return NSRange(location: location, length: min(range.length, stringView.length - location))
         }

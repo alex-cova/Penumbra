@@ -774,7 +774,9 @@ public final class JavaRunConfigurationStore: @unchecked Sendable {
         guard let data = try? JSONEncoder().encode(File(projects: projects)) else { return }
         try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if isDamaged {
-            guard Self.setAside(storeURL) else { return }
+            guard Self.setAside(storeURL) else {
+                return
+            }
             isDamaged = false
         }
         try? data.write(to: storeURL, options: .atomic)

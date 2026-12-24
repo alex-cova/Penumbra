@@ -89,16 +89,21 @@ extension GitRepository {
 
         var args: [String]
         switch strategy {
-        case .fastForwardOnly: args = ["merge", "--ff-only"]
+        case .fastForwardOnly:
+            args = ["merge", "--ff-only"]
         case .merge:
             args = ["merge", "--no-edit"]
             // `git pull` reads this setting and `git merge` does not.
             switch await config("pull.ff") {
-            case "only": args.append("--ff-only")
-            case "false": args.append("--no-ff")
-            default: break
+            case "only":
+                args.append("--ff-only")
+            case "false":
+                args.append("--no-ff")
+            default:
+                break
             }
-        case .rebase: args = ["rebase"]
+        case .rebase:
+            args = ["rebase"]
         }
         if autostash { args.append("--autostash") }
         // What the fetch marked for merging, which is what `git pull` merges; a rebase without an argument

@@ -169,7 +169,9 @@ extension GitRepository {
         _ operation: @Sendable () async throws -> String
     ) async throws -> (report: String, outcome: GitPreserveOutcome) {
         let saved: GitStash? = try await uncancellable {
-            guard try await stashPush(message: message, includeUntracked: true) else { return nil }
+            guard try await stashPush(message: message, includeUntracked: true) else {
+                return nil
+            }
             // By commit: the operation, or a terminal, may add a stash of its own meanwhile.
             return try await stashes().first
         }
@@ -180,20 +182,23 @@ extension GitRepository {
         do {
             result = try await operation()
         } catch {
+            let failure = error
             do {
                 _ = try await uncancellable { try await stashPop(saved) }
-            } catch let restoreError {
-                let reason = error is CancellationError
-                    ? "The operation was cancelled." : (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            } catch {
+                let reason = failure is CancellationError
+                    ? "The operation was cancelled." : (failure as? LocalizedError)?.errorDescription ?? "\(failure)"
                 throw GitError.invalidRequest(
                     "\(reason)\nYour local changes could not be put back and are kept in the stash “\(saved.title)”: "
-                        + ((restoreError as? LocalizedError)?.errorDescription ?? "\(restoreError)")
+                        + ((error as? LocalizedError)?.errorDescription ?? "\(error)")
                 )
             }
-            throw error
+            throw failure
         }
         // The operation stopped on conflicts of its own: git cannot put the changes on top of them.
-        if state().operation != nil { return (result, .keptInStash) }
+        if state().operation != nil {
+            return (result, .keptInStash)
+        }
         do {
             _ = try await uncancellable { try await stashPop(saved) }
             return (result, .completed)

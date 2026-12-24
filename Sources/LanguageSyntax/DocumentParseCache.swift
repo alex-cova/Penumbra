@@ -131,7 +131,9 @@ public actor DocumentParseCache {
 
     public func invalidate(_ url: URL) {
         let key = url.standardizedFileURL
-        guard let removed = entries.removeValue(forKey: key) else { return }
+        guard let removed = entries.removeValue(forKey: key) else {
+            return
+        }
         sourceBytes -= removed.source.utf8.count
         order.removeAll { $0 == key }
     }

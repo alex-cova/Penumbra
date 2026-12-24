@@ -59,7 +59,9 @@ final class SQLiteHandle: @unchecked Sendable {
     init(_ pointer: OpaquePointer) {
         self.pointer = pointer
         sqlite3_progress_handler(pointer, 4_000, { context in
-            guard let context else { return 0 }
+            guard let context else {
+                return 0
+            }
             return Unmanaged<SQLiteHandle>.fromOpaque(context).takeUnretainedValue().shouldStop ? 1 : 0
         }, Unmanaged.passUnretained(self).toOpaque())
     }
@@ -698,7 +700,7 @@ public actor SQLiteSession {
 
     /// Stops the running statement and closes. `nonisolated` for the same reason as
     /// `cancelRunning`: the statement to stop is holding the session's queue.
-    public nonisolated func close() async {
+    nonisolated public func close() async {
         handle.beginClosing()
         await finishClosing()
     }

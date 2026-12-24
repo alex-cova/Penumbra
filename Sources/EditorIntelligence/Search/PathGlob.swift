@@ -9,7 +9,9 @@ public enum PathGlob {
 
     public static func matches(pattern: String, path: String) -> Bool {
         let trimmed = pattern.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, let regex = cache.regex(for: trimmed) else { return false }
+        guard !trimmed.isEmpty, let regex = cache.regex(for: trimmed) else {
+            return false
+        }
         let subject = trimmed.contains("/") ? path : (path as NSString).lastPathComponent
         return regex.firstMatch(in: subject, range: NSRange(location: 0, length: (subject as NSString).length)) != nil
     }
@@ -18,11 +20,15 @@ public enum PathGlob {
     /// include mask everything is included.
     public static func passes(masks: String, path: String) -> Bool {
         let entries = masks.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard !entries.isEmpty else { return true }
+        guard !entries.isEmpty else {
+            return true
+        }
         var included = entries.contains { !$0.hasPrefix("!") } ? false : true
         for entry in entries {
             if entry.hasPrefix("!") {
-                if matches(pattern: String(entry.dropFirst()), path: path) { return false }
+                if matches(pattern: String(entry.dropFirst()), path: path) {
+                    return false
+                }
             } else if matches(pattern: entry, path: path) {
                 included = true
             }
@@ -66,8 +72,12 @@ public enum PathGlob {
         func regex(for glob: String) -> NSRegularExpression? {
             lock.lock()
             defer { lock.unlock() }
-            if let cached = storage[glob] { return cached }
-            guard let regex = try? NSRegularExpression(pattern: PathGlob.regexPattern(for: glob)) else { return nil }
+            if let cached = storage[glob] {
+                return cached
+            }
+            guard let regex = try? NSRegularExpression(pattern: PathGlob.regexPattern(for: glob)) else {
+                return nil
+            }
             if storage.count > 256 { storage.removeAll() }
             storage[glob] = regex
             return regex

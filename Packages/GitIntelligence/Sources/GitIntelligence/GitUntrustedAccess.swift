@@ -36,15 +36,20 @@ public struct GitUntrustedAccess: Sendable {
     /// - Parameter environment: the command's own variables, which can name another index.
     public static func inspect(
         _ directory: URL, runner: any GitRunning, environment: [String: String]? = nil
-    ) async throws -> GitUntrustedAccess {
+    ) async throws -> Self {
         let found = try await GitConfiguredPrograms.scan(directory, runner: runner, environment: environment)
         var overrides = [("core.hooksPath", "/dev/null")]
         var seen = Set<[UInt8]>()
         func set(_ key: [UInt8], to value: String) throws {
-            guard seen.insert(key).inserted else { return }
+            guard seen.insert(key).inserted else {
+                return
+            }
             guard let name = String(bytes: key, encoding: .utf8) else {
                 throw GitError.invalidRequest(
-                    "This repository was not read: its settings name a program (\(String(decoding: key, as: UTF8.self))) that Umbra cannot switch off.")
+                    """
+                        This repository was not read: its settings name a program \
+                        (\(lossyText(key))) that Umbra cannot switch off.
+                        """)
             }
             overrides.append((name, value))
         }
@@ -60,7 +65,8 @@ public struct GitUntrustedAccess: Sendable {
             case "hook":
                 guard let subsection = entry.subsection else { continue }
                 try set(Array("hook.".utf8) + subsection + Array(".enabled".utf8), to: "false")
-            default: continue
+            default:
+                continue
             }
         }
         // Objects a partial clone lacks are fetched on demand, through programs a setting cannot replace
@@ -74,7 +80,7 @@ public struct GitUntrustedAccess: Sendable {
             variables["GIT_CONFIG_VALUE_\(inherited + position)"] = override.1
         }
         variables["GIT_CONFIG_COUNT"] = String(inherited + overrides.count)
-        return GitUntrustedAccess(environment: variables, watched: found.watched, canBeReused: found.canBeReused)
+        return Self(environment: variables, watched: found.watched, canBeReused: found.canBeReused)
     }
 }
 
@@ -88,13 +94,15 @@ struct GitConfigSetting: Sendable {
 
     /// The parts of `section.subsection.name`. Git prints section and name in lower case; the
     /// subsection may hold dots, or be empty, and is nil when there is none.
-    var section: String { String(decoding: key.prefix { $0 != Self.dot }, as: UTF8.self).lowercased() }
-    var name: String { String(decoding: key.suffix(from: (key.lastIndex(of: Self.dot) ?? -1) + 1), as: UTF8.self).lowercased() }
+    var section: String { lossyText(key.prefix { $0 != Self.dot }).lowercased() }
+    var name: String { lossyText(key.suffix(from: (key.lastIndex(of: Self.dot) ?? -1) + 1)).lowercased() }
     var subsection: [UInt8]? {
-        guard let first = key.firstIndex(of: Self.dot), let last = key.lastIndex(of: Self.dot), first < last else { return nil }
+        guard let first = key.firstIndex(of: Self.dot), let last = key.lastIndex(of: Self.dot), first < last else {
+            return nil
+        }
         return Array(key[(first + 1)..<last])
     }
-    var displayName: String { String(decoding: key, as: UTF8.self) }
+    var displayName: String { lossyText(key) }
 
     var namesAProgram: Bool {
         switch (section, subsection != nil, name) {
@@ -135,8 +143,8 @@ struct GitConfiguredPrograms: Sendable {
     private(set) var watched: [URL: FileStamp] = [:]
     private(set) var canBeReused = true
 
-    static func scan(_ directory: URL, runner: any GitRunning, environment: [String: String]? = nil) async throws -> GitConfiguredPrograms {
-        var result = GitConfiguredPrograms()
+    static func scan(_ directory: URL, runner: any GitRunning, environment: [String: String]? = nil) async throws -> Self {
+        var result = Self()
         var pending: [(directory: URL, path: String)] = [(directory, "")]
         var visited = Set<String>()
         while let next = pending.popLast() {
@@ -151,8 +159,8 @@ struct GitConfiguredPrograms: Sendable {
     private mutating func add(
         _ directory: URL, path: String, runner: any GitRunning, environment: [String: String]?
     ) async throws -> [(directory: URL, path: String)] {
-        let git: @Sendable ([String]) async throws -> GitOutput = {
-            try await runner.run(["--no-optional-locks"] + $0, in: directory, stdin: nil, environment: environment)
+        let git: @Sendable ([String]) async throws -> GitOutput = { arguments in
+            try await runner.run(["--no-optional-locks"] + arguments, in: directory, stdin: nil, environment: environment)
         }
         let places: [String]
         do {
@@ -203,17 +211,25 @@ struct GitConfiguredPrograms: Sendable {
         // Not `--local`: that leaves out included files and `config.worktree`.
         let fields = try await git(["config", "--show-scope", "-z", "--list"]).stdout.split(separator: 0, omittingEmptySubsequences: false)
         return stride(from: 0, to: fields.count - 1, by: 2).compactMap { position in
-            guard ["local", "worktree"].contains(String(decoding: fields[position], as: UTF8.self)) else { return nil }
+            guard ["local", "worktree"].contains(lossyText(fields[position])) else {
+                return nil
+            }
             let parts = fields[position + 1].split(separator: UInt8(ascii: "\n"), maxSplits: 1, omittingEmptySubsequences: false)
-            guard let key = parts.first else { return nil }
-            return GitConfigSetting(key: Array(key), value: parts.count > 1 ? String(decoding: parts[1], as: UTF8.self) : "")
+            guard let key = parts.first else {
+                return nil
+            }
+            return GitConfigSetting(key: Array(key), value: parts.count > 1 ? lossyText(parts[1]) : "")
         }
     }
 
     private static func includesAnotherFile(_ config: URL) -> Bool {
-        guard FileManager.default.fileExists(atPath: config.path) else { return false }
-        guard let data = try? Data(contentsOf: config) else { return true }
-        return String(decoding: data, as: UTF8.self).lowercased().contains("[include")
+        guard FileManager.default.fileExists(atPath: config.path) else {
+            return false
+        }
+        guard let data = try? Data(contentsOf: config) else {
+            return true
+        }
+        return lossyText(data).lowercased().contains("[include")
     }
 }
 
@@ -229,4 +245,11 @@ struct FileStamp: Sendable, Equatable {
         size = (attributes?[.size] as? NSNumber)?.uint64Value
         number = (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
     }
+}
+
+/// Config bytes as text. Bytes that are not UTF-8 are replaced, not refused: a setting that cannot
+/// be read as text still has to be recognized by the parts that can.
+private func lossyText(_ bytes: some Collection<UInt8>) -> String {
+    // swiftlint:disable:next optional_data_string_conversion
+    String(decoding: bytes, as: UTF8.self)
 }

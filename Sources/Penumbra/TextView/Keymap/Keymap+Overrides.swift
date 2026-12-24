@@ -88,9 +88,12 @@ private extension KeyStroke {
     var withBracketsByKeyCode: KeyStroke {
         let chords = chords.map { chord in
             switch chord.key {
-            case .character("["): KeyChord(code: 0x21, chord.modifiers)
-            case .character("]"): KeyChord(code: 0x1E, chord.modifiers)
-            default: chord
+            case .character("["):
+                KeyChord(code: 0x21, chord.modifiers)
+            case .character("]"):
+                KeyChord(code: 0x1E, chord.modifiers)
+            default:
+                chord
             }
         }
         return chords.count == 2 ? KeyStroke(chords[0], chords[1]) : KeyStroke(chords[0])

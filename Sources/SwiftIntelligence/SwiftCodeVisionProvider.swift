@@ -197,7 +197,9 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
                 url: url, nameBytes: declaration.nameBytes, name: declaration.name)] = item.ordinal
             byName[declaration.name, default: []].append(item.ordinal)
         }
-        guard !found.isEmpty else { return known }
+        guard !found.isEmpty else {
+            return known
+        }
 
         var files: [URL: Set<String>] = [:]
         for name in byName.keys {

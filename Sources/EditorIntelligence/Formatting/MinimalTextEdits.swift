@@ -7,7 +7,9 @@ package enum MinimalTextEdits {
     /// was wrapped) is one edit over the whole range.
     package static func edits(replacingLines lines: ClosedRange<Int>, of old: String, with newLines: [String]) -> [TextEdit] {
         let oldLines = old.components(separatedBy: "\n")
-        guard lines.lowerBound >= 0, lines.upperBound < oldLines.count else { return [] }
+        guard lines.lowerBound >= 0, lines.upperBound < oldLines.count else {
+            return []
+        }
         let starts = lineStarts(oldLines)
         if newLines.count == lines.count {
             var edits: [TextEdit] = []
@@ -19,7 +21,9 @@ package enum MinimalTextEdits {
         let first = lines.lowerBound
         let last = lines.upperBound
         let replacement = newLines.joined(separator: "\n")
-        guard replacement != oldLines[first...last].joined(separator: "\n") else { return [] }
+        guard replacement != oldLines[first...last].joined(separator: "\n") else {
+            return []
+        }
         return [TextEdit(
             range: TextRange(
                 start: TextPosition(line: first, column: 0, utf16Offset: starts[first]),
@@ -37,7 +41,9 @@ package enum MinimalTextEdits {
     /// thrown to the start of the line. Otherwise (blank lines were cut) one edit covers the
     /// changed block of lines.
     package static func edits(from old: String, to new: String, lines: ClosedRange<Int>? = nil) -> [TextEdit] {
-        guard old != new else { return [] }
+        guard old != new else {
+            return []
+        }
         let oldLines = old.components(separatedBy: "\n")
         let newLines = new.components(separatedBy: "\n")
         let starts = lineStarts(oldLines)
@@ -50,7 +56,9 @@ package enum MinimalTextEdits {
             }
             return edits
         }
-        guard lines == nil else { return [] }
+        guard lines == nil else {
+            return []
+        }
 
         var prefix = 0
         while prefix < oldLines.count, prefix < newLines.count, oldLines[prefix] == newLines[prefix] { prefix += 1 }

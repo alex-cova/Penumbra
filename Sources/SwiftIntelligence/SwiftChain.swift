@@ -37,9 +37,11 @@ public struct SwiftChain: Sendable, Hashable {
     public static let unknown = SwiftChain(base: .unknown, steps: [])
 
     /// The chain as written, wherever it is written.
-    var withoutPositions: SwiftChain {
-        guard case .name(let name, _) = base else { return self }
-        return SwiftChain(base: .name(name, at: 0), steps: steps)
+    var withoutPositions: Self {
+        guard case .name(let name, _) = base else {
+            return self
+        }
+        return Self(base: .name(name, at: 0), steps: steps)
     }
 
     /// The identifier at the start, if the chain is just a name.

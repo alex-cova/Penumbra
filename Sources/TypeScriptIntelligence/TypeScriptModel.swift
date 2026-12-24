@@ -133,7 +133,7 @@ public struct TypeScriptFileModel: Sendable {
 
     /// What the project index keeps of a file. The uses are most of a model, and a query that needs
     /// them parses the file it is about.
-    func indexed() -> TypeScriptFileModel {
+    func indexed() -> Self {
         var copy = self
         copy.uses = []
         copy.errors = []
@@ -155,8 +155,12 @@ public struct TypeScriptFileModel: Sendable {
 
     /// The binding a name node declares or refers to.
     func binding(for node: SyntaxNode) -> Binding? {
-        if let binding = binding(atNameBytes: node.byteRange) { return binding }
-        guard let use = uses.first(where: { $0.bytes == node.byteRange }), let start = use.bindingStart else { return nil }
+        if let binding = binding(atNameBytes: node.byteRange) {
+            return binding
+        }
+        guard let use = uses.first(where: { $0.bytes == node.byteRange }), let start = use.bindingStart else {
+            return nil
+        }
         return binding(start: start, name: use.name)
     }
 

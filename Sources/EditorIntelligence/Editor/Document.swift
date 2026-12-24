@@ -48,8 +48,8 @@ public struct Document: Hashable, Sendable, Identifiable {
     }
 
     /// This document with `text` in its snapshot; the id, URL and version stay the same.
-    package func withText(_ text: String) -> Document {
-        Document(
+    package func withText(_ text: String) -> Self {
+        Self(
             id: id, url: url, displayName: displayName, contentSnapshot: TextSnapshot(version: version, text: text),
             selection: selection, cursor: cursor, viewport: viewport,
             languageIdentifier: languageIdentifier, formattingStyle: formattingStyle
@@ -58,10 +58,14 @@ public struct Document: Hashable, Sendable, Identifiable {
 
     /// File-backed snapshots carry a ranged reader and no `text`. Reading it through `fullText()`
     /// shares one materialized copy across every provider inspecting the same snapshot.
-    package var materialized: Document {
-        guard contentSnapshot.isElided else { return self }
+    package var materialized: Self {
+        guard contentSnapshot.isElided else {
+            return self
+        }
         let length = contentSnapshot.utf16Length
-        guard length > 0 else { return self }
+        guard length > 0 else {
+            return self
+        }
         let text = contentSnapshot.rangeReader?.fullText() ?? substring(utf16Offset: 0, length: length)
         return text.isEmpty ? self : withText(text)
     }

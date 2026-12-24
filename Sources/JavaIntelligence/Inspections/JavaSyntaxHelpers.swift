@@ -28,8 +28,10 @@ extension SyntaxNode {
 
     var isComment: Bool {
         switch type {
-        case "line_comment", "block_comment": true
-        default: false
+        case "line_comment", "block_comment":
+            true
+        default:
+            false
         }
     }
 
@@ -48,7 +50,9 @@ extension SyntaxNode {
     func ancestor(ofType type: String) -> SyntaxNode? {
         var current = parent
         while let node = current {
-            if node.type == type { return node }
+            if node.type == type {
+                return node
+            }
             current = node.parent
         }
         return nil

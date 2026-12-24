@@ -143,8 +143,8 @@ public struct KeyChord: Hashable, Sendable {
     /// `charactersIgnoringModifiers` still applies Shift, so ⇧⌘- arrives as `_` and ⇧⌘8 as `*`, and
     /// the bracket keys arrive as characters although the presets bind them by position. A press
     /// with ⌘, ⌃ or ⌥ therefore also stands for its unshifted character and for its key code.
-    static func candidates(for event: NSEvent) -> [KeyChord] {
-        let chord = KeyChord(event: event)
+    static func candidates(for event: NSEvent) -> [Self] {
+        let chord = Self(event: event)
         guard case .character(let character) = chord.key,
               !chord.modifiers.isDisjoint(with: [.command, .control, .option]) else { return [chord] }
         let isShiftedSymbol = chord.modifiers.contains(.shift) && character.first?.isLetter == false
@@ -152,13 +152,13 @@ public struct KeyChord: Hashable, Sendable {
                           unshifted: isShiftedSymbol ? event.characters(byApplyingModifiers: []) : nil)
     }
 
-    static func candidates(for chord: KeyChord, keyCode: UInt16, unshifted: String?) -> [KeyChord] {
+    static func candidates(for chord: Self, keyCode: UInt16, unshifted: String?) -> [Self] {
         var result = [chord]
         if let unshifted, unshifted.count == 1 {
-            let alternative = KeyChord(unshifted, chord.modifiers)
+            let alternative = Self(unshifted, chord.modifiers)
             if alternative != chord { result.append(alternative) }
         }
-        result.append(KeyChord(code: keyCode, chord.modifiers))
+        result.append(Self(code: keyCode, chord.modifiers))
         return result
     }
 

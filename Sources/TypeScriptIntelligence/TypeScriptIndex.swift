@@ -134,7 +134,9 @@ public actor TypeScriptIndex {
         if let index = openModels.firstIndex(where: { $0.url == key && $0.text == text }) {
             return openModels[index].model
         }
-        guard let model = storage.parse(text, url: key) else { return nil }
+        guard let model = storage.parse(text, url: key) else {
+            return nil
+        }
         openModels.removeAll { $0.url == key }
         openModels.append((key, text, model))
         if openModels.count > 4 { openModels.removeFirst() }
@@ -142,19 +144,25 @@ public actor TypeScriptIndex {
     }
 
     /// The last few open buffers ``model(for:)`` parsed.
-    private var openModels: [(url: URL, text: String, model: TypeScriptFileModel)] = []
+    private var openModels: [(url: URL, text: String, model: TypeScriptFileModel)] = [] // swiftlint:disable:this large_tuple
 
     /// The open buffer is tried at the standardized URL, then at `url` itself.
     private func openBufferText(for url: URL) async -> String? {
-        guard let openBuffer = storage.openBuffer else { return nil }
+        guard let openBuffer = storage.openBuffer else {
+            return nil
+        }
         let standardized = url.standardizedFileURL
-        if let text = await openBuffer(standardized) { return text }
+        if let text = await openBuffer(standardized) {
+            return text
+        }
         return standardized == url ? nil : await openBuffer(url)
     }
 
     /// The text the editor shows for `url`, else the file on disk when it is indexed.
     public func source(for url: URL) async -> String? {
-        if let text = await openBufferText(for: url) { return text }
+        if let text = await openBufferText(for: url) {
+            return text
+        }
         let standardized = url.standardizedFileURL
         guard storage.contains(standardized) else { return nil }
         return SourceFileIndex<TypeScriptFileModel>.readDisk(standardized, maxBytes: storage.configuration.maxBytes)

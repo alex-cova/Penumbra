@@ -207,8 +207,12 @@ public final class SQLSession: SQLExecuting, @unchecked Sendable {
     /// used again; connect a new one. SQLite has no connection to lose.
     public var isConnectionLost: Bool {
         get async {
-            if let postgresConsole { return await postgresConsole.isConnectionLost }
-            if let mysqlConsole { return await mysqlConsole.isConnectionLost }
+            if let postgresConsole {
+                return await postgresConsole.isConnectionLost
+            }
+            if let mysqlConsole {
+                return await mysqlConsole.isConnectionLost
+            }
             return false
         }
     }

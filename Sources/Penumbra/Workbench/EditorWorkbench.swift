@@ -136,6 +136,7 @@ public final class EditorWorkbench: Identifiable, @unchecked Sendable {
     /// `languageProvider` resolves the languages a grammar injects (JSON in an `.http` body,
     /// JavaScript in HTML, Markdown fences); without it those regions stay uncolored.
     public func reloadFileBackedDocuments(
+    // swiftlint:disable:previous function_body_length
         languageResolver: (WorkbenchDocument) -> TreeSitterLanguage? = { _ in nil },
         languageProvider: TreeSitterLanguageProvider? = nil,
         largeFilePolicy: @MainActor @Sendable (URL) -> LargeFilePolicy = { _ in .disabled }
@@ -195,7 +196,9 @@ public final class EditorWorkbench: Identifiable, @unchecked Sendable {
         await MainActor.run {
             for pane in panes {
                 pane.documents = pane.documents.map { document in
-                    guard let replacement = loaded[document.id] else { return document }
+                    guard let replacement = loaded[document.id] else {
+                        return document
+                    }
                     guard document.isDirty == replacement.wasDirty, document.contentGeneration == replacement.generation,
                           document.url == replacement.url
                     else {

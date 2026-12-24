@@ -304,6 +304,7 @@ extension SQLSession {
     /// refusal by the server throws `SQLiteMutationFailure`. Either way nothing is kept.
     @discardableResult
     public func applyUpdates(_ updates: [SQLiteOptimisticUpdate], target: SQLEditTarget) async throws -> SQLMutationResult {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length
         guard !readOnly else { throw DatabaseError.readOnlyViolation }
         guard target.engine == engine, engine == .postgres || engine == .mysql else {
             throw DatabaseError.executionFailed("This target belongs to another connection.")
