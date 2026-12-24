@@ -25,7 +25,7 @@ final class IDEMenuPaletteTests: XCTestCase {
         for title in [
             "Settings…", "New Window", "New Window Tab", "Open…", "Open Folder…", "Close Project", "Save", "Save As…", "Close Tab",
             "Toggle Bookmark", "Show Bookmarks…", "Debug: Toggle Breakpoint", "Debug: View Breakpoints", "Debug: Attach to Process…",
-            "Git: Clone Repository…", "Git: Fetch", "Git: New Branch…", "Git: Stash Changes…", "View: Close Editor Group",
+            "Git: Clone Repository…", "Git: Fetch", "Git: New Branch…", "Git: Stash Changes…", "Close Editor Group",
             "Terminal: Focus Pane Left", "Set Syntax: Plain Text"
         ] {
             XCTAssertTrue(titles.contains(title), title)
