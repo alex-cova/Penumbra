@@ -76,7 +76,7 @@ Seen in source only, without a reproduction:
 | One failed case ended the suite | Indexing results that a failed step never produced | `EditingEndToEndTests` and `JavaReceiverFidelityTests` stop the test with a reason |
 | Broken features reported as skips | `XCTSkip` used for "the feature did not work". CI does not fail on a skip | 37 places in 24 files now throw `TestFailure`; `XCTSkip` is left for what the machine lacks. None of the 37 had fired in the logs |
 | Tests that could not fail | `isEmpty \|\| !isEmpty`, printing instead of asserting, silent `return`, accepting every outcome | Rewritten to check results: folding concurrency, highlight providers, document loader, BSON depth, Java grammar shapes (now a fixture) and others |
-| Fixed sleeps before a check | "Long enough" on an idle machine | About 30 replaced by waiting for the event. The remaining sleeps prove that nothing happens |
+| Fixed sleeps before a check | "Long enough" on an idle machine | About 50 places now wait for the event. The remaining sleeps prove that nothing happens |
 | Races | The test raced a parse or a compile it meant to hold | Gates in the deferred parse, Java coalescing and reset tests; a cancelled load now always sees its cancel |
 | A hang | D-3 | The SQLite tests close only after the first row; the hang is kept apart as a reproduction |
 | Leaks between tests | Preferences not restored | Restored in the parse scheduling and profile hint tests |
