@@ -58,22 +58,18 @@ extension TextInputView {
     /// Swaps the characters on either side of each caret and moves past them; at the end of a
     /// line it swaps the last two. Selections and carets with nothing to swap stay as they are.
     func transposeCharacters() {
-        let carets = selectedRanges
-        let swaps = carets.map { caret -> (range: NSRange, text: String) in
-            transposition(at: caret) ?? (caret, "")
-        }
-        guard swaps.contains(where: { !$0.text.isEmpty }) else {
+        let current = multiSelectionController.current
+        let swaps = current.ranges.map(transposition(at:))
+        let ranges = zip(current.ranges, swaps).map { selection, swap in swap?.range ?? selection }
+        guard MultiSelectionController.normalize(ranges).count == ranges.count,
+              replaceRangesAtAllSelections(swaps.compactMap { $0 }) else {
             return
         }
-        if isMultiCursorActive {
-            let ranges = swaps.map(\.range)
-            guard MultiSelectionController.normalize(ranges).count == ranges.count else {
-                return
-            }
-            replaceRangesAtAllSelections(swaps)
-        } else {
-            replace(IndexedRange(swaps[0].range), withText: swaps[0].text)
+        // A swap keeps the text's length, so the selections that did not swap are still where they were.
+        let selections = zip(current.ranges, swaps).map { selection, swap in
+            swap.map { NSRange(location: $0.range.upperBound, length: 0) } ?? selection
         }
+        applySelectedRanges(selections, reversed: current.reversed, primaryIndex: current.primaryIndex, notifyDelegate: false)
     }
 
     private func killRange(from caret: NSRange) -> NSRange {
