@@ -19,6 +19,7 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
     private var textView: TextView!
     // swiftlint:enable implicitly_unwrapped_optional
     private var savedKeymap: Any?
+    private var savedWrapLines = false
     private var savedPasteboard: [NSPasteboardItem] = []
     /// The view that took the last press.
     private var pressedView: NSView?
@@ -59,6 +60,8 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         // finished the guide that would put it over the editor.
         IDEWorkspace.suppressesFirstRunGuide = true
         savedKeymap = UserDefaults.standard.object(forKey: "com.umbra.editor.keymapPreset")
+        savedWrapLines = IDEPreferences.shared.wrapLines
+        IDEPreferences.shared.wrapLines = false
         savedPasteboard = (NSPasteboard.general.pasteboardItems ?? []).map { item in
             let copy = NSPasteboardItem()
             for type in item.types { item.data(forType: type).map { _ = copy.setData($0, forType: type) } }
@@ -94,6 +97,7 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         try? FileManager.default.removeItem(at: root)
         (window, workspace, textView, pressedView) = (nil, nil, nil, nil)
         IDEWorkspace.suppressesFirstRunGuide = false
+        IDEPreferences.shared.wrapLines = savedWrapLines
         IDEWorkspace.isSessionPersistenceEnabled = true
         try await super.tearDown()
     }
