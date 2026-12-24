@@ -1,5 +1,20 @@
 import Foundation
+import Testing
 @testable import AgentKit
+
+/// Waits until `condition` holds, for up to 10 s, and records a failure at the call site when it never does.
+/// The suites run in parallel, so a fixed sleep before a check fails on a busy machine.
+func eventually(
+    _ comment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
+) async throws {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+    while ContinuousClock.now < deadline {
+        if await condition() { return }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    let holds = await condition()
+    #expect(holds, comment, sourceLocation: sourceLocation)
+}
 
 /// A transport that replays scripted responses, one per `open` call, and records the requests.
 final class StubTransport: LLMTransport, @unchecked Sendable {

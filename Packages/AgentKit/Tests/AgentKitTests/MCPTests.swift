@@ -439,11 +439,6 @@ private final class Posted: @unchecked Sendable {
     }
 }
 
-private func eventually(_ condition: () -> Bool) async throws {
-    for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(condition())
-}
-
 @Suite(.serialized) struct MCPHTTPTransportTests {
     @Test func aFullSessionRunsOverOneEndpointWithTheSessionID() async throws {
         let transport = httpTransport(headers: ["Authorization": "Bearer static"]) { request in
