@@ -88,4 +88,29 @@ final class TextViewSnippetSessionTests: XCTestCase {
         textView.selectedRange = NSRange(location: 0, length: 0)
         XCTAssertFalse(textView.hasActiveSnippetSession)
     }
+
+    func testSnippetUsesTheDocumentsLineEndings() {
+        let textView = makeFocusedTextView(text: "a\r\n")
+        textView.lineEndings = .crlf
+        let expansion = SnippetEngine().expand(body: "{\n${1:one}\n${2:two}\n}$0", context: SnippetExpansionContext())
+        textView.insertSnippet(expansion, replacing: NSRange(location: 3, length: 0))
+        XCTAssertEqual(textView.text, "a\r\n{\r\none\r\ntwo\r\n}")
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 6, length: 3))
+        XCTAssertTrue(textView.advanceSnippetSession())
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 11, length: 3))
+    }
+
+    func testSurroundingLinesWithABlankOneSelectsThePlaceholder() {
+        for (lineBreak, lineEndings) in [("\n", LineEnding.lf), ("\r\n", .crlf)] {
+            let textView = makeFocusedTextView(text: ["  a()", "", "  b()"].joined(separator: lineBreak))
+            textView.lineEndings = lineEndings
+            textView.selectedRange = NSRange(location: 2, length: textView.documentLength - 2)
+            textView.surroundSelection(with: SurroundTemplate(id: "t", title: "", body: "do {\n${TM_SELECTED_TEXT}\n} while (${1:condition})$0"))
+            let expected = ["  do {", "  a()", "", "  b()", "  } while (condition)"].joined(separator: lineBreak)
+            XCTAssertEqual(textView.text, expected)
+            XCTAssertEqual(textView.selectedRange, (expected as NSString).range(of: "condition"))
+            textView.undoManager?.undo()
+            XCTAssertEqual(textView.text, ["  a()", "", "  b()"].joined(separator: lineBreak))
+        }
+    }
 }

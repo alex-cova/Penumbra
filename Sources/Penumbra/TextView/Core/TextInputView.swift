@@ -6130,36 +6130,110 @@ extension TextInputView {
 // MARK: - Surround with / reindent
 extension TextInputView {
     func surroundSelection(with template: SurroundTemplate) {
-        guard let range = selection else { return }
-        let selectedText = string.substring(with: NSRange(location: range.location, length: range.length))
-        let anchorLine = lineManager.line(containingCharacterAt: range.location) ?? lineManager.line(atRow: 0)
-        let anchorLineText = string.substring(with: NSRange(location: anchorLine.location, length: anchorLine.data.length))
-        let indent = String(anchorLineText.prefix { $0 == " " || $0 == "\t" })
+        guard let selection else { return }
+        let bodyLines = template.body.components(separatedBy: "\n")
+        // A block goes around the statements. Around whole lines, their indentation and last line break stay outside.
+        let range = bodyLines.count > 1 ? withoutOuterLineWhitespace(selection) : selection
+        let row = lineManager.linePosition(at: range.location)?.row ?? 0
+        let line = lineManager.lineInfo(atRow: row)
+        let indent = leadingWhitespace(of: stringView.substring(in: NSRange(location: line.location, length: line.length)) ?? "")
         let softTab = indentStrategy.string(indentLevel: 1)
 
-        let nodes = SnippetParser().parse(template.body)
-        let context = SnippetExpansionContext(selectedText: selectedText, softTab: softTab)
-        let expansion = SnippetExpander(nodes: nodes, context: context).expand()
-
-        let expandedLines = expansion.text.components(separatedBy: "\n")
-        let reindented = expandedLines.enumerated()
-            .map { index, line in index == 0 || line.isEmpty ? line : indent + line }
+        // Templates are written with tabs, from the first column.
+        let body = bodyLines.enumerated().map { index, line in
+            let tabs = line.prefix { $0 == "\t" }
+            let text = String(repeating: softTab, count: tabs.count) + line.dropFirst(tabs.count)
+            return index == 0 || line.isEmpty ? text : indent + text
+        }
+        // The selected lines already have their indentation. They go in as deep as the template puts them.
+        let selectionLine = bodyLines.first { $0.contains("TM_SELECTED_TEXT") } ?? ""
+        let extraIndent = leadingWhitespace(of: selectionLine).replacingOccurrences(of: "\t", with: softTab)
+        // LF only until `expansionToInsert` gives every line the document's ending.
+        let selectedText = (stringView.substring(in: range) ?? "")
+            .replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
+            .replacingOccurrences(of: "\r", with: "\n", options: .literal)
+            .components(separatedBy: "\n")
+            .enumerated()
+            .map { index, line in index == 0 || line.allSatisfy(\.isWhitespace) ? line : extraIndent + line }
             .joined(separator: "\n")
 
-        guard shouldChangeText(in: range, replacementText: reindented) else { return }
+        let nodes = SnippetParser().parse(body.joined(separator: "\n"))
+        let context = SnippetExpansionContext(selectedText: selectedText, softTab: softTab)
+        let expansion = expansionToInsert(SnippetExpander(nodes: nodes, context: context).expand())
+
+        guard shouldChangeText(in: range, replacementText: expansion.text) else { return }
         timedUndoManager.endUndoGrouping()
         timedUndoManager.beginUndoGrouping()
         snippetSession = nil
-        replaceText(in: range, with: reindented, undoActionName: L10n.Undo.ActionName.surroundWith)
-        beginSnippetSession(
-            expansion: expansion,
-            origin: range.location,
-            extraIndentPerNewline: (indent as NSString).length
-        )
+        replaceText(in: range, with: expansion.text, undoActionName: L10n.Undo.ActionName.surroundWith)
+        beginSnippetSession(expansion: expansion, origin: range.location)
         timedUndoManager.endUndoGrouping()
     }
 
+    private func leadingWhitespace(of line: String) -> String {
+        String(line.prefix { $0 == " " || $0 == "\t" })
+    }
+
+    /// `range` without the indentation it starts in and without the line break it ends after.
+    private func withoutOuterLineWhitespace(_ range: NSRange) -> NSRange {
+        guard range.length > 0,
+              let startRow = lineManager.linePosition(at: range.location)?.row,
+              let end = lineManager.linePosition(at: range.upperBound) else {
+            return range
+        }
+        let line = lineManager.lineInfo(atRow: startRow)
+        let text = stringView.substring(in: NSRange(location: line.location, length: line.length)) ?? ""
+        let start = max(range.location, line.location + leadingWhitespace(of: text).utf16.count)
+        var upperBound = range.upperBound
+        if end.column == 0, end.row > startRow {
+            let last = lineManager.lineInfo(atRow: end.row - 1)
+            upperBound = last.location + last.length
+        }
+        return start < upperBound ? NSRange(location: start, length: upperBound - start) : range
+    }
+
+    /// `expansion` with the document's line breaks. The placeholders move with their text.
+    private func expansionToInsert(_ expansion: SnippetExpansion) -> SnippetExpansion {
+        let source = Array(expansion.text.utf16)
+        let lineFeed: UInt16 = 0x0A
+        let carriageReturn: UInt16 = 0x0D
+        guard source.contains(where: { $0 == lineFeed || $0 == carriageReturn }) else {
+            return expansion
+        }
+        let lineBreak = Array(lineEndings.symbol.utf16)
+        var result: [UInt16] = []
+        var offsets: [Int] = []
+        var index = 0
+        while index < source.count {
+            offsets.append(result.count)
+            guard source[index] == lineFeed || source[index] == carriageReturn else {
+                result.append(source[index])
+                index += 1
+                continue
+            }
+            if source[index] == carriageReturn, index + 1 < source.count, source[index + 1] == lineFeed {
+                offsets.append(result.count)
+                index += 1
+            }
+            index += 1
+            result += lineBreak
+        }
+        offsets.append(result.count)
+        func mapped(_ offset: Int) -> Int {
+            offsets[min(max(offset, 0), source.count)]
+        }
+        func mapped(_ placeholder: SnippetPlaceholder) -> SnippetPlaceholder {
+            let start = mapped(placeholder.startOffset)
+            return SnippetPlaceholder(id: placeholder.id, startOffset: start, length: mapped(placeholder.endOffset) - start,
+                                      defaultText: placeholder.defaultText, children: placeholder.children.map(mapped))
+        }
+        return SnippetExpansion(text: String(decoding: result, as: UTF16.self),
+                                placeholders: expansion.placeholders.map(mapped),
+                                finalCursorOffset: expansion.finalCursorOffset.map(mapped))
+    }
+
     func insertSnippet(_ expansion: SnippetExpansion, replacing range: NSRange, extraIndentPerNewline: Int = 0) {
+        let expansion = expansionToInsert(expansion)
         let text = expansion.text
         guard shouldChangeText(in: range, replacementText: text) else {
             return
@@ -6223,7 +6297,7 @@ extension TextInputView {
         }
         notifyDelegateAboutSelectionChangeInLayoutSubviews = true
         isApplyingSnippetSelection = true
-        selection = NSRange(location: min(origin + caretOffset, string.length), length: 0)
+        selection = NSRange(location: min(origin + caretOffset, stringView.length), length: 0)
         selectionAnchor = selection?.location
         isApplyingSnippetSelection = false
     }
@@ -6241,7 +6315,7 @@ extension TextInputView {
             }
         case .finished(let caret):
             snippetSession = nil
-            selection = NSRange(location: min(caret, string.length), length: 0)
+            selection = NSRange(location: min(caret, stringView.length), length: 0)
             selectionAnchor = selection?.location
         }
         isApplyingSnippetSelection = false
