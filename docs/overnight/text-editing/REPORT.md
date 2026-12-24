@@ -3,21 +3,18 @@
 - **Starting commit:** `deef0de` ("Update Sparkle appcast for 1.7.11.")
 - **Branch:** `claude/project-thread-phaq43`, local commits only, nothing pushed
 - **Scope:** text editing commands, selection, cursor movement, input handling, undo/redo, and their tests
-- **State:** built and tested on Alex's Mac up to `7d7417d5` there (the same content as `a9dfab3` here). The Zed follow-up, `07c5700`,
-  has only run on the Linux harness.
+- **State:** built and tested on Alex's Mac, with the whole branch including the Zed follow-up.
 
 ## Read this first: what was not verified
 
 - **The app was never used by hand**, and nothing here was seen on screen. No input method, dead key or VoiceOver was tried.
-- **`07c5700` has not been built on a Mac.** Its pointer test (Shift-click after a double-click) has never run, because the
-  harness has no mouse events. Its other tests pass on the harness.
-- The harness is a scratch tool, not committed. It compiles the real editing files against stand-ins for AppKit. Layout,
-  wrapping, folding geometry and tree-sitter are stand-ins.
 - Umbra's default build fails on that Mac because Xcode's Metal Toolchain is missing. Umbra was built and tested with
   `--build-system native` instead.
+- `PerfHarness` was run before the Zed follow-up (`07c5700`), not after it.
+- The Linux harness mentioned below is a scratch tool, not committed. It compiles the real editing files against stand-ins for
+  AppKit, layout, folding geometry and tree-sitter.
 
-**Before merging:** build both packages at the tip, run both suites with `caffeinate -u -d -i -s`, then the manual list at the
-end.
+**Before merging:** go through the manual list at the end.
 
 ## Findings, causes and fixes
 
@@ -83,22 +80,24 @@ Production code is in `Sources/Penumbra`: `TextView/Core`, `TextView/Navigation`
 
 ## Tests
 
-On the Mac, at `7d7417d5`:
+On the Mac, at the last code change. Every listed test ran once:
 
 | Suite | Tests | Skipped | Failing |
 |---|---|---|---|
-| Libraries | 6,979 | 33 | 1 |
+| Libraries | 6,989 | 33 | 0 |
 | Umbra | 4,839 | 140 | 2 |
 
-None of the three comes from this branch as far as I can tell, and the branch changed none of their files:
+Both failures also happen at `deef0de`, with the same errors:
 
-- `ToolWindowPaletteTests.testGoToToolOpensTheListOfWindows` passes alone. It waits a fixed 0.4 s, so load is the likely cause.
-- `EditingEndToEndTests.test3BADragPastTheRightEdgeScrollsWhileHeld` fails at `deef0de` too. It assumes word wrap is off, and
-  that Mac's saved test preferences have it on.
-- `IDEAgentProviderTests.testAModelWithAnUnsupportedQuantizationIsNotOffered` fails at `deef0de` too, for lack of the Metal
-  Toolchain.
+- `EditingEndToEndTests.test3BADragPastTheRightEdgeScrollsWhileHeld` assumes word wrap is off, and that Mac's saved test
+  preferences have it on. With wrap off it passes (checked in the earlier run).
+- `IDEAgentProviderTests.testAModelWithAnUnsupportedQuantizationIsNotOffered` needs `mlx.metallib`, which the native build
+  does not make.
 
-The first Mac build needed two one-line fixes to access levels (`a9dfab3`).
+An earlier run, before the Zed follow-up, had one more failure, `ToolWindowPaletteTests.testGoToToolOpensTheListOfWindows`. It
+passed alone and in the last run. It waits a fixed 0.4 s, so load is the likely cause.
+
+The Mac builds needed small fixes to access levels (`a9dfab3` and the commit "Let page moves reach the shared goal column").
 
 On the Linux harness:
 
@@ -131,7 +130,7 @@ included, so these compare the editing code only.
 
 Indenting a few hundred lines is slower because each line is now its own edit, which is what keeps folds and breakpoints.
 
-`PerfHarness enter-session` on the Mac, median ms per Enter, two runs each, at `7d7417d5`:
+`PerfHarness enter-session` on the Mac, median ms per Enter, two runs each, at `a9dfab3`:
 
 | Lines | Caret | Before | After |
 |---|---|---|---|
