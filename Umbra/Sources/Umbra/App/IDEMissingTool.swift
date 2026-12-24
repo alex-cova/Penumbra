@@ -13,7 +13,7 @@ enum IDEMissingTool {
         + "Install Xcode, then choose it in Xcode ▸ Settings ▸ Locations ▸ Command Line Tools."
     static let swiftFormat = "Could not find swift-format. Install Xcode 16 or later, or set its path in Settings ▸ Swift."
     static let gradle = "Could not find Gradle. Add the Gradle wrapper (gradlew) to the project, or install Gradle and reload the project."
-    static let maven = "Could not find Maven. Add the Maven wrapper (mvnw) to the project, or set the Maven executable in Settings ▸ Java."
+    static let maven = "Could not find Maven. Add the Maven wrapper (mvnw) to the project, install Maven, or set its executable in Settings ▸ Java."
     static let jdk = "No JDK found. Install one, then choose it in File ▸ Project JDK."
     static let node = "Could not find Node.js, which runs JavaScript files. Install it, then reopen Umbra."
 
