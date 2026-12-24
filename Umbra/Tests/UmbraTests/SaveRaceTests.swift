@@ -173,9 +173,10 @@ final class SaveRaceTests: XCTestCase, @unchecked Sendable {
     func testTypingDuringASaveIsNotAFailedSave() async throws {
         let (document, host, url) = try await open("g.txt", "base\n", editedTo: "first\n")
         let done = Flag()
+        let typeMore: @MainActor @Sendable () -> Void = { host.textView.text = "second\n" }
         let outcome = await workspace.saveDocument(document, reason: .autosaveIdle, progress: { _, _ in
             guard done.setIfUnset() else { return }
-            DispatchQueue.main.sync { MainActor.assumeIsolated { host.textView.text = "second\n" } }
+            DispatchQueue.main.sync { MainActor.assumeIsolated { typeMore() } }
         })
         XCTAssertEqual(outcome, .saved)
         XCTAssertTrue(document.isDirty)
