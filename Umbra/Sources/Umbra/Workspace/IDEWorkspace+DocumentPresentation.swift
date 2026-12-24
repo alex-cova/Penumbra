@@ -436,7 +436,11 @@ extension IDEWorkspace {
         changeMarkers.refresh(textView: host.textView, url: document.url, git: gitStatus, force: true, delay: .zero)
         if pane.id == workbench.activePaneID {
             adapter.refreshCachedDocuments()
-            if host.isJSONDiagramVisible {
+            // The same document again is a reload nobody asked for by key: the agent, git or another
+            // program wrote the file. Whoever is typing, often in the chat that caused it, goes on.
+            if isSameDocumentRefresh {
+                // The keyboard stays where it is.
+            } else if host.isJSONDiagramVisible {
                 host.diagramViewer.focus()
             } else if host.isCSVTableVisible {
                 host.csvTableView.focus()
