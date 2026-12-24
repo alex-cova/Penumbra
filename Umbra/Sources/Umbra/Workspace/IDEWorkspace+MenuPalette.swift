@@ -34,8 +34,7 @@ extension IDEWorkspace {
             EditorCommand(id: "file.closeTab", title: "Close Tab", group: "File", menu: .closeTab) { [weak self] in self?.requestCloseActiveTab() },
             EditorCommand(id: "file.compareWithClipboard", title: "Compare with Clipboard", group: "File") { [weak self] in
                 self?.diffs.compareActiveFileWithClipboard()
-            },
-            EditorCommand(id: "file.selectIn", title: "Select In…", group: "Go") { [weak self] in self?.showSelectIn() }
+            }
         ]
     }
 
