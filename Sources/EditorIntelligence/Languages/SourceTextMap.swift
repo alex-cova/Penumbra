@@ -11,38 +11,40 @@ public struct SourceTextMap: Sendable {
     public init(_ source: String) {
         self.source = source
         utf8 = Array(source.utf8)
-        let ns = source as NSString
-        let length = ns.length
-        var byte = 0
         var utf16 = 0
         var lines: [(byte: Int, utf16: Int)] = [(0, 0)]
-        while utf16 < length {
-            let unit = ns.character(at: utf16)
-            if unit == 0x0D {
-                let crlf = utf16 + 1 < length && ns.character(at: utf16 + 1) == 0x0A
-                utf16 += crlf ? 2 : 1
-                byte += crlf ? 2 : 1
-                lines.append((byte, utf16))
-            } else if unit == 0x0A {
-                utf16 += 1
-                byte += 1
-                lines.append((byte, utf16))
-            } else if unit >= 0xD800 && unit <= 0xDBFF {
-                utf16 += 2
-                byte += 4
-            } else if unit < 0x80 {
-                utf16 += 1
-                byte += 1
-            } else if unit < 0x800 {
-                utf16 += 1
-                byte += 2
-            } else {
-                utf16 += 1
-                byte += 3
+        utf8.withUnsafeBufferPointer { bytes in
+            var index = 0
+            while index < bytes.count {
+                let byte = bytes[index]
+                index += 1
+                if byte > 0x0D, byte < 0x80 {
+                    utf16 += 1
+                } else if byte == 0x0A {
+                    utf16 += 1
+                    lines.append((index, utf16))
+                } else if byte == 0x0D {
+                    utf16 += 1
+                    if index < bytes.count, bytes[index] == 0x0A {
+                        index += 1
+                        utf16 += 1
+                    }
+                    lines.append((index, utf16))
+                } else {
+                    utf16 += Self.utf16Units(startingAt: byte)
+                }
             }
         }
-        utf16Length = length
+        utf16Length = utf16
         lineStarts = lines
+    }
+
+    /// The UTF-16 units of the character whose first UTF-8 byte is `byte`; 0 for a continuation byte.
+    @inline(__always)
+    private static func utf16Units(startingAt byte: UInt8) -> Int {
+        if byte < 0x80 { return 1 }
+        if byte < 0xC0 { return 0 }
+        return byte < 0xF0 ? 1 : 2
     }
 
     public func text(bytes: Range<Int>) -> String {
@@ -93,36 +95,31 @@ public struct SourceTextMap: Sendable {
     public func lineContents(containingUTF16 offset: Int) -> (text: String, line: Int, column: Int) {
         let clamped = max(0, min(offset, utf16Length))
         let lineIndex = lineIndex(utf16: clamped)
-        let start = lineStarts[lineIndex].utf16
-        let endBound = lineIndex + 1 < lineStarts.count ? lineStarts[lineIndex + 1].utf16 : utf16Length
-        let ns = source as NSString
-        var end = endBound
-        if end > start {
-            let last = ns.character(at: end - 1)
-            if last == 0x0A {
-                end -= 1
-                if end > start && ns.character(at: end - 1) == 0x0D { end -= 1 }
-            } else if last == 0x0D {
-                end -= 1
-            }
-        }
-        let text = ns.substring(with: NSRange(location: start, length: max(0, end - start)))
-        return (text, lineIndex, clamped - start)
+        let content = contentBytes(ofLine: lineIndex)
+        return (String(decoding: utf8[content], as: UTF8.self), lineIndex, clamped - lineStarts[lineIndex].utf16)
+    }
+
+    /// The bytes of a line without its line break.
+    private func contentBytes(ofLine index: Int) -> Range<Int> {
+        let start = lineStarts[index].byte
+        var end = index + 1 < lineStarts.count ? lineStarts[index + 1].byte : utf8.count
+        if end > start, utf8[end - 1] == 0x0A { end -= 1 }
+        if end > start, utf8[end - 1] == 0x0D { end -= 1 }
+        return start..<end
     }
 
     /// Strict UTF-16 position conversion for server results. Excludes line delimiters and
     /// rejects offsets inside surrogate pairs.
     public func utf16Offset(line: Int, column: Int) -> Int? {
         guard lineStarts.indices.contains(line), column >= 0 else { return nil }
-        let ns = source as NSString
-        let start = lineStarts[line].utf16
-        var end = line + 1 < lineStarts.count ? lineStarts[line + 1].utf16 : utf16Length
-        if end > start, ns.character(at: end - 1) == 0x0A { end -= 1 }
-        if end > start, ns.character(at: end - 1) == 0x0D { end -= 1 }
-        guard column <= end - start else { return nil }
-        let offset = start + column
-        if offset < end, (0xDC00...0xDFFF).contains(ns.character(at: offset)) { return nil }
-        return offset
+        let start = lineStarts[line]
+        let content = contentBytes(ofLine: line)
+        guard column <= utf16Length - start.utf16 else { return nil }
+        let target = start.utf16 + column
+        // Rounds an offset inside a surrogate pair up, so mapping it back gives another one.
+        let byte = byteOffset(onLine: start, utf16: target)
+        guard byte <= content.upperBound, utf16Offset(onLine: start, byte: byte) == target else { return nil }
+        return target
     }
 
     private func lineIndex(byte: Int) -> Int {
@@ -145,40 +142,44 @@ public struct SourceTextMap: Sendable {
         return low
     }
 
+    /// The offset of the character `target` is in; a byte inside one, or between CR and LF, gives its start.
     private func utf16Offset(onLine line: (byte: Int, utf16: Int), byte target: Int) -> Int {
-        let ns = source as NSString
-        var byte = line.byte
-        var utf16 = line.utf16
-        while byte < target && utf16 < utf16Length {
-            let (units, bytes) = step(ns.character(at: utf16), at: utf16, ns: ns)
-            if byte + bytes > target { break }
-            byte += bytes
-            utf16 += units
+        utf8.withUnsafeBufferPointer { bytes in
+            var target = target
+            if target > line.byte, target < bytes.count {
+                if bytes[target] == 0x0A, bytes[target - 1] == 0x0D {
+                    target -= 1
+                } else {
+                    while target > line.byte, bytes[target] & 0xC0 == 0x80 { target -= 1 }
+                }
+            }
+            var utf16 = line.utf16
+            var index = line.byte
+            while index < target {
+                utf16 += Self.utf16Units(startingAt: bytes[index])
+                index += 1
+            }
+            return utf16
         }
-        return utf16
     }
 
+    /// The byte of the character that starts at `target`; an offset inside one gives its end.
     private func byteOffset(onLine line: (byte: Int, utf16: Int), utf16 target: Int) -> Int {
-        let ns = source as NSString
-        var byte = line.byte
-        var utf16 = line.utf16
-        while utf16 < target && utf16 < utf16Length {
-            let (units, bytes) = step(ns.character(at: utf16), at: utf16, ns: ns)
-            utf16 += units
-            byte += bytes
+        utf8.withUnsafeBufferPointer { bytes in
+            var utf16 = line.utf16
+            var index = line.byte
+            while utf16 < target, index < bytes.count {
+                let byte = bytes[index]
+                if byte < 0x80 {
+                    let isCRLF = byte == 0x0D && index + 1 < bytes.count && bytes[index + 1] == 0x0A
+                    utf16 += isCRLF ? 2 : 1
+                    index += isCRLF ? 2 : 1
+                } else {
+                    utf16 += Self.utf16Units(startingAt: byte)
+                    index += byte < 0xE0 ? 2 : byte < 0xF0 ? 3 : 4
+                }
+            }
+            return index
         }
-        return byte
-    }
-
-    private func step(_ unit: unichar, at utf16: Int, ns: NSString) -> (units: Int, bytes: Int) {
-        if unit == 0x0D {
-            let crlf = utf16 + 1 < ns.length && ns.character(at: utf16 + 1) == 0x0A
-            return (crlf ? 2 : 1, crlf ? 2 : 1)
-        }
-        if unit == 0x0A { return (1, 1) }
-        if unit >= 0xD800 && unit <= 0xDBFF { return (2, 4) }
-        if unit < 0x80 { return (1, 1) }
-        if unit < 0x800 { return (1, 2) }
-        return (1, 3)
     }
 }
