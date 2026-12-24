@@ -215,6 +215,25 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         next.teardown()
     }
 
+    func testADamagedScheduleFileIsKeptWhenSchedulesAreSaved() throws {
+        let store = SessionStore(directory: storeDirectory)
+        let root = project.standardizedFileURL.path
+        let file = IDEAgentScheduleFile.url(store: store, projectRoot: root)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let damaged = Data(#"[{"name":"nightly""#.utf8)
+        try damaged.write(to: file)
+        XCTAssertEqual(IDEAgentScheduleFile.load(store: store, projectRoot: root), [])
+
+        let schedule = IDEAgentSchedule(name: "hourly", prompt: "check", interval: 3_600, mode: .acceptEdits, createdAt: Date())
+        IDEAgentScheduleFile.save([schedule], store: store, projectRoot: root)
+        IDEAgentScheduleFile.save([schedule], store: store, projectRoot: root)
+        XCTAssertEqual(IDEAgentScheduleFile.load(store: store, projectRoot: root).map(\.name), ["hourly"])
+        let copies = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+            .filter { $0.contains("damaged") }
+        XCTAssertEqual(copies, ["schedules.damaged.json"])
+        XCTAssertEqual(try Data(contentsOf: file.deletingLastPathComponent().appendingPathComponent(copies[0])), damaged)
+    }
+
     func testARunMissedWhileTheProjectWasClosedIsOfferedNotRun() throws {
         let store = SessionStore(directory: storeDirectory)
         let twoHoursAgo = Date().addingTimeInterval(-7_200)

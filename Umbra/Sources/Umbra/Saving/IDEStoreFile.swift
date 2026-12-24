@@ -95,6 +95,14 @@ struct IDEStoreFile<Contents: Codable> {
 
 /// Where a file of user data that cannot be read is kept: beside itself, as `<name>.damaged.json`.
 enum IDEDamagedFile {
+    /// For a file whose reader takes an unreadable one as empty: call before writing it. Throws when
+    /// the damaged file cannot be moved, so that it is not written over.
+    static func setAsideIfUnreadable(_ url: URL, isReadable: (Data) -> Bool) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        if let data = try? Data(contentsOf: url), isReadable(data) { return }
+        try FileManager.default.moveItem(at: url, to: unusedCopyURL(for: url))
+    }
+
     static func unusedCopyURL(for url: URL) -> URL {
         let folder = url.deletingLastPathComponent()
         let name = url.deletingPathExtension().lastPathComponent + ".damaged"

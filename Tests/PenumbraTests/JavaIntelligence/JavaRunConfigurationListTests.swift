@@ -204,4 +204,30 @@ final class JavaRunConfigurationListTests: XCTestCase {
         XCTAssertEqual(store.last(forProject: root)?.id, all.last?.id)
         XCTAssertFalse(all.contains { $0.target == .singleFile(path: "/tmp/F0.java") })
     }
+
+    // MARK: - A file that cannot be read
+
+    func testADamagedFileIsSetAsideBeforeItIsWritten() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("run-configurations.json")
+        let damaged = Data(#"{"version":2,"projects":{"/other":{"configurations":[{"name":"Serv"#.utf8)
+        try damaged.write(to: file)
+
+        let store = JavaRunConfigurationStore(storeURL: file)
+        XCTAssertTrue(store.configurations(forProject: root).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: file), damaged, "reading changes nothing")
+
+        let configuration = JavaRunConfiguration(target: .classpathMain(className: "a.B", sourceFile: "/x/B.java"))
+        store.save(configuration, forProject: root)
+        XCTAssertEqual(
+            try Data(contentsOf: folder.appendingPathComponent("run-configurations.damaged.json")), damaged,
+            "every project's configurations are in it"
+        )
+        XCTAssertEqual(JavaRunConfigurationStore(storeURL: file).configurations(forProject: root).map(\.id), [configuration.id])
+
+        store.setSelected(configuration.id, forProject: root)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2, "set aside once")
+    }
 }

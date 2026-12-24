@@ -79,6 +79,7 @@ struct PhotoLookStore: Sendable {
                 at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
+            try IDEDamagedFile.setAsideIfUnreadable(fileURL) { (try? JSONDecoder().decode([Record].self, from: $0)) != nil }
             let data = try JSONEncoder().encode(records)
             try data.write(to: fileURL, options: .atomic)
         } catch {
