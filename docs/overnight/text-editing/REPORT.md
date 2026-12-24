@@ -3,26 +3,21 @@
 - **Starting commit:** `deef0de` ("Update Sparkle appcast for 1.7.11.")
 - **Branch:** `claude/project-thread-phaq43`, local commits only, nothing pushed
 - **Scope:** text editing commands, selection, cursor movement, input handling, undo/redo, and their tests
-- **State:** finished for what can be done without a Mac
+- **State:** built and tested on Alex's Mac up to `7d7417d5` there (the same content as `a9dfab3` here). The Zed follow-up, `07c5700`,
+  has only run on the Linux harness.
 
 ## Read this first: what was not verified
 
-No Mac was reachable. This work was done on Linux.
+- **The app was never used by hand**, and nothing here was seen on screen. No input method, dead key or VoiceOver was tried.
+- **`07c5700` has not been built on a Mac.** Its pointer test (Shift-click after a double-click) has never run, because the
+  harness has no mouse events. Its other tests pass on the harness.
+- The harness is a scratch tool, not committed. It compiles the real editing files against stand-ins for AppKit. Layout,
+  wrapping, folding geometry and tree-sitter are stand-ins.
+- Umbra's default build fails on that Mac because Xcode's Metal Toolchain is missing. Umbra was built and tested with
+  `--build-system native` instead.
 
-- **The app was never launched**, and nothing here was seen on screen.
-- **The repository's own test suites were never run** (`swift test`, `swift test --package-path Umbra`). They need AppKit.
-- What ran instead is a scratch harness, not committed. It compiles the real editing source files with Swift 6.4.4 against
-  stand-ins for AppKit, in Swift 5 language mode, and runs 685 of this repository's tests.
-- The harness includes only the parts of `TextInputView` and `TextView` that these tests need. Layout, wrapping, folding
-  geometry, tree-sitter and drawing are stand-ins, so wrapped-line and bidirectional behaviour were read, not run.
-- **Three changed files were only syntax-checked, never type-checked:** `EditorIntelligenceController.swift`,
-  `InlineCompletionController.swift` and `OccurrenceHighlightController.swift`, as well as the completion test.
-- Umbra and `PerfHarness` were not compiled. A text search found no use of the internals that were removed.
-- Swift 6 concurrency checking of the changed files has not been done by a compiler.
-- Zed's source was not available, so nothing here is a claim about Zed.
-
-**Before merging, run on a Mac:** a build of both packages, then both suites with `caffeinate -u -d -i -s`, then the manual
-list at the end.
+**Before merging:** build both packages at the tip, run both suites with `caffeinate -u -d -i -s`, then the manual list at the
+end.
 
 ## Findings, causes and fixes
 
@@ -58,6 +53,21 @@ Severity: **A** loses or damages text, **B** wrong result in everyday use, **C**
 | B | Replace All and Start New Line did not restore carets on undo | The selections were not recorded | `b6c0175`, `b22ad78` |
 | C | Commands that changed nothing left an empty undo step, so ⌘Z seemed to do nothing | Groups were opened before knowing if there was an edit | `92ffe84` |
 
+### Found by comparing with Zed's source
+Zed's code was read, not run, and none of it was copied (it is GPL). The first six also happen at `deef0de` on the Mac.
+All fixed in `07c5700`.
+
+| | Problem |
+|---|---|
+| B | Tab inserted a tab character in files indented with spaces |
+| B | Select Next and Select All Occurrences from a caret matched inside other words |
+| B | Shift-click after a double-click dropped the word |
+| B | ↑ and ↓ with a selection only collapsed it |
+| C | Page Up on the first row and Page Down on the last did nothing |
+| B | Join Lines took one line too many when the selection ended at a line start, and left a `/` from `///` |
+| C | Page Up/Down and ↑/↓ did not share their column (from reading) |
+| C | Tab and ⇧Tab on a collapsed fold moved only its first line (from reading) |
+
 ### Line commands
 | | Problem | Cause | Commit |
 |---|---|---|---|
@@ -73,12 +83,29 @@ Production code is in `Sources/Penumbra`: `TextView/Core`, `TextView/Navigation`
 
 ## Tests
 
-All on the Linux harness.
+On the Mac, at `7d7417d5`:
+
+| Suite | Tests | Skipped | Failing |
+|---|---|---|---|
+| Libraries | 6,979 | 33 | 1 |
+| Umbra | 4,839 | 140 | 2 |
+
+None of the three comes from this branch as far as I can tell, and the branch changed none of their files:
+
+- `ToolWindowPaletteTests.testGoToToolOpensTheListOfWindows` passes alone. It waits a fixed 0.4 s, so load is the likely cause.
+- `EditingEndToEndTests.test3BADragPastTheRightEdgeScrollsWhileHeld` fails at `deef0de` too. It assumes word wrap is off, and
+  that Mac's saved test preferences have it on.
+- `IDEAgentProviderTests.testAModelWithAnUnsupportedQuantizationIsNotOffered` fails at `deef0de` too, for lack of the Metal
+  Toolchain.
+
+The first Mac build needed two one-line fixes to access levels (`a9dfab3`).
+
+On the Linux harness:
 
 | Run | Result |
 |---|---|
 | Baseline `deef0de` | 593 tests, 1 skipped, 56 assertion failures in 41 tests, which I attribute to the stand-ins |
-| Final | 685 tests, 1 skipped, failures only in those same 41 tests (56 assertions) |
+| `07c5700` | 694 tests, 1 skipped, failures only in those same 41 tests (56 assertions) |
 | New tests for the first batches, run on the baseline | 53 failures, as they should |
 | `EditingFuzzTests`, 20,000 seeds (at `92ffe84`) | pass |
 | `EditingCommandFuzzTests`, 4,000 seeds LF and 3,000 with CRLF (at `92ffe84`) | pass |
@@ -90,7 +117,7 @@ found at least four of the bugs above.
 ## Measurements
 
 Release build on the Linux harness, one run each, a file of identical 28-character lines. Drawing, layout and parsing are not
-included, so these compare the editing code only. `PerfHarness` was not run.
+included, so these compare the editing code only.
 
 | | Lines | Before | After |
 |---|---|---|---|
@@ -104,12 +131,27 @@ included, so these compare the editing code only. `PerfHarness` was not run.
 
 Indenting a few hundred lines is slower because each line is now its own edit, which is what keeps folds and breakpoints.
 
+`PerfHarness enter-session` on the Mac, median ms per Enter, two runs each, at `7d7417d5`:
+
+| Lines | Caret | Before | After |
+|---|---|---|---|
+| 20,000 | top | 1.92 / 1.88 | 1.94 / 1.92 |
+| 20,000 | middle | 2.52 / 2.48 | 2.48 / 2.39 |
+| 20,000 | end | 2.56 / 2.52 | 2.64 / 2.56 |
+| 120,000 | top | 1.88 / 1.99 | 1.87 / 1.98 |
+| 120,000 | middle | 2.55 / 2.58 | 2.55 / 2.51 |
+| 120,000 | end | 2.70 / 2.74 | 2.71 / 2.66 |
+
 ## Remaining issues
 
 - Typing `(` right after Backspace, before the view has laid out, does not add the `)`. `isRestoringPreviouslyDeletedText` is
   left over from iOS; removing it needs a check with a real input method.
 - Undoing an input method's replacement leaves the replaced text selected instead of the earlier caret.
-- After typing in a column selection, extending it uses the old x. Page Down followed by ↓ does not share the column.
+- After typing in a column selection, extending it uses the old x.
+- Selecting the word in `$scope` leaves out the `$`, although word movement includes it.
+- End pressed twice on a wrapped line stays at the end of the row. Zed goes on to the end of the line.
+- With several carets, pasted lines are not re-indented; a pasted whole line is not either.
+- Outdent removes a full level, so 6 spaces become 2 where Zed gives 4. I kept it: it keeps a block's lines aligned.
 - With several carets, a multi-line snippet has no placeholders to step through (as before).
 - Toggle Comment puts markers on blank lines or skips them as existing tests require. I left it.
 - 1,000 or more carets still make one edit per caret (`KNOWN_LIMITATIONS.md`).
