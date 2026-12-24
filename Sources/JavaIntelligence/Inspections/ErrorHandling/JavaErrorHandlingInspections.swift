@@ -13,10 +13,6 @@ enum JavaCatchClauses {
         let lowered = name.lowercased()
         return ignoredPrefixes.contains { lowered.hasPrefix($0) }
     }
-
-    static func hasComment(_ block: SyntaxNode) -> Bool {
-        block.namedChildren.contains { $0.type == "line_comment" || $0.type == "block_comment" }
-    }
 }
 
 enum JavaEmptyCatchBlockInspection: JavaNodeInspection {

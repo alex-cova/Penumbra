@@ -1311,10 +1311,6 @@ public actor JavaCompletionProvider: CompletionProvider {
         var members: [JavaResolvedMember]
     }
 
-    private func statementItems(request: Request) async -> [CompletionItem] {
-        await statementDraft(request: request).items
-    }
-
     private func statementDraft(request: Request) async -> StatementDraft {
         let rawLocals = request.tree.visibleLocals(atByteOffset: request.cursor)
         let locals = await JavaExpressionTyper.resolvingVarLocals(rawLocals, context: request.context, index: index)
@@ -1466,22 +1462,6 @@ public actor JavaCompletionProvider: CompletionProvider {
 
     private static func isPublicStatic(_ modifiers: JavaModifiers) -> Bool {
         modifiers.contains(.publicFlag) && modifiers.contains(.staticFlag)
-    }
-
-    /// Classes matching the typed prefix (none for an empty prefix -- like IntelliJ, class names
-    /// only come in once something is typed), auto-imported on accept.
-    private func classNameItems(request: Request) async -> [CompletionItem] {
-        guard !request.prefix.isEmpty else { return [] }
-        var items: [CompletionItem] = []
-        let ownNames = Set(request.context.enclosingTypeQualifiedNames)
-        let matches = await index.classes(matching: request.prefix, limit: classNameLimit(request))
-            .filter { isAccessibleClass($0.stub, request: request) }
-        let usage = await usageProfile(for: matches.map(\.stub))
-        for match in matches {
-            let decision = ownNames.contains(match.stub.qualifiedName) ? .none : request.importer.decision(for: match.stub)
-            items.append(request.factory.classItem(match.stub, importDecision: decision, priority: classPriority(match.stub, decision: decision, request: request, usage: usage)))
-        }
-        return items
     }
 
     private func classNameLimit(_ request: Request) -> Int {

@@ -211,7 +211,6 @@ final class SQLModel {
     }
 
     private static let setOperators: Set<String> = ["UNION", "INTERSECT", "EXCEPT", "MINUS"]
-    private static let joinModifiers: Set<String> = ["LEFT", "RIGHT", "INNER", "FULL", "CROSS", "NATURAL", "STRAIGHT_JOIN"]
 
     private func parseSegments(from start: Int, to end: Int, block id: Int) -> [Segment] {
         var segments: [Segment] = []

@@ -55,8 +55,6 @@ struct JavaListLayout {
         close = Array(bytes[ends[ends.count - 1]..<listRange.upperBound])
     }
 
-    var count: Int { cores.count }
-
     /// Item `index` as it is written, or with `core` in place of the item itself.
     func piece(_ index: Int, core: [UInt8]? = nil, bytes: [UInt8]) -> Piece {
         let suffix = suffixes[index]

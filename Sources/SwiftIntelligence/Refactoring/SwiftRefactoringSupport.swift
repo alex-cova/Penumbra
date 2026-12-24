@@ -165,10 +165,6 @@ struct SwiftRefactoringFile {
         }
         return nil
     }
-
-    func edits(from syntax: [SwiftTextEdit]) -> [TextEdit] {
-        syntax.map { TextEdit(range: map.range(bytes: $0.bytes), replacement: $0.replacement) }
-    }
 }
 
 /// The suggested names for the refactorings that introduce one: every identifier in the file is

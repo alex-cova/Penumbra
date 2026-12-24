@@ -140,13 +140,6 @@ extension JavaFileReferences {
             locator.usage(byteRange: $0.byteRange, kind: $0.kind, confidence: $0.confidence)
         }
     }
-
-    /// Whether any reference in the file can be a usage of `id` (for choosing files without decoding positions).
-    func mentions(_ id: JavaSymbolID) -> Bool {
-        guard let key = JavaSymbolKey.key(for: id) else { return false }
-        let ambiguous = JavaSymbolKey.ambiguousKey(for: id)
-        return references.contains { $0.symbol == key || $0.symbol == ambiguous }
-    }
 }
 
 /// The declaration surface of a file, from its stubs.

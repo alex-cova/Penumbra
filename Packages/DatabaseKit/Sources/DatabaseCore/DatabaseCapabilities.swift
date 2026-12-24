@@ -73,11 +73,6 @@ public enum DatabaseEngine: String, Codable, CaseIterable, Sendable, Identifiabl
         }
     }
 
-    public var isSQL: Bool { self != .mongo }
-
-    /// Reached over a network with a host and port. SQLite is a file.
-    public var isNetworked: Bool { self != .sqlite }
-
     /// The editor language of a console bound to this engine.
     public var consoleLanguage: String {
         self == .mongo ? "json" : "sql"

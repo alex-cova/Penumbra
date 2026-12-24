@@ -336,8 +336,4 @@ public actor JavaRefactoringProvider: RefactoringProviding {
             return false
         }
     }
-
-    private func isReadOnly(_ url: URL) -> Bool {
-        readOnlyChecker(url)
-    }
 }

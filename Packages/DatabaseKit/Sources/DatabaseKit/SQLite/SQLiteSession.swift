@@ -101,7 +101,6 @@ public actor SQLiteSession {
     var rawHandle: OpaquePointer? { handle.raw }
     private var isRunning = false
     private var isClosed = false
-    private var lastDataVersion: Int64?
 
     private init(handle: SQLiteHandle, options: SQLiteOpenOptions, version: String, openMode: OpenMode = .normal) {
         self.handle = handle
@@ -608,13 +607,6 @@ public actor SQLiteSession {
             throw error
         }
         return result
-    }
-
-    /// Kept for callers that only update; a changed row throws `SQLiteOptimisticConflict`.
-    public func applyOptimisticUpdates(
-        _ updates: [SQLiteOptimisticUpdate], table: String, schemaVersion: Int
-    ) async throws {
-        try await applyMutations(updates.map(SQLiteRowMutation.update), table: table, schemaVersion: schemaVersion)
     }
 
     private func conflict(for mutation: SQLiteRowMutation, at index: Int, table: String) async throws -> SQLiteOptimisticConflict {

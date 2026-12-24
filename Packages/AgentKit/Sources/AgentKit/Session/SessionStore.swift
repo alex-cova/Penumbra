@@ -130,8 +130,6 @@ public struct SessionStore: Sendable {
 
     // MARK: - Attached images
 
-    /// Media types the composer accepts. Anything else is refused before it reaches the session.
-    public static let imageMediaTypes: Set<String> = ["image/jpeg", "image/png", "image/gif", "image/webp"]
     /// An attached image is downscaled by the composer; anything still larger is refused.
     public static let maxImageBytes = 10_000_000
 

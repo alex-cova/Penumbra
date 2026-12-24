@@ -149,11 +149,6 @@ public struct SwiftCodeGenerationProvider: CodeGenerationProviding {
 
     // MARK: Site
 
-    private struct Field: Hashable {
-        var name: String
-        var typeText: String
-    }
-
     private struct Site {
         var type: SwiftFileModel.Declaration
         var text: SourceTextMap

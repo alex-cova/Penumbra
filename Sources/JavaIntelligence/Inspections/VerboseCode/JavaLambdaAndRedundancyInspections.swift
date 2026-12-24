@@ -1,8 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
 /// The parameter names of a lambda, or nil for a shape this file does not handle.
 private func lambdaParameterNames(_ lambda: SyntaxNode) -> [String]? {
     guard let parameters = lambda.child(byFieldName: "parameters") else { return nil }

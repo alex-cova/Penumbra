@@ -62,11 +62,6 @@ final class HeapMappedArray<Element: BitwiseCopyable>: @unchecked Sendable {
         UnsafeMutableBufferPointer(start: base, count: count)
     }
 
-    /// Tells the system how the pages will be read next.
-    func advise(_ advice: Int32) {
-        madvise(UnsafeMutableRawPointer(base), mappedLength, advice)
-    }
-
     /// Writes dirty pages to the file (before the index is marked complete).
     func flush() throws {
         guard isWritable else { return }

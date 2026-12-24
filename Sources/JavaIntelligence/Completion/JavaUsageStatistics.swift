@@ -20,8 +20,6 @@ struct JavaUsageProfile: Sendable {
     /// Simple name → files mentioning it.
     let fileCounts: [String: Int]
 
-    var isEmpty: Bool { fileCounts.isEmpty }
-
     /// Files that use the class, not counting its own declaring file: a project class always
     /// mentions itself, which says nothing about whether anyone uses it.
     func usage(of stub: JavaClassStub) -> Int {

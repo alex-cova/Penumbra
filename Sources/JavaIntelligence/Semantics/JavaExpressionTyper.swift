@@ -1836,14 +1836,10 @@ public enum JavaExpressionTyper {
         return true
     }
 
-    /// Arity first (exact, then varargs), then the candidate whose parameter types agree with the
-    /// most argument types (erased names; unknown arguments count as agreeing).
-    static func chooseOverload(_ candidates: [JavaMethodStub], argumentTypes: [JavaTypeRef?]) -> JavaMethodStub? {
-        bestOverloads(candidates, argumentTypes: argumentTypes).first
-    }
-
-    /// Every candidate that ties for the best fit, in candidate order; one entry means the call
-    /// binds to it, several mean the argument types could not tell the overloads apart.
+    /// Arity first (exact, then varargs), then the candidates whose parameter types agree with the
+    /// most argument types (erased names; unknown arguments count as agreeing). Every candidate that
+    /// ties for the best fit, in candidate order; one entry means the call binds to it, several mean
+    /// the argument types could not tell the overloads apart.
     static func bestOverloads(_ candidates: [JavaMethodStub], argumentTypes: [JavaTypeRef?]) -> [JavaMethodStub] {
         let count = argumentTypes.count
         var applicable = candidates.filter { $0.parameters.count == count }

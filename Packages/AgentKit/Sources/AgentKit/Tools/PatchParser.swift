@@ -4,12 +4,6 @@ public enum PatchLine: Sendable, Equatable {
     case context(String)
     case removed(String)
     case added(String)
-
-    var text: String {
-        switch self {
-        case .context(let text), .removed(let text), .added(let text): text
-        }
-    }
 }
 
 public struct PatchHunk: Sendable, Equatable {

@@ -82,12 +82,6 @@ enum JavaChangeSignature {
         ].merging(header) { current, _ in current }
     }
 
-    static func isAvailable(
-        source: String, caretOffset: Int, url: URL, environment: JavaReferenceEnvironment
-    ) async -> Bool {
-        await resolveMethod(source: source, caretOffset: caretOffset, url: url, environment: environment) != nil
-    }
-
     // MARK: - Plan
 
     static func plan(
