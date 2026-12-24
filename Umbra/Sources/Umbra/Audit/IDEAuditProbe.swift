@@ -792,7 +792,7 @@ enum IDEAuditProbe {
             switch step.action {
             case "show":
                 view.showFindPanel(mode: .replace)
-            case "Find", "Replace":
+            case "Find", "Replace with…":
                 guard let field = descendants(of: view).compactMap({ $0 as? NSTextField })
                     .first(where: { ($0.placeholderString ?? $0.placeholderAttributedString?.string) == step.action }),
                     let window = view.window,
@@ -804,7 +804,7 @@ enum IDEAuditProbe {
                 }
                 editor.selectAll(nil)
                 editor.insertText(text, replacementRange: editor.selectedRange())
-            case "Next Match", "Use Regular Expression", "All":
+            case "Next Match", "Use Regular Expression", "Replace All":
                 guard let button = descendants(of: view).compactMap({ $0 as? NSButton })
                     .first(where: { $0.accessibilityLabel() == step.action || $0.title == step.action }),
                     button.isEnabled else { throw ProbeError("Find panel button unavailable") }
