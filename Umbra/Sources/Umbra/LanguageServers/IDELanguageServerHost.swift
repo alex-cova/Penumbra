@@ -67,6 +67,10 @@ final class IDELanguageServerHost {
     private var currentRoot: URL?
     /// Identifies one launched process, so the exit of a replaced one (Restart) never clears its successor.
     private var nextSerial = 0
+    /// The newest launch of each server, by definition id. A launch waits several times (trust, discovery,
+    /// preparation, the restart delay); one that finds it is no longer the newest stops, so turning a
+    /// server off or restarting it meanwhile cannot leave a second process running.
+    private var launches: [String: Int] = [:]
     static let enabledDefaultsKey = "umbra.languageServers.enabled"
     private let enabledKey = IDELanguageServerHost.enabledDefaultsKey
 
@@ -143,6 +147,7 @@ final class IDELanguageServerHost {
             session.handle.terminate()
             session.finishReading()
         }
+        launches[definition.id] = nil
         connection.setCurrent(nil)
         connection.setSupportedFeatures(nil)
         serverErrors[definition.id] = nil
@@ -161,6 +166,7 @@ final class IDELanguageServerHost {
             session.connection.setCurrent(nil)
         }
         sessions = [:]
+        launches = [:]
         statuses = []
         serverWork = [:]
         serverErrors = [:]
@@ -181,9 +187,11 @@ final class IDELanguageServerHost {
         let token = generation
         nextSerial += 1
         let serial = nextSerial
+        launches[definition.id] = serial
+        func isCurrent() -> Bool { generation == token && launches[definition.id] == serial }
         if !isTrusted(definition, root: root) {
             let allowed = await requestTrust?(definition, root) ?? false
-            guard generation == token else { return }
+            guard isCurrent() else { return }
             if allowed {
                 trust(definition, root: root)
             } else {
@@ -193,17 +201,18 @@ final class IDELanguageServerHost {
         }
         setStatus(definition, attempt == 0 ? .starting : .restarting)
         let context = IDEServerDiscoveryContext(root: root, environment: ProcessInfo.processInfo.environment)
-        guard let executable = await definition.discover(context) else {
+        let discovered = await definition.discover(context)
+        guard isCurrent() else { return }
+        guard let executable = discovered else {
             setStatus(definition, .missing)
             return
         }
-        guard generation == token else { return }
         if case .unavailable = await definition.prepare(root) {
-            guard generation == token else { return }
+            guard isCurrent() else { return }
             setStatus(definition, .unprepared)
             return
         }
-        guard generation == token else { return }
+        guard isCurrent() else { return }
 
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         let bridge = OutputBridge(continuation: continuation)
@@ -262,7 +271,7 @@ final class IDELanguageServerHost {
             setStatus(definition, .missing)
             return
         }
-        guard generation == token else {
+        guard isCurrent() else {
             handle.terminate()
             bridge.finish()
             return
@@ -271,7 +280,6 @@ final class IDELanguageServerHost {
         let launchedAt = ContinuousClock.now
         let session = Session(definition: definition, connection: connection, handle: handle, bridge: bridge, attempt: attempt, serial: serial)
         sessions[definition.id] = session
-        connection.setCurrent(client)
         if let workspace = documentWorkspace {
             let configuration = definition.configuration
             session.startSync(
@@ -285,15 +293,20 @@ final class IDELanguageServerHost {
 
         let featuresTask = Task { [weak self] in
             let features = await client.advertisedFeatures()
-            await MainActor.run {
-                guard let self, self.generation == token, self.sessions[definition.id]?.serial == serial else { return }
-                connection.setSupportedFeatures(features)
-                self.setStatus(definition, .ready)
-                self.sessions[definition.id]?.beginSync()
-                if features.contains(.inlayHints) || features.contains(.codeVision) {
-                    self.onInlayHintsChanged?(definition.configuration.languageIdentifiers)
-                }
+            guard let self, self.generation == token, let session = self.sessions[definition.id], session.serial == serial
+            else { return }
+            // Only now: a server that is slow to answer `initialize`, or never does, must not take the
+            // place of the native tier, because every request would wait for it.
+            connection.setCurrent(client)
+            connection.setSupportedFeatures(features)
+            self.setStatus(definition, .ready)
+            let opened = await session.beginSync()
+            guard self.generation == token, self.sessions[definition.id]?.serial == serial else { return }
+            if features.contains(.inlayHints) || features.contains(.codeVision) {
+                self.onInlayHintsChanged?(definition.configuration.languageIdentifiers)
             }
+            // The files opened while the server was starting were checked without it.
+            for uri in opened { self.onDiagnostics?(uri) }
         }
         session.featuresTask = featuresTask
 
@@ -339,7 +352,9 @@ final class IDELanguageServerHost {
         let delay = restartDelay(attempt)
         Task { [weak self] in
             try? await Task.sleep(for: delay)
-            await self?.launch(definition, connection: connection, root: root, attempt: next)
+            // The window may have moved to another project, or the server been stopped, while this waited.
+            guard let self, self.generation == token, self.launches[definition.id] == serial else { return }
+            await self.launch(definition, connection: connection, root: root, attempt: next)
         }
     }
 
@@ -388,6 +403,7 @@ final class IDELanguageServerHost {
         return base.appendingPathComponent("com.umbra.editor", isDirectory: true)
     }
 
+    @MainActor
     private final class Session {
         let definition: IDELanguageServerDefinition
         let connection: LSPConnectionBox
@@ -423,10 +439,15 @@ final class IDELanguageServerHost {
             pendingWorkspace = workspace
         }
 
-        func beginSync() {
-            guard let sync, let workspace = pendingWorkspace else { return }
+        /// Returns the URIs of the open files in the server's languages, once it has been sent them.
+        func beginSync() async -> [String] {
+            guard let sync, let workspace = pendingWorkspace else { return [] }
             pendingWorkspace = nil
-            Task { await sync.start(workspace: workspace) }
+            await sync.start(workspace: workspace)
+            let languages = definition.configuration.languageIdentifiers
+            return await workspace.allOpenDocuments()
+                .filter { languages.contains($0.languageIdentifier ?? "") }
+                .compactMap { $0.url?.absoluteString }
         }
 
         func stopSync() {
