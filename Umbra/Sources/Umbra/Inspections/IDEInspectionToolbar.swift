@@ -27,16 +27,16 @@ struct IDEInspectionToolbar: View {
                 IDEIconButton(systemImage: "arrow.clockwise", help: "Rerun inspection") {
                     workspace.rerunInspection(run)
                 }
-                .keyboardShortcut("r", modifiers: .command)
+                .keyboardShortcut(panelShortcut("r", modifiers: .command))
                 Text(summary)
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             Divider().frame(height: 14)
             IDEIconButton(systemImage: "chevron.up", help: "Previous problem") { move(-1, nodes) }
-                .keyboardShortcut(.upArrow, modifiers: [.control, .option])
+                .keyboardShortcut(panelShortcut(.upArrow, modifiers: [.control, .option]))
             IDEIconButton(systemImage: "chevron.down", help: "Next problem") { move(1, nodes) }
-                .keyboardShortcut(.downArrow, modifiers: [.control, .option])
+                .keyboardShortcut(panelShortcut(.downArrow, modifiers: [.control, .option]))
             Spacer(minLength: IDEAppearance.Spacing.sm)
             IDESearchField(text: $filter, placeholder: "Filter", font: IDEAppearance.Typography.caption, focused: $isFilterFocused)
                 .frame(width: 140)
@@ -69,6 +69,12 @@ struct IDEInspectionToolbar: View {
         .ideIconButtonSize(.compact)
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.vertical, IDEAppearance.Spacing.xs)
+    }
+
+    /// The results' own keys, only while the keyboard is in them: ⌘R is Go to Symbol and ⌃⌥↑ / ⌃⌥↓ step
+    /// through bookmarks, and a button in the window sees a key before the menu bar does.
+    private func panelShortcut(_ key: KeyEquivalent, modifiers: EventModifiers) -> KeyboardShortcut? {
+        isListFocused || isFilterFocused ? KeyboardShortcut(key, modifiers: modifiers) : nil
     }
 
     private var summary: String {
