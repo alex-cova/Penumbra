@@ -12,17 +12,17 @@ struct IDEProblemsTabStrip: View {
                 Button { runs.selection = .run(run.id) } label: {
                     HStack(spacing: IDEAppearance.Spacing.xs) {
                         if run.state == .running { ProgressView().controlSize(.mini) }
-                        Text(run.title)
-                            .font(IDEAppearance.Typography.tabLabel)
-                            .lineLimit(1)
-                            .foregroundStyle(runs.selection == .run(run.id) ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted)
+                        IDETabTitle(
+                            run.title, isSelected: runs.selection == .run(run.id),
+                            color: runs.selection == .run(run.id) ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted
+                        )
                         Button { runs.close(run.id) } label: { Image(systemName: "xmark").font(.system(size: IDEAppearance.IconSize.microGlyph, weight: .semibold)) }
                             .buttonStyle(.borderless)
                             .help("Close results")
                     }
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
                     .padding(.vertical, IDEAppearance.Spacing.tight)
-                    .background(runs.selection == .run(run.id) ? IDEAppearance.ColorToken.tabActive : .clear)
+                    .background(runs.selection == .run(run.id) ? IDEAppearance.ColorToken.panelFill : .clear)
                     .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
                     .contentShape(Rectangle())
                 }

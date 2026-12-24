@@ -96,6 +96,7 @@ struct IDEEditorTabsBar: View {
                                 title: tab.title,
                                 isSelected: tab.isSelected,
                                 isDimmed: !isActivePane,
+                                isOnEditorBar: true,
                                 onSelect: { workspace.selectTab(tab.id, in: paneID) },
                                 leading: {
                                     Image(systemName: tab.symbolName ?? IDEFileIcon.systemName(forFilename: tab.title))

@@ -40,6 +40,8 @@ enum IDEUmbraUIColorScheme {
             tabActive: IDEUIColorTint.composite(Palette.lightTint7, over: surface),
             tabHover: IDEUIColorTint.composite(Palette.lightTint4, over: surface),
             controlHover: IDEUIColorTint.composite(Palette.lightTint4, over: surface),
+            panelFill: IDEUIColorTint.composite(Palette.lightTint7, over: surface),
+            frameFill: Palette.neutral30,
             border: IDEUIColorTint.composite(Palette.lightTint13, over: surface),
             accent: Palette.blue100,
             run: Palette.green100,

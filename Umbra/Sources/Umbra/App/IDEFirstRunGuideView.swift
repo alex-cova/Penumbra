@@ -319,7 +319,7 @@ private struct IDEFirstRunModePage: View {
                     )
                 }
             }
-            .background(IDEAppearance.ColorToken.tabActive)
+            .background(IDEAppearance.ColorToken.panelFill)
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
         }
     }
@@ -393,7 +393,7 @@ private struct IDEFirstRunFindAnythingPage: View {
                 detail: "Open any file in the folder by name."
             )
             IDEFirstRunShortcutRow(
-                keys: "⌘⇧P",
+                keys: "⇧⌘P",
                 title: "Command Palette",
                 detail: "Run any action by typing its name."
             )
@@ -429,7 +429,7 @@ private struct IDEFirstRunEditPage: View {
             IDEFirstRunLessonRow(
                 systemImage: "rectangle.split.2x1",
                 title: "Split the editor",
-                detail: "⌘\\ opens a pane to the right. ⌘⇧\\ opens one below."
+                detail: "⌘\\ opens a pane to the right. ⇧⌘\\ opens one below."
             )
             IDEFirstRunLessonRow(
                 systemImage: "cursorarrow.rays",
@@ -439,7 +439,7 @@ private struct IDEFirstRunEditPage: View {
             IDEFirstRunLessonRow(
                 systemImage: "magnifyingglass",
                 title: "Search the project",
-                detail: "⌘F finds in the file. ⌘⇧F searches the whole folder."
+                detail: "⌘F finds in the file. ⇧⌘F searches the whole folder."
             )
         }
     }
@@ -465,7 +465,7 @@ private struct IDEFirstRunKeymapPage: View {
                     )
                 }
             }
-            .background(IDEAppearance.ColorToken.tabActive)
+            .background(IDEAppearance.ColorToken.panelFill)
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
         }
     }
@@ -534,7 +534,7 @@ private struct IDEFirstRunShortcutRow: View {
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .padding(.horizontal, IDEAppearance.Spacing.sm)
                 .padding(.vertical, IDEAppearance.Spacing.xs)
-                .background(IDEAppearance.ColorToken.tabActive)
+                .background(IDEAppearance.ColorToken.panelFill)
                 .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
                 .frame(width: 72, alignment: .center)
 

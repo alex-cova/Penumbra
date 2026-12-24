@@ -14,14 +14,17 @@ struct IDEProblemsStripButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(IDEAppearance.Typography.tabLabel.weight(isSelected ? .medium : .regular))
-                .foregroundStyle(isSelected ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted)
+            IDETabTitle(
+                title, isSelected: isSelected,
+                color: isSelected ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted
+            )
                 .padding(.horizontal, IDEAppearance.Spacing.sm)
                 .padding(.vertical, IDEAppearance.Spacing.tight)
-                .background(isSelected ? IDEAppearance.ColorToken.tabActive : .clear)
+                .background(isSelected ? IDEAppearance.ColorToken.panelFill : .clear)
                 .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

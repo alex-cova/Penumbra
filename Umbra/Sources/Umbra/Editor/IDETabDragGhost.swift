@@ -36,6 +36,7 @@ private struct IDETabDragGhost: View {
         IDEChromeTabItem(
             title: ghost.title,
             isSelected: true,
+            isOnEditorBar: true,
             onSelect: {},
             leading: {
                 Image(systemName: ghost.symbolName)
@@ -58,6 +59,6 @@ private struct IDETabDragGhost: View {
             }
         )
         .frame(width: ghost.width, height: ghost.height)
-        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+        .shadow(color: IDEAppearance.Shadow.cardColor, radius: 6, y: 2)
     }
 }

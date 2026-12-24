@@ -18,6 +18,10 @@ struct IDEUIColorScheme: Identifiable, Sendable, Equatable {
     let tabActive: UInt32
     let tabHover: UInt32
     let controlHover: UInt32
+    /// A fill that has to show on a floating panel: the selected tab of a strip, an input well.
+    let panelFill: UInt32
+    /// The same on the window frame and the workbench: an active titlebar button, the selected Settings page.
+    let frameFill: UInt32
     private(set) var border: UInt32
     let accent: UInt32
     let run: UInt32

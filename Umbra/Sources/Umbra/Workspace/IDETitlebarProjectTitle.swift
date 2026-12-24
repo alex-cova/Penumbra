@@ -43,7 +43,7 @@ struct IDETitlebarProjectTitle: View {
                     }
                     .padding(.horizontal, IDEAppearance.Spacing.xs)
                     .padding(.vertical, IDEAppearance.Spacing.tight)
-                    .background(isHoveringBranch ? IDEAppearance.ColorToken.controlHover : Color.clear)
+                    .background(isHoveringBranch ? IDEAppearance.ColorToken.hoverWash : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
                     .contentShape(Rectangle())
                 }
@@ -65,7 +65,7 @@ struct IDETitlebarProjectTitle: View {
                         .foregroundStyle(IDEAppearance.ColorToken.gitConflict)
                         .padding(.horizontal, IDEAppearance.Spacing.sm)
                         .padding(.vertical, IDEAppearance.Spacing.xxs)
-                        .background(IDEAppearance.ColorToken.gitConflict.opacity(0.15), in: Capsule())
+                        .background(IDEAppearance.ColorToken.gitConflict.opacity(IDEAppearance.Opacity.tintWash), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .help("\(operation) is in progress: open Changes to continue or abort")
