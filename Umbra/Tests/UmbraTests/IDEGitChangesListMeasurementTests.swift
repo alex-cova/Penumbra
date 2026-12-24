@@ -55,28 +55,7 @@ final class IDEGitChangesListMeasurementTests: XCTestCase, @unchecked Sendable {
             try edited.write(to: directory.appendingPathComponent(String(format: "f%04d.txt", index)))
         }
 
-        let workspace = IDEWorkspace()
-        self.workspace = workspace
-        workspace.bootstrap()
-        workspace.gitStatus.setRoot(directory)
-        try await waitUntil("2,000 changes") { workspace.gitStatus.changes.count == count }
-
-        let host = NSHostingView(
-            rootView: IDEChangesPanel(gitStatus: workspace.gitStatus)
-                .environment(workspace)
-                .frame(width: 360, height: 640)
-        )
-        let window = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: 360, height: 640),
-            styleMask: [.titled], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.orderFront(nil)
-        self.window = window
-        host.layoutSubtreeIfNeeded()
-        await spin()
-        await spin()
+        let workspace = try await showPanel(changes: count)
 
         let beforeRows = IDEBodyDiagnostics.count("IDESourceControlChangeRow")
         XCTAssertGreaterThan(beforeRows, 0, "the list did not realize any rows")
@@ -110,6 +89,64 @@ final class IDEGitChangesListMeasurementTests: XCTestCase, @unchecked Sendable {
         // Only the composer reads the message, so typing re-evaluates it and nothing around it.
         XCTAssertGreaterThan(composerDelta, 0, "the composer did not update while the message changed")
         XCTAssertEqual(panelDelta, 0, "typing re-evaluated the whole Changes panel")
+    }
+
+    /// A saved file starts a status refresh, which moves the refresh state twice. When it finds the same
+    /// changes, the rows have nothing new to paint.
+    func testARefreshThatFindsTheSameChangesDoesNotRebuildChangeRows() async throws {
+        let files = (0..<10).map { directory.appendingPathComponent("f\($0).txt") }
+        for file in files { try Data("a\n".utf8).write(to: file) }
+        _ = try await runner.run(["add", "-A"], in: directory)
+        _ = try await runner.run(["commit", "-q", "-m", "base"], in: directory)
+        for file in files { try Data("b\n".utf8).write(to: file) }
+        let workspace = try await showPanel(changes: files.count)
+
+        let before = IDEBodyDiagnostics.count("IDESourceControlChangeRow")
+        XCTAssertGreaterThan(before, 0, "the list did not realize any rows")
+        for _ in 0..<3 {
+            let epoch = workspace.gitStatus.lastAppliedRefreshEpoch
+            workspace.gitStatus.refresh()
+            try await waitUntil("the refresh") { workspace.gitStatus.lastAppliedRefreshEpoch > epoch }
+            await spin()
+            await spin()
+        }
+        XCTAssertEqual(
+            IDEBodyDiagnostics.count("IDESourceControlChangeRow"), before, "a refresh with nothing new rebuilt the rows")
+
+        // The list still follows a real change.
+        try Data("a\n".utf8).write(to: files[0])
+        workspace.gitStatus.refresh()
+        try await waitUntil("the reverted file to leave") { workspace.gitStatus.changes.count == files.count - 1 }
+        await spin()
+        await spin()
+        XCTAssertGreaterThan(IDEBodyDiagnostics.count("IDESourceControlChangeRow"), before)
+    }
+
+    /// The Changes panel on `directory`, in an offscreen window, once its status lists `count` files.
+    private func showPanel(changes count: Int) async throws -> IDEWorkspace {
+        let workspace = IDEWorkspace()
+        self.workspace = workspace
+        workspace.bootstrap()
+        workspace.gitStatus.setRoot(directory)
+        try await waitUntil("\(count) changes") { workspace.gitStatus.changes.count == count }
+
+        let host = NSHostingView(
+            rootView: IDEChangesPanel(gitStatus: workspace.gitStatus)
+                .environment(workspace)
+                .frame(width: 360, height: 640)
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: -4000, y: -4000, width: 360, height: 640),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        self.window = window
+        host.layoutSubtreeIfNeeded()
+        await spin()
+        await spin()
+        return workspace
     }
 
     private func spin() async {

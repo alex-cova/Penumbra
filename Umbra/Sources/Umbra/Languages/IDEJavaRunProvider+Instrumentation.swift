@@ -412,6 +412,7 @@ extension IDEJavaRunProvider {
             recordingCount: recordings.count, recordingBytes: bytes
         ).write(to: plan.run.directory)
         Self.pruneArtifacts(kind: .profile, root: plan.projectRoot, keeping: plan.run.id)
+        IDEProfiledRuns.shared.didChange()
         // A tab already waiting on this run (the live charts) reads the recording whatever the setting.
         if IDEPreferences.shared.javaProfileOpensRecording || host.hasLiveProfile(runID: plan.run.id) {
             host.openProfile(

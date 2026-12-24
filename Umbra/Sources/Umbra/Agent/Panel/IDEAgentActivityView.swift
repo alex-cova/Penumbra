@@ -10,7 +10,8 @@ struct IDEAgentActivityView: View {
     var openSubagent: (IDEAgentConversation, String) -> Void = { _, _ in }
 
     private struct RecentActivity: Identifiable {
-        let id: UUID
+        /// The same on every evaluation: a fresh id would replace the row each time the agent writes.
+        let id: String
         let date: Date
         let title: String
         let detail: String
@@ -25,14 +26,14 @@ struct IDEAgentActivityView: View {
                 return nil
             }
             return RecentActivity(
-                id: run.id, date: run.endedAt ?? run.startedAt, title: run.scheduleName,
+                id: run.id.uuidString, date: run.endedAt ?? run.startedAt, title: run.scheduleName,
                 detail: "Schedule · \(run.outcome ?? "No outcome recorded")", symbol: "calendar"
             ) { openScheduled(run.conversationID) }
         }
         for conversation in agent.conversations {
             if !scheduledIDs.contains(conversation.conversationID) {
                 items += conversation.recentRuns.filter { $0.conversationID == conversation.conversationID }.map { run in
-                    RecentActivity(id: run.id, date: run.finishedAt, title: run.title,
+                    RecentActivity(id: run.id.uuidString, date: run.finishedAt, title: run.title,
                                    detail: "\(run.provider) · \(run.outcome)", symbol: "clock") { open(conversation, run.promptID) }
                 }
             }
@@ -41,7 +42,7 @@ struct IDEAgentActivityView: View {
                     return nil
                 }
                 return RecentActivity(
-                    id: UUID(), date: date, title: child.title,
+                    id: "\(conversation.id)/\(child.id)", date: date, title: child.title,
                     detail: "Subagent · \(child.stateText) · \(conversation.title)",
                     symbol: "person.2"
                 ) { openSubagent(conversation, child.id) }
@@ -51,7 +52,7 @@ struct IDEAgentActivityView: View {
                 guard let date = command.finishedAt else {
                     return nil
                 }
-                return RecentActivity(id: command.id, date: date, title: command.line,
+                return RecentActivity(id: command.id.description, date: date, title: command.line,
                                       detail: "Command · \(command.note ?? "Finished") · \(conversation.title)",
                                       symbol: "terminal") { open(conversation, nil) }
             }
@@ -60,7 +61,7 @@ struct IDEAgentActivityView: View {
                     return nil
                 }
                 if entry.kind == .notice {
-                    return RecentActivity(id: entry.id, date: date, title: entry.text, detail: conversation.title,
+                    return RecentActivity(id: entry.id.uuidString, date: date, title: entry.text, detail: conversation.title,
                                           symbol: "person.2") { open(conversation, entry.id) }
                 }
                 guard case .toolCall(let name) = entry.kind, let result = entry.output else {
@@ -71,13 +72,13 @@ struct IDEAgentActivityView: View {
                     // Left running after its call finished: it is under Active.
                     guard !conversation.jobs.running.contains(where: { $0.callID != nil && $0.callID == entry.callID })
                     else { return nil }
-                    return RecentActivity(id: entry.id, date: date, title: command,
+                    return RecentActivity(id: entry.id.uuidString, date: date, title: command,
                                           detail: "Command · \(outcome) · \(conversation.title)", symbol: "terminal") { open(conversation, entry.id) }
                 }
                 // A call whose child has a record is listed through the record below.
                 guard name == "task" || name == "explore", entry.subagentIDs.isEmpty,
                       (try? JSONValue(parsing: entry.text))?["background"]?.boolValue != true else { return nil }
-                return RecentActivity(id: entry.id, date: date, title: IDEAgentToolSummary.title(name: name, arguments: entry.text),
+                return RecentActivity(id: entry.id.uuidString, date: date, title: IDEAgentToolSummary.title(name: name, arguments: entry.text),
                                       detail: "Subagent · \(outcome) · \(conversation.title)", symbol: "person.2") { open(conversation, entry.id) }
             }
         }
