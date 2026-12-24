@@ -49,7 +49,7 @@ extension IDEWorkspace {
             guard !result.hits.isEmpty else {
                 switch scope {
                 case .all:
-                    self.notifications.post("No changes to show", detail: "The working tree matches HEAD.", severity: .info)
+                    self.notifications.post("No changes to show", detail: "Your files match the last commit.", severity: .info)
                 case .staged:
                     self.notifications.post("No staged changes to show", detail: "Nothing is staged.", severity: .info)
                 }
@@ -276,7 +276,7 @@ extension IDEWorkspace {
                     self.diffs.openDiff(first.diff, siblings: removals.map(\.diff))
                     return
                 }
-                self.notifications.post("Nothing left to show", detail: "The query finds no places any more.", severity: .info)
+                self.notifications.post("Nothing left to show", detail: "The search no longer finds anything.", severity: .info)
                 return
             }
             let files = Set(hits.map { $0.url }).count

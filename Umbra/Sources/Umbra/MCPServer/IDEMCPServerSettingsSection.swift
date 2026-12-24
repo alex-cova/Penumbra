@@ -31,9 +31,8 @@ struct IDEMCPServerSettingsSection: View {
     var body: some View {
         Section("Umbra IDE MCP Server") {
             Text(
-                "Expose Umbra's live editor buffers, diagnostics, code intelligence, and git state to external MCP clients " +
-                    "over an authenticated loopback-only HTTP endpoint (127.0.0.1) or via the bundled `umbra-mcp` stdio bridge. " +
-                    "Off by default."
+                "Lets AI tools outside Umbra, such as Claude Code or Codex, read your open files, problems, symbols and Git changes. " +
+                    "Only programs on this Mac that have the access token can connect."
             )
             .font(IDEAppearance.Typography.caption)
             .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -73,22 +72,22 @@ struct IDEMCPServerSettingsSection: View {
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
 
-            Toggle("Allow file edits and refactoring (`edit_file`, `rename_symbol`)", isOn: $controller.allowEdits)
-            Text("Edits go through Umbra's undoable buffer pipeline, Local History, PathJail, SecretFilePolicy, and WriteProtection.")
+            Toggle("Allow File Edits and Renames", isOn: $controller.allowEdits)
+            Text("Adds the `edit_file` and `rename_symbol` tools. You can undo every edit, and Local History keeps the earlier text. Files outside the project, protected files and files with secrets cannot be changed.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
 
-            Toggle("Allow project builds and tests (`run_build`, `run_tests`)", isOn: $controller.allowBuilds)
-            Text("Runs through Umbra's Gradle, Maven, or active project system runner and still enforces Umbra's project trust store.")
+            Toggle("Allow Builds and Tests", isOn: $controller.allowBuilds)
+            Text("Adds the `run_build` and `run_tests` tools. They run only in projects you have trusted.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
 
             HStack(spacing: IDEAppearance.Spacing.sm) {
-                Button(copiedKind == .stdio ? "Copied Stdio Config" : "Copy Stdio (`umbra-mcp`) Config") {
+                Button(copiedKind == .stdio ? "Copied" : "Copy Command Setup") {
                     copyToPasteboard(controller.stdioClientConfigJSON(), kind: .stdio)
                 }
 
-                Button(copiedKind == .http ? "Copied HTTP Config" : "Copy HTTP Config") {
+                Button(copiedKind == .http ? "Copied" : "Copy HTTP Setup") {
                     if let snippet = controller.httpClientConfigJSON() {
                         copyToPasteboard(snippet, kind: .http)
                     }
@@ -97,13 +96,13 @@ struct IDEMCPServerSettingsSection: View {
 
                 Spacer(minLength: 0)
 
-                Button("Rotate Token") {
+                Button("Replace Token") {
                     controller.rotateToken()
                 }
                 .disabled(!controller.status.isRunning)
             }
 
-            Text("Rotating the token disconnects active HTTP sessions and updates `mcp-server.json` (`0600`) for `umbra-mcp`.")
+            Text("Paste a setup into the other tool's MCP settings. Command Setup starts the `umbra-mcp` helper and suits most tools. Replacing the token disconnects tools that use HTTP Setup until you copy it again.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
         }
@@ -126,12 +125,12 @@ struct IDEMCPServerSettingsSection: View {
                         .font(IDEAppearance.Typography.monoSmall)
                         .foregroundStyle(IDEAppearance.ColorToken.foreground)
                         .textSelection(.enabled)
-                    Text("\(controller.activeSessionCount) active stateful \(controller.activeSessionCount == 1 ? "session" : "sessions")")
+                    Text("\(controller.activeSessionCount) connected \(controller.activeSessionCount == 1 ? "tool" : "tools")")
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
             case .failed(let message):
-                Text("Failed: \(message)")
+                Text("Could not start: \(message)")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.error)
             }

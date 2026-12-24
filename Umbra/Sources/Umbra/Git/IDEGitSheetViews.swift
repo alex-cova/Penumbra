@@ -178,7 +178,7 @@ struct IDEGitSmartCheckoutSheet: View {
                     workspace.gitStatus.sheets.present(.confirm(IDEGitConfirmation(
                         title: "Discard Local Changes?",
                         message: "Your changes to \(request.files.count) \(request.files.count == 1 ? "file" : "files") will be lost.",
-                        confirmTitle: "Discard and Checkout",
+                        confirmTitle: "Discard and Check Out",
                         isDestructive: true
                     ) { workspace.gitStatus.forceCheckout(branch: request.isRemote ? branch : branch) }))
                 }

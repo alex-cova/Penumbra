@@ -94,7 +94,7 @@ extension IDEGitStatusModel {
     func requestAbort() {
         guard let presentation = operationPresentation, let kind = operation?.kind else { return }
         sheets.present(.confirm(IDEGitConfirmation(
-            title: "Abort?",
+            title: "Abort This Operation?",
             message: "\(presentation.title) will be abandoned and the branch goes back to how it was. Conflict resolutions made so far are lost.",
             confirmTitle: "Abort",
             isDestructive: true,

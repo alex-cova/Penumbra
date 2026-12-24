@@ -101,7 +101,7 @@ final class IDEAIModelChoiceTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(settings.isLocalEndpoint(for: .meta))
 
         let choice = IDEAIModelChoice(provider: .meta, model: "muse-spark-1.3")
-        XCTAssertEqual(settings.setupHint(for: choice), "Add an API key in the agent settings.")
+        XCTAssertEqual(settings.setupHint(for: choice), "Add an API key in Settings ▸ Agent.")
         XCTAssertThrowsError(try settings.makeClient(for: choice)) {
             XCTAssertEqual($0 as? IDEAgentSettings.ConfigurationError, .missingAPIKey(host: "api.meta.ai"))
         }
@@ -196,7 +196,7 @@ final class IDEAIModelChoiceTests: XCTestCase, @unchecked Sendable {
     func testAKeyIsSavedPerProviderAndTheChoiceNeedsOneBeforeItIsReady() throws {
         let settings = makeSettings()
         let choice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5")
-        XCTAssertEqual(settings.setupHint(for: choice), "Add an API key in the agent settings.")
+        XCTAssertEqual(settings.setupHint(for: choice), "Add an API key in Settings ▸ Agent.")
         XCTAssertThrowsError(try settings.makeClient(for: choice)) {
             XCTAssertEqual($0 as? IDEAgentSettings.ConfigurationError, .missingAPIKey(host: "api.anthropic.com"))
         }

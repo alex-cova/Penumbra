@@ -1015,16 +1015,16 @@ public final class IDEWorkspace {
         switch outcome {
         case let .synced(modules, jars):
             notifications.post(
-                "Maven read finished",
+                "Maven project loaded",
                 detail: "\(modules) module\(modules == 1 ? "" : "s"), \(jars) dependenc\(jars == 1 ? "y" : "ies")",
                 category: .maven,
                 severity: .success,
                 action: .showMavenOutput
             )
         case .failed(let summary):
-            notifications.post("Maven read failed", detail: summary, category: .maven, severity: .error, action: .showMavenOutput)
+            notifications.post("Could not load the Maven project", detail: summary, category: .maven, severity: .error, action: .showMavenOutput)
         case .cancelled:
-            notifications.post("Maven read cancelled", category: .maven, severity: .info, action: .showMavenOutput)
+            notifications.post("Loading the Maven project was cancelled", category: .maven, severity: .info, action: .showMavenOutput)
         }
     }
 
@@ -1045,7 +1045,7 @@ public final class IDEWorkspace {
             showGradleOutput()
             notifications.post("Gradle sync failed", detail: summary, category: .gradle, severity: .error, action: .showGradleOutput)
         case .cancelled:
-            notifications.post("Gradle sync cancelled", category: .gradle, severity: .info, action: .showGradleOutput)
+            notifications.post("Gradle sync was cancelled", category: .gradle, severity: .info, action: .showGradleOutput)
         }
     }
 

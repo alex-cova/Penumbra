@@ -34,7 +34,7 @@ final class IDEOllamaModelsStore {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isPulling, !name.isEmpty else { return }
         guard let catalog = catalog() else {
-            error = "Set a valid Ollama address first."
+            error = "The Ollama address is not valid. Enter one such as http://localhost:11434."
             return
         }
         pullingName = name

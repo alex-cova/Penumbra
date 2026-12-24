@@ -1789,7 +1789,7 @@ final class IDEAgentConversation: Identifiable {
             return
         }
         guard let helper = settings.helperChoice else {
-            appendNotice("No helper model is set. Choose one in the agent settings first.")
+            appendNotice("No helper model is set. Choose one in Settings ▸ Agent.")
             return
         }
         if let issue = settings.clientFactory().helperIssue() {

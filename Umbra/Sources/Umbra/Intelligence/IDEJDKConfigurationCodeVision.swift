@@ -161,9 +161,9 @@ final class IDEJDKConfigurationCodeVision: CodeVisionProviding {
         case "jdk.active":
             workspace.notifications.post("Project JDK", detail: "The editor is using \(declaration.value).")
         case "jdk.invalid":
-            workspace.notifications.post("Review Java version", detail: "Use a literal Java version with an optional supported vendor.")
+            workspace.notifications.post("Umbra can't read this Java version", detail: "Write the version itself, such as 21, not a variable, a range or an alias.")
         case "jdk.conflict":
-            workspace.notifications.post("Review Java version", detail: "The version manager files in the project root specify different JDKs.")
+            workspace.notifications.post("The project asks for different JDKs", detail: "Its .java-version, .sdkmanrc and .tool-versions files do not agree. Give them the same version.")
         default:
             break
         }

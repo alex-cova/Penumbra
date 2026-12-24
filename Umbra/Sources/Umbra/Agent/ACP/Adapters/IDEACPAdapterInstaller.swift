@@ -271,7 +271,7 @@ actor IDEACPAdapterInstaller {
                 installedAt: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded()), warnings: warnings)
 
             // 4. Prove it starts, then activate.
-            report(.installing, "Starting the adapter once to check the ACP handshake")
+            report(.installing, "Starting the adapter once to check that it works")
             try store.writeManifest(manifest, in: staging)
             let probeInstall = IDEACPActiveInstall(
                 adapterID: id, version: manifest.version, versionDirectory: staging,

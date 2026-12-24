@@ -162,7 +162,7 @@ extension IDEJavaRunProvider {
         args += extraArguments
         if instrumentation != .none, explicitCache {
             gradleTestLaunchPending = false
-            let reason = "Gradle coverage and profiling require a cache-off launch."
+            let reason = "Coverage and profiling do not work with Gradle's configuration cache. Remove --configuration-cache from this run configuration's arguments."
             host?.testResults.stopRun(message: reason)
             host?.reportRunProblem(reason)
             return

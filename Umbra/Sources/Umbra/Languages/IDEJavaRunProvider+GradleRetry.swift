@@ -21,7 +21,7 @@ extension IDEJavaRunProvider {
             if let configuration = await GradleTestHistory.shared.freshLaunch(for: summary) {
                 guard launchEpoch == epoch, gradle.rootURL == summary.root, presentation.summary?.id == summary.id else { return }
                 guard scope == .complete else {
-                    presentation.showActionMessage("This configuration requires a complete rerun to prepare its launch steps.")
+                    presentation.showActionMessage("This configuration has steps to run before the tests. Rerun all of its tests instead.")
                     return
                 }
                 handedOff = true
@@ -34,13 +34,13 @@ extension IDEJavaRunProvider {
             do {
                 recipe = try await Self.verifiedLaunch(summary)
             } catch {
-                presentation.showActionMessage("Exact replay is unavailable. \(error.localizedDescription)")
+                presentation.showActionMessage("This test run cannot be repeated as it was. Start the tests again from the project. \(error.localizedDescription)")
                 return
             }
             guard launchEpoch == epoch, gradle.rootURL == summary.root,
                   presentation.summary?.id == summary.id else { return }
             guard GradleTestRetryPlan.supportsTaskRerun(recipe.gradleVersion) else {
-                presentation.showActionMessage("Task-scoped rerun has not been verified for Gradle \(recipe.gradleVersion ?? "in this launch").")
+                presentation.showActionMessage("Umbra cannot rerun tests with \(recipe.gradleVersion.map { "Gradle \($0)" } ?? "this version of Gradle"). Run them again from the project.")
                 return
             }
 
@@ -50,27 +50,27 @@ extension IDEJavaRunProvider {
                 guard let invocation = GradleTestRetryPlan.complete(
                     tasks: recipe.tasks, arguments: recipe.arguments, includedBuild: recipe.retryBuild
                 ) else {
-                    presentation.showActionMessage("The original test task graph could not be verified.")
+                    presentation.showActionMessage("Umbra could not tell which Gradle tasks this run used. Run the tests again from the project.")
                     return
                 }
                 invocations = [invocation]
             case .failed, .selection:
                 let candidates = scope == .failed ? presentation.failedTests() : presentation.selectedTests()
                 guard !candidates.isEmpty else {
-                    presentation.showActionMessage("Select tests with a verified Gradle invocation to retry.")
+                    presentation.showActionMessage("There are no tests here to run again. Select one or more tests first.")
                     return
                 }
                 let classes = await java.allTestClasses()
                 let resolution = Self.retryTargets(candidates, classes: classes, root: summary.root)
                 guard resolution.unavailable == 0, !resolution.targets.isEmpty else {
-                    presentation.showActionMessage("\(resolution.unavailable) selected tests have no verified task and selector.")
+                    presentation.showActionMessage("\(resolution.unavailable) of the selected tests cannot be run on their own. Rerun all tests instead.")
                     return
                 }
                 if !resolution.broadened.isEmpty,
                    !(await Self.confirmBroaderRetry(filters: resolution.broadened)) { return }
                 invocations = GradleTestRetryPlan.granular(targets: resolution.targets, arguments: recipe.arguments)
                 guard !invocations.isEmpty else {
-                    presentation.showActionMessage("The selected Gradle tasks could not be resolved unambiguously.")
+                    presentation.showActionMessage("Umbra could not tell which Gradle tasks run the selected tests. Rerun all tests instead.")
                     return
                 }
             }
@@ -161,8 +161,8 @@ extension IDEJavaRunProvider {
         let preview = filters.sorted().prefix(4).joined(separator: "\n")
         let remaining = filters.count > 4 ? "\n…and \(filters.count - 4) more" : ""
         var alert = IDEAlert.confirm(
-            "Run the matching method or class?",
-            detail: "Gradle may run additional invocations for these filters.\n\n" + preview + remaining,
+            "Run the whole method or class?",
+            detail: "Gradle cannot run only the failed cases, so tests that passed may run again too.\n\n" + preview + remaining,
             confirm: "Run Tests")
         return await alert.confirms(in: NSApp.keyWindow)
     }
