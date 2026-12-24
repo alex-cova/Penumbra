@@ -1017,6 +1017,7 @@ struct IDEHTTPConsoleControls: View {
                 }
                 .menuStyle(.borderlessButton)
                 .help("HTTP History")
+                .accessibilityLabel("HTTP History")
             }
             IDEIconButton(
                 systemImage: "terminal",

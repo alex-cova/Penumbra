@@ -171,6 +171,7 @@ struct IDEMavenSidebarPanel: View {
                         .focusable()
                         .focused($isTreeFocused)
                         .focusEffectDisabled()
+                        .ideSpeaksSelection(selectedID, isListFocused: isTreeFocused) { id in rows.first { $0.id == id }?.node.title }
                         .onKeyPress(phases: [.down, .repeat]) { press in
                             handleKey(press, rows: rows, scroller: scroller)
                         }
@@ -393,8 +394,20 @@ private struct IDEMavenTreeRow: View {
         .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onActivate)
-        .accessibilityAddTraits(.isButton)
         .onTapGesture(count: 1, perform: onSelect)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(accessibilityState)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(select: onSelect, open: onActivate)
+    }
+
+    /// What the color, dimming and chevron say.
+    private var accessibilityState: String {
+        [
+            row.node.missing ? "Missing" : nil,
+            row.node.omitted ? "Omitted" : nil,
+            row.canDisclose ? (row.isExpanded ? "Expanded" : "Collapsed") : nil
+        ].compactMap { $0 }.joined(separator: ", ")
     }
 
     private var titleColor: Color {

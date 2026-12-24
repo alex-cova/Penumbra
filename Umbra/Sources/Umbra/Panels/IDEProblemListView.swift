@@ -78,6 +78,7 @@ struct IDEProblemListView: View {
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleListKey(press, flatIDs: flatIDs, files: files, messages: messages, proxy: proxy)
                 }
+                .ideSpeaksSelection(selectedRowID, isListFocused: isListFocused.wrappedValue) { typeaheadTitle(for: $0, files: files, messages: messages) }
                 .onChange(of: selectedRowID) { _, id in
                     if let id { proxy.scrollTo(id) }
                 }

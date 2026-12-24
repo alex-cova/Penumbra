@@ -70,6 +70,9 @@ struct IDEGitStashPanel: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleListKey(press)
             }
+            .ideSpeaksSelection(gitStatus.selectedStashHash, isListFocused: isListFocused) { hash in
+                gitStatus.stashes.first { $0.hash == hash }?.title
+            }
             .onChange(of: gitStatus.selectedStashHash) { _, hash in
                 if let hash { proxy.scrollTo(hash) }
             }
@@ -168,6 +171,10 @@ struct IDEGitStashPanel: View {
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleFilesKey(press, stash: stash)
                 }
+                .ideSpeaksSelection(selectedFileID, isListFocused: isFilesFocused) { id in
+                    gitStatus.stashFiles.first { $0.id == id }
+                        .map { IDEGitChangePresentation.spoken($0.isUntracked ? "?" : $0.file.status, path: $0.file.path) }
+                }
                 .onChange(of: selectedFileID) { _, id in
                     if let id { proxy.scrollTo(id) }
                 }
@@ -196,12 +203,22 @@ struct IDEGitStashPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
         .onTapGesture(count: 2) { workspace.openStashDiff(stash: stash, change: change) }
         .onTapGesture {
             isFilesFocused = true
             selectedFileID = change.id
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(IDEGitChangePresentation.spoken(change.isUntracked ? "?" : change.file.status, path: change.file.path))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(
+            openName: "Open Diff",
+            select: {
+                isFilesFocused = true
+                selectedFileID = change.id
+            },
+            open: { workspace.openStashDiff(stash: stash, change: change) }
+        )
     }
 
     private func handleFilesKey(_ press: KeyPress, stash: GitStash) -> KeyPress.Result {

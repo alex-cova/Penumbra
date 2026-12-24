@@ -324,6 +324,9 @@ private struct IDEDebugFramesList: View {
                     .onKeyPress(phases: [.down, .repeat]) { press in
                         handleKey(press, rows: rows)
                     }
+                    .ideSpeaksSelection(session.selectedFrameIndex, isListFocused: isListFocused) { index in
+                        rows.first { $0.index == index }.map(Self.title)
+                    }
                     .onChange(of: session.selectedFrameIndex) { _, index in
                         proxy.scrollTo(index)
                     }
@@ -412,7 +415,9 @@ private struct IDEDebugFrameRow: View {
             Button("Drop Frame", action: onDrop)
                 .disabled(!canDrop)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onSelect)
     }
 }
 

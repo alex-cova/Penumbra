@@ -66,6 +66,7 @@ private struct IDERunSessionStrip: View {
                     } trailing: {
                         IDEChromeTabCloseButton(side: 14, onClose: { workspace.run.closeRunSession(session.id) })
                     }
+                    .accessibilityAction(named: "Close Tab") { workspace.run.closeRunSession(session.id) }
                 }
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)

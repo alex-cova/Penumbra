@@ -90,8 +90,10 @@ private struct IDEGeneratePromptView: View {
                         .foregroundStyle(IDEAppearance.ColorToken.foreground)
                     Spacer()
                 }
-                .accessibilityAddTraits(.isButton)
                 .onTapGesture { pick(option) }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(position == cursor ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { pick(option) }
             }
         }
     }
@@ -123,12 +125,18 @@ private struct IDEGeneratePromptView: View {
                                 .lineLimit(1)
                             Spacer()
                         }
-                        .accessibilityAddTraits(.isButton)
                         .onTapGesture {
                             cursor = position
                             toggle(field)
                         }
-                        .accessibilityAddTraits(checked.contains(field.name) ? .isSelected : [])
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(field.name), \(field.typeText)")
+                        .accessibilityValue(checked.contains(field.name) ? "Checked" : "Not checked")
+                        .accessibilityAddTraits(.isToggle)
+                        .accessibilityAction {
+                            cursor = position
+                            toggle(field)
+                        }
                     }
                 }
             }

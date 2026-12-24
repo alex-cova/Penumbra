@@ -35,6 +35,10 @@ struct IDEStatusToast: View {
         }
         .ideAnimation(IDEAppearance.Motion.standard, value: content)
         .ideAnimation(IDEAppearance.Motion.standard, value: workspace.notifications.toast)
+        // The card leaves after a few seconds and never takes the keyboard, so it has to be spoken.
+        .onChange(of: workspace.notifications.toast) { _, toast in
+            IDEListSpeech.say(toast?.spokenText)
+        }
     }
 
     @ViewBuilder
@@ -76,13 +80,14 @@ struct IDEStatusToast: View {
 
     private func notificationCard(_ notification: IDENotification) -> some View {
         HStack(alignment: .top, spacing: IDEAppearance.Spacing.sm) {
+            VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
             Button {
                 workspace.activate(notification)
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: IDEAppearance.Spacing.sm) {
                     Image(systemName: notification.severity.symbolName)
                         .foregroundStyle(notification.severity.tint)
-                        .accessibilityHidden(true)
+                        .accessibilityLabel(notification.severity.spokenName)
                     VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                         Text(notification.title)
                             .foregroundStyle(notification.severity == .error ? notification.severity.tint : IDEAppearance.ColorToken.foreground)
@@ -93,20 +98,6 @@ struct IDEStatusToast: View {
                                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                                 .lineLimit(expandedNotificationID == notification.id ? nil : 2)
                                 .truncationMode(.tail)
-                            HStack(spacing: IDEAppearance.Spacing.sm) {
-                                Text(expandedNotificationID == notification.id ? "Show Less" : "Show More")
-                                    .foregroundStyle(IDEAppearance.ColorToken.accent)
-                                    .onTapGesture {
-                                        expandedNotificationID = expandedNotificationID == notification.id ? nil : notification.id
-                                    }
-                                    .accessibilityAddTraits(.isButton)
-                                    .accessibilityLabel(expandedNotificationID == notification.id ? "Show Less" : "Show More")
-                                Text("View in Notifications")
-                                    .foregroundStyle(IDEAppearance.ColorToken.accent)
-                                    .onTapGesture { workspace.notifications.setPanelPresented(true) }
-                                    .accessibilityAddTraits(.isButton)
-                                    .accessibilityLabel("View in Notifications")
-                            }
                         }
                         if let link = notification.action?.linkTitle {
                             Text(link)
@@ -121,6 +112,19 @@ struct IDEStatusToast: View {
             .buttonStyle(.plain)
             .disabled(notification.action == nil)
             .help(notification.detail ?? notification.title)
+            // Beside the card's own button, not inside its label: that button is disabled when the
+            // notification opens nothing, and nested controls are out of VoiceOver's reach.
+            if notification.detail != nil {
+                HStack(spacing: IDEAppearance.Spacing.sm) {
+                    Button(expandedNotificationID == notification.id ? "Show Less" : "Show More") {
+                        expandedNotificationID = expandedNotificationID == notification.id ? nil : notification.id
+                    }
+                    Button("View in Notifications") { workspace.notifications.setPanelPresented(true) }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(IDEAppearance.ColorToken.accent)
+            }
+            }
             Button {
                 workspace.notifications.dismissToast()
             } label: {

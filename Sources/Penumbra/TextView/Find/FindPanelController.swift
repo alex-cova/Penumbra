@@ -24,6 +24,8 @@ final class FindPanelController {
     private let scheduler = FindSearchScheduler()
     private var wrapAround = true
     private var replaceAllTask: Task<Void, Never>?
+    /// Set by Next and Previous: the next outcome is the answer to a key the user pressed.
+    private var speaksNextOutcome = false
 
     init(target: FindPanelTarget) {
         self.target = target
@@ -158,6 +160,11 @@ private extension FindPanelController {
 
     private func didUpdateSearchOutcome(reveal: Bool) {
         updateMatchLabel()
+        if speaksNextOutcome {
+            speaksNextOutcome = false
+            // "3/12" beside the field is all that says which match Next stopped at.
+            VoiceOverSpeech.say(panelView.matchLabelText.replacingOccurrences(of: "/", with: " of "), from: panelView)
+        }
         updateFindEmphases()
         if let currentRange = session.currentRange {
             target?.setSelectedRange(currentRange)
@@ -276,6 +283,7 @@ private extension FindPanelController {
     /// The match count and highlights only matter while the panel is showing.
     private func refreshAfterStep() {
         if isVisible {
+            speaksNextOutcome = true
             scheduleFind(immediate: true)
         }
     }

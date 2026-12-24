@@ -107,8 +107,10 @@ struct IDEAgentSkillsSection: View {
             }
             .buttonStyle(.borderless)
             .help("Show in Finder")
+            .accessibilityLabel("Show \(skill.name) in Finder")
             Toggle("", isOn: enabled)
                 .labelsHidden()
+                .accessibilityLabel("Use \(skill.name)")
                 .help(enabled.wrappedValue ? "On: offered after / and to the agent" : "Off: not offered anywhere")
         }
         .opacity(enabled.wrappedValue ? 1 : 0.55)

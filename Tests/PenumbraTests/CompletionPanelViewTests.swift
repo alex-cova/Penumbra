@@ -31,6 +31,20 @@ final class CompletionPanelViewTests: XCTestCase {
 
     private let names = (0..<60).map { String(format: "item%02d", $0) }
 
+    // MARK: Speech
+
+    func testMovingThroughTheListSpeaksTheRowAndARefreshDoesNot() {
+        var spoken: [String] = []
+        VoiceOverSpeech.listener = { spoken.append($0) }
+        defer { VoiceOverSpeech.listener = nil }
+        let panel = makePanel(model(items(["alpha", "beta"], detail: "Int"), selected: 0))
+        panel.update(model: model(items(["alpha", "beta"], detail: "Int"), selected: 1))
+        XCTAssertEqual(spoken, ["beta, Int"])
+        panel.update(model: model(items(["alpha", "beta"], detail: "Int"), selected: 1))
+        panel.update(model: model(items(["gamma"], detail: "Int"), selected: 0))
+        XCTAssertEqual(spoken, ["beta, Int"], "typing refreshes the list and must stay quiet")
+    }
+
     // MARK: Scroll anchor
 
     func testARefreshKeepsTheSelectedRowAtTheSameDistanceFromTheTop() {

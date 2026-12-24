@@ -83,6 +83,9 @@ struct IDEGitCompareView: View {
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleFileKey(press, paths: paths, comparison: comparison)
                 }
+                .ideSpeaksSelection(selectedFile, isListFocused: focusedPane == .files) { path in
+                    comparison.files.first { $0.path == path }.map { IDEGitChangePresentation.spoken($0.status, path: $0.path) }
+                }
                 .onChange(of: selectedFile) { _, path in
                     if let path { proxy.scrollTo(path) }
                 }
@@ -107,12 +110,22 @@ struct IDEGitCompareView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
         .onTapGesture(count: 2) { open(file, comparison: comparison) }
         .onTapGesture {
             focusedPane = .files
             selectedFile = file.path
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(IDEGitChangePresentation.spoken(file.status, path: file.path))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(
+            openName: "Open Diff",
+            select: {
+                focusedPane = .files
+                selectedFile = file.path
+            },
+            open: { open(file, comparison: comparison) }
+        )
     }
 
     private func commits(_ title: String, _ commits: [GitCommit], pane: Pane) -> some View {
@@ -134,6 +147,9 @@ struct IDEGitCompareView: View {
                 .focusEffectDisabled()
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     handleCommitKey(press, hashes: hashes, commits: commits, pane: pane)
+                }
+                .ideSpeaksSelection(selected, isListFocused: focusedPane == pane) { hash in
+                    commits.first { $0.hash == hash }?.subject
                 }
                 .onChange(of: selected) { _, hash in
                     if let hash { proxy.scrollTo(hash) }

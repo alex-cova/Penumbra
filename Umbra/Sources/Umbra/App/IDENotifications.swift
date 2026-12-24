@@ -58,6 +58,16 @@ enum IDENotificationSeverity: Equatable {
     case success
     case warning
     case error
+
+    /// The severity in words, for VoiceOver: the views show it only as a colored icon.
+    var spokenName: String {
+        switch self {
+        case .info: "Information"
+        case .success: "Success"
+        case .warning: "Warning"
+        case .error: "Error"
+        }
+    }
 }
 
 struct IDENotification: Identifiable, Equatable {
@@ -68,6 +78,11 @@ struct IDENotification: Identifiable, Equatable {
     let title: String
     let detail: String?
     let action: IDENotificationAction?
+
+    /// "Error: Build failed. 3 errors in Main.java"
+    var spokenText: String {
+        "\(severity.spokenName): \(title)" + (detail.map { ". \($0)" } ?? "")
+    }
 }
 
 /// The bell's list plus the toast that announces a new entry. Live progress (a sync running) is

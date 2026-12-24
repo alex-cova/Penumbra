@@ -269,7 +269,10 @@ struct IDEGitCommitInspector: View {
             Button("Copy Path") { copy(file.path) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(IDEGitChangePresentation.spoken(file.status, path: file.path))
+        .accessibilityValue([additions.map { "\($0) added" }, deletions.map { "\($0) removed" }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: "Open Diff in a Tab", select: { model.selectedFile = selected ? nil : file.path }, open: { openInTab(file) })
     }
 
     private func statusColor(_ status: Character) -> Color {

@@ -137,7 +137,12 @@ struct IDEFileTreeView: View {
                     .ideFocus(onRequest: focusRequestID, consume: { consumeFocus?() ?? false })
                     .focusEffectDisabled()
                     .onKeyPress(phases: [.down, .repeat]) { press in
-                        handleKey(press, nodes: nodes, libraryRows: libraryRows)
+                        let previousPath = project.selectedPath, previousLibrary = externalLibraries?.selectedID
+                        let result = handleKey(press, nodes: nodes, libraryRows: libraryRows)
+                        if project.selectedPath != previousPath || externalLibraries?.selectedID != previousLibrary {
+                            IDEListSpeech.say(spokenSelection(nodes: nodes, libraryRows: libraryRows))
+                        }
+                        return result
                     }
                     .onChange(of: project.revealRequest) { _, request in
                         guard let request else { return }
@@ -310,6 +315,16 @@ struct IDEFileTreeView: View {
             }
             return .ignored
         }
+    }
+
+    /// The selected row's name for VoiceOver, whose focus stays on the list while the arrows move.
+    private func spokenSelection(nodes: [FlatNode], libraryRows: [IDEExternalLibraryItem]) -> String? {
+        if let path = project.selectedPath, let node = nodes.first(where: { $0.node.id == path })?.node {
+            let name = node.displayName ?? node.name
+            let status = gitStatus?.explorerNoun(for: node.url, isDirectory: node.isDirectory)
+            return [name, status].compactMap { $0 }.joined(separator: ", ")
+        }
+        return libraryRows.first { $0.id == externalLibraries?.selectedID }?.title
     }
 
     private struct TypeaheadItem: Equatable {
@@ -611,16 +626,32 @@ private struct IDEFileTreeRow: View {
         .padding(.vertical, IDEAppearance.Spacing.xs)
         .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
-        .onTapGesture {
-            onSelect()
-            if canDisclose {
-                onToggle()
-            } else if !node.isDirectory {
-                onOpen()
-            }
-        }
+        .onTapGesture(perform: click)
         .contextMenu { contextMenuItems }
+        // The rename field has to stay reachable, so a row being renamed is a plain container.
+        .accessibilityElement(children: isRenaming ? .contain : .combine)
+        .accessibilityLabel(displayName)
+        .accessibilityValue(accessibilityState)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, click)
+    }
+
+    private func click() {
+        onSelect()
+        if canDisclose {
+            onToggle()
+        } else if !node.isDirectory {
+            onOpen()
+        }
+    }
+
+    /// The chevron, the tint and the unsaved dot in words.
+    private var accessibilityState: String {
+        [
+            gitNoun,
+            isUnsaved ? "Unsaved changes" : nil,
+            canDisclose ? (isExpanded ? "Expanded" : "Collapsed") : nil
+        ].compactMap { $0 }.joined(separator: ", ")
     }
 
     @ViewBuilder
@@ -806,16 +837,12 @@ private struct IDEExternalLibraryRow: View {
         .padding(.top, item.kind == .section ? IDEAppearance.Spacing.sm : 0)
         .background(isSelected ? IDEAppearance.ColorToken.selection : Color.clear)
         .contentShape(Rectangle())
-        .accessibilityAddTraits(.isButton)
-        .onTapGesture {
-            guard item.kind != .message else { return }
-            onSelect()
-            if item.isOpenable {
-                onOpen()
-            } else if item.canDisclose {
-                onToggle()
-            }
-        }
+        .onTapGesture(perform: click)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel([item.title, item.subtitle].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(item.canDisclose ? (item.isExpanded ? "Expanded" : "Collapsed") : "")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, click)
         .contextMenu {
             if item.isOpenable {
                 Button("Open") { onSelect(); onOpen() }

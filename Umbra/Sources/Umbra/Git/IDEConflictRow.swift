@@ -60,6 +60,7 @@ struct IDEConflictRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(spokenLabel)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onTapGesture(count: 2) { if kind.canMerge { onMerge() } }
         .onTapGesture { onSelect?() }
         .accessibilityAction { onSelect?() }

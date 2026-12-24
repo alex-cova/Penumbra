@@ -27,7 +27,9 @@ struct IDEProblemsTabStrip: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(run.title)
+                .accessibilityLabel(run.state == .running ? "\(run.title), running" : run.title)
+                .accessibilityAddTraits(runs.selection == .run(run.id) ? .isSelected : [])
+                .accessibilityAction(named: "Close Results") { runs.close(run.id) }
             }
             Spacer(minLength: 0)
         }

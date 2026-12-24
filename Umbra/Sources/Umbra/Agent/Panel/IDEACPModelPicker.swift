@@ -215,6 +215,7 @@ struct IDEACPModelPickerPopover: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("\(speed.name): \(speed.currentChoiceTitle ?? "—")")
+            .accessibilityLabel("\(speed.name), \(speed.currentChoiceTitle ?? "")")
         }
     }
 

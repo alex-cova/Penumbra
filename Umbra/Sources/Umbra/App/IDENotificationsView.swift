@@ -76,6 +76,7 @@ struct IDENotificationPanel: View {
                         if let selectedID { dismiss(selectedID) }
                         return .handled
                     }
+                    .ideSpeaksSelection(selectedID, isListFocused: isListFocused) { id in center.items.first { $0.id == id }?.spokenText }
                     .onChange(of: selectedID) { _, id in
                         if let id { proxy.scrollTo(id) }
                     }
@@ -203,7 +204,7 @@ private struct IDENotificationRow: View {
                         .foregroundStyle(item.severity.tint)
                         .font(.system(size: IDEAppearance.IconSize.bodyGlyph))
                         .padding(.top, IDEAppearance.Spacing.hairline)
-                        .accessibilityHidden(true)
+                        .accessibilityLabel(item.severity.spokenName)
                     VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                         Text(item.title)
                             .font(IDEAppearance.Typography.tabLabel.weight(.medium))

@@ -38,6 +38,7 @@ struct IDEBookmarksPanel: View {
                     .onKeyPress(phases: [.down, .repeat]) { press in
                         handleListKey(press)
                     }
+                    .ideSpeaksSelection(selectedID, isListFocused: isListFocused) { id in workspace.bookmarks.first { $0.id == id }?.title }
                     .onChange(of: selectedID) { _, id in
                         if let id { proxy.scrollTo(id) }
                     }
@@ -269,7 +270,9 @@ private struct IDEBookmarkRow: View {
         }
         .contextMenu { menu }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(select: { onSelect?() }, open: { workspace.openBookmark(bookmark) })
+        .accessibilityAction(named: "Remove Bookmark") { workspace.removeBookmark(bookmark) }
     }
 
     private struct PreviewKey: Hashable {

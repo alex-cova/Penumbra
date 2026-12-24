@@ -251,28 +251,35 @@ struct IDETypeHierarchyPanel: View {
 
     private func tree(_ store: IDETypeHierarchyStore) -> some View {
         let rows = store.rows
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
-                    IDETypeHierarchyRowView(
-                        row: row,
-                        isSelected: store.selectedID == row.id,
-                        onToggle: { store.toggle(row.node) },
-                        onSelect: {
-                            store.selectedID = row.id
-                            isFocused = true
-                        },
-                        onOpen: { workspace.hierarchies.openTypeHierarchyNode(row.node, in: store) }
-                    )
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        IDETypeHierarchyRowView(
+                            row: row,
+                            isSelected: store.selectedID == row.id,
+                            onToggle: { store.toggle(row.node) },
+                            onSelect: {
+                                store.selectedID = row.id
+                                isFocused = true
+                            },
+                            onOpen: { workspace.hierarchies.openTypeHierarchyNode(row.node, in: store) }
+                        )
+                        .id(row.id)
+                    }
                 }
+                .padding(.vertical, IDEAppearance.Spacing.xs)
             }
-            .padding(.vertical, IDEAppearance.Spacing.xs)
-        }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .onKeyPress(phases: [.down, .repeat]) { press in
-            handleKey(press, store: store, rows: rows)
+            .focusable()
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                handleKey(press, store: store, rows: rows)
+            }
+            .onChange(of: store.selectedID) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+            .ideSpeaksSelection(store.selectedID, isListFocused: isFocused) { id in rows.first { $0.id == id }?.node.name }
         }
     }
 
@@ -393,7 +400,9 @@ private struct IDETypeHierarchyRowView: View {
         .onTapGesture(perform: onSelect)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(row.node.name), \(kindName)")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(row.canExpand ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(select: onSelect, open: onOpen)
     }
 
     private var kindSymbol: String {

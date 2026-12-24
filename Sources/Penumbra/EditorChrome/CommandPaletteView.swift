@@ -112,7 +112,13 @@ public final class CommandPaletteView: NSView {
     }
 
     public var selectedDestinationIndex = 0 {
-        didSet { refreshNavigationChrome() }
+        didSet {
+            refreshNavigationChrome()
+            if oldValue != selectedDestinationIndex, navigationPane == .destinations,
+               navigationDestinations.indices.contains(selectedDestinationIndex) {
+                VoiceOverSpeech.say(navigationDestinations[selectedDestinationIndex].title, from: self)
+            }
+        }
     }
 
     public var navigationPane: NavigationPane = .files {
@@ -246,6 +252,14 @@ public final class CommandPaletteView: NSView {
     /// Moves the selection without rebuilding the rows — the arrow-key fast path.
     public func updateSelection(_ selectedItemIndex: Int) {
         applySelection(itemIndex: selectedItemIndex)
+        if let selectedTableRow, navigationPane != .destinations, rows.indices.contains(selectedTableRow),
+           case .item(let item) = rows[selectedTableRow] {
+            VoiceOverSpeech.say(
+                [item.title, item.location ?? item.subtitle, item.trailing].compactMap { $0 }.filter { !$0.isEmpty }
+                    .joined(separator: ", "),
+                from: self
+            )
+        }
     }
 
     private func applySelection(itemIndex: Int) {

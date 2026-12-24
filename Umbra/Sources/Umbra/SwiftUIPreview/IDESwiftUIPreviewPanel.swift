@@ -247,6 +247,7 @@ struct IDESwiftUIPreviewPanel: View {
             }
             .disabled(scale <= IDESwiftUIPreviewZoom.range.lowerBound + 0.001)
             .help("Zoom out")
+            .accessibilityLabel("Zoom out")
 
             Menu {
                 Button {
@@ -272,6 +273,7 @@ struct IDESwiftUIPreviewPanel: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Zoom level")
+            .accessibilityLabel("Zoom level, \(IDESwiftUIPreviewZoom.percentTitle(scale))")
 
             Button {
                 session.setZoom(.scale(IDESwiftUIPreviewZoom.next(after: scale)))
@@ -280,6 +282,7 @@ struct IDESwiftUIPreviewPanel: View {
             }
             .disabled(scale >= IDESwiftUIPreviewZoom.range.upperBound - 0.001)
             .help("Zoom in")
+            .accessibilityLabel("Zoom in")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 4)

@@ -372,7 +372,10 @@ struct IDEGradleTreeView: View {
                     .ideFocus(onRequest: focusRequestID, consume: { consumeFocus?() ?? false })
                     .focusEffectDisabled()
                     .onKeyPress(phases: [.down, .repeat]) { press in
-                        handleKey(press, rows: rows, scroller: scroller)
+                        let previous = selectedID
+                        let result = handleKey(press, rows: rows, scroller: scroller)
+                        if selectedID != previous { IDEListSpeech.say(rows.first { $0.id == selectedID }?.node.title) }
+                        return result
                     }
                 }
             }
@@ -605,7 +608,8 @@ private struct IDEGradleTreeRowView<Menu: View>: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(node.title)
         .accessibilityValue(row.canDisclose ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: isTask ? "Run" : "Open", select: onSelect, open: onActivate)
         .contextMenu { menu() }
     }
 

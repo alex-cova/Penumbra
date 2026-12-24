@@ -98,6 +98,10 @@ struct FindInFilesPanel: View {
                 Text(workspace.findInFiles.maskProblem ?? workspace.findInFiles.status)
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .onChange(of: workspace.findInFiles.maskProblem ?? workspace.findInFiles.status) { _, status in
+                        // The keyboard is in the query field while the results arrive.
+                        if queryFocused || replacementFocused { IDEListSpeech.say(status) }
+                    }
                 Spacer()
                 if !workspace.findInFiles.hits.isEmpty {
                     IDEIconButton(systemImage: "rectangle.stack", help: "Open Results in Multibuffer (edit them in place)") {
@@ -163,6 +167,9 @@ struct FindInFilesPanel: View {
             .focused($isListFocused)
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleResultsKey(press)
+            }
+            .ideSpeaksSelection(workspace.findInFiles.selectedHitID, isListFocused: isListFocused) { id in
+                hits.first { $0.id == id }.map { "\(hitLabel($0)), \($0.preview.trimmingCharacters(in: .whitespaces))" }
             }
             .onChange(of: workspace.findInFiles.selectedHitID) { _, id in
                 if let id { proxy.scrollTo(id) }

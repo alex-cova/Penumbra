@@ -26,37 +26,44 @@ struct IDEStructurePanel: View {
 
     private func tree(_ store: IDEStructureStore, root: StructureNode) -> some View {
         let rows = store.rows
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
-                    IDEStructureRowView(
-                        row: row,
-                        isSelected: store.selectedID == row.id,
-                        onToggle: { store.toggle(row.node) },
-                        onSelect: {
-                            store.select(row.id)
-                            isFocused = true
-                            workspace.structure.selectNode(row.node)
-                        }
-                    )
-                    .contextMenu {
-                        // A test class or test method runs or debugs from here, as in IntelliJ.
-                        if let target = workspace.structureTestTarget(for: row.node) {
-                            Button("Run ‘\(target.title)’") { workspace.javaRun.runTests(scope: target.scope, title: target.title) }
-                            Button("Debug ‘\(target.title)’") { workspace.javaRun.debugTests(scope: target.scope, title: target.title) }
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        IDEStructureRowView(
+                            row: row,
+                            isSelected: store.selectedID == row.id,
+                            onToggle: { store.toggle(row.node) },
+                            onSelect: {
+                                store.select(row.id)
+                                isFocused = true
+                                workspace.structure.selectNode(row.node)
+                            }
+                        )
+                        .id(row.id)
+                        .contextMenu {
+                            // A test class or test method runs or debugs from here, as in IntelliJ.
+                            if let target = workspace.structureTestTarget(for: row.node) {
+                                Button("Run ‘\(target.title)’") { workspace.javaRun.runTests(scope: target.scope, title: target.title) }
+                                Button("Debug ‘\(target.title)’") { workspace.javaRun.debugTests(scope: target.scope, title: target.title) }
+                            }
                         }
                     }
                 }
+                .padding(.vertical, IDEAppearance.Spacing.xs)
             }
-            .padding(.vertical, IDEAppearance.Spacing.xs)
+            .focusable()
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                handleKey(press, store: store, rows: rows)
+            }
+            .accessibilityLabel("Structure of \(root.title)")
+            .onChange(of: store.selectedID) { _, id in
+                if let id, isFocused { proxy.scrollTo(id) }
+            }
+            .ideSpeaksSelection(store.selectedID, isListFocused: isFocused) { id in rows.first { $0.id == id }?.node.title }
         }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .onKeyPress(phases: [.down, .repeat]) { press in
-            handleKey(press, store: store, rows: rows)
-        }
-        .accessibilityLabel("Structure of \(root.title)")
     }
 
     private func handleKey(
@@ -174,7 +181,12 @@ private struct IDEStructureRowView: View {
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.node.title)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityValue(row.canExpand ? (row.isExpanded ? "Expanded" : "Collapsed") : "")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onSelect)
+        .accessibilityAction(named: row.isExpanded ? "Collapse" : "Expand") {
+            if row.canExpand { onToggle() }
+        }
     }
 
     private var background: some View {

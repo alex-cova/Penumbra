@@ -683,6 +683,7 @@ struct IDENpmSidebarPanel: View {
                         .focusable()
                         .focusEffectDisabled()
                         .focused($isListFocused)
+                        .ideSpeaksSelection(selectedName, isListFocused: isListFocused) { $0 }
                         .onKeyPress(phases: [.down, .repeat]) { press in
                             handleKey(press, scroller: scroller)
                         }
@@ -868,7 +869,8 @@ private struct IDENpmScriptRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(task.name)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: "Run", select: onSelect, open: onRun)
     }
 
     private var background: Color {

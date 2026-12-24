@@ -46,6 +46,7 @@ struct IDEProjectTaskList<Header: View, Footer: View>: View {
             .focusable()
             .focusEffectDisabled()
             .focused(isListFocused)
+            .ideSpeaksSelection(selectedPath, isListFocused: isListFocused.wrappedValue) { task(at: $0)?.name }
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleKey(press, scroller: scroller)
             }
@@ -158,7 +159,8 @@ private struct IDEProjectTaskRow: View {
         .simultaneousGesture(TapGesture().onEnded(onSelect))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(task.name)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(openName: "Run", select: onSelect, open: onRun)
     }
 
     private var background: Color {

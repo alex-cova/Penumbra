@@ -96,6 +96,7 @@ struct IDEInspectionResultsView: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleKey(press, rows: rows)
             }
+            .ideSpeaksSelection(selection, isListFocused: isListFocused) { id in rows.first { $0.node.id == id }?.node.title }
             .onChange(of: selection) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
@@ -274,8 +275,21 @@ private struct IDEInspectionResultRow<Menu: View>: View {
         .onTapGesture(count: 2, perform: onActivate)
         .simultaneousGesture(TapGesture().onEnded(onSelect))
         .contextMenu { menu() }
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(node.kind == .problem ? "Problem: \(node.title)" : "\(node.title), \(node.count) problems")
+        .accessibilityValue(accessibilityState)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .ideRowActions(select: onSelect, open: onActivate)
+    }
+
+    /// What the icon, strikethrough and chevron say.
+    private var accessibilityState: String {
+        [
+            node.kind == .problem ? IDEProblemStyle.label(for: Self.diagnosticSeverity(node.severity)) : nil,
+            node.kind == .problem ? node.subtitle : nil,
+            node.isResolved ? "Resolved" : (node.isExcluded ? "Excluded" : nil),
+            node.kind == .problem ? nil : (isExpanded ? "Expanded" : "Collapsed")
+        ].compactMap { $0 }.joined(separator: ", ")
     }
 
     private static func diagnosticSeverity(_ severity: IDEInspectionSeverity?) -> DiagnosticSeverity {
