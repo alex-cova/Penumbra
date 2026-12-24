@@ -58,4 +58,17 @@ final class WordCaretStopsTests: XCTestCase {
         let stops = forwardStops(text)
         XCTAssertEqual(stops, [4, 6])
     }
+
+    func testStopsNeverFallInsideACluster() {
+        for text in ["a ❤\u{FE0F} b", "x 👨‍👩‍👧 y", "⚠\u{FE0F}⚠\u{FE0F}", "e\u{301}te\u{301} fin", "!\u{301}?", "👍🏽 ok", "1\u{FE0F}\u{20E3} x"] {
+            let boundaries = Set(text.indices.map { $0.utf16Offset(in: text) } + [text.utf16.count])
+            XCTAssertTrue(Set(forwardStops(text)).isSubset(of: boundaries), "\(text): \(forwardStops(text))")
+            XCTAssertTrue(Set(backwardStops(text)).isSubset(of: boundaries), "\(text): \(backwardStops(text))")
+        }
+    }
+
+    func testAnEmojiBeforeAWordIsItsOwnStop() {
+        XCTAssertEqual(forwardStops("❤\u{FE0F} ab"), [2, 5])
+        XCTAssertEqual(backwardStops("❤\u{FE0F} ab"), [3, 0])
+    }
 }

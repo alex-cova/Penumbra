@@ -5,7 +5,8 @@ import Foundation
 ///
 /// Identifier runs (letters, digits, `_`, `$`) and punctuation runs are words; whitespace is
 /// skipped. With camel humps on, `getHTTPResponse` stops at `get|HTTP|Response`, and `_`/`$`
-/// separate humps. Forward movement stops at the next word end and backward movement at the
+/// separate humps. A stop never falls inside a grapheme cluster: a combining mark, a variation selector
+/// or a joiner belongs to the character it follows. Forward movement stops at the next word end and backward movement at the
 /// previous word start — the macOS defaults of IntelliJ's caret-stop options.
 ///
 /// The functions only see `text`: both of its ends count as stops, so callers pass the line
@@ -44,10 +45,10 @@ enum WordCaretStops {
     }
 
     private static func isWordBoundary(_ text: [UInt16], _ offset: Int, camelHumps: Bool, isStart: Bool) -> Bool {
-        guard offset >= 0, offset <= text.count else {
+        guard offset >= 0, offset <= text.count, !isInsideCluster(text, offset) else {
             return false
         }
-        let previous: UInt16? = offset > 0 ? text[offset - 1] : nil
+        let previous = offset > 0 ? baseUnit(text, endingAt: offset) : nil
         let current: UInt16? = offset < text.count ? text[offset] : nil
         let word = isStart ? current : previous
         let neighbor = isStart ? previous : current
@@ -66,7 +67,7 @@ enum WordCaretStops {
         guard offset > 0, offset < text.count else {
             return false
         }
-        let previous = text[offset - 1]
+        let previous = baseUnit(text, endingAt: offset)
         let current = text[offset]
         let next: UInt16? = offset + 1 < text.count ? text[offset + 1] : nil
         let hump = isStart ? current : previous
@@ -77,7 +78,37 @@ enum WordCaretStops {
             || (isUppercase(previous) && isUppercase(current) && isLowercase(next))
     }
 
+    // MARK: - Clusters
+
+    /// Whether `offset` separates an extending character from what it extends.
+    private static func isInsideCluster(_ text: [UInt16], _ offset: Int) -> Bool {
+        guard offset > 0, offset < text.count else {
+            return false
+        }
+        return isExtender(text[offset]) || text[offset - 1] == zeroWidthJoiner
+    }
+
+    /// The last unit before `offset` that is not an extender: the one that decides what kind of
+    /// character ends there.
+    private static func baseUnit(_ text: [UInt16], endingAt offset: Int) -> UInt16 {
+        var index = offset - 1
+        while index > 0, isExtender(text[index]) {
+            index -= 1
+        }
+        return text[index]
+    }
+
+    private static func isExtender(_ unit: UInt16) -> Bool {
+        // Nothing below the combining diacritical marks extends a character.
+        guard unit >= 0x0300, let scalar = Unicode.Scalar(unit) else {
+            return false
+        }
+        return unit == zeroWidthJoiner || scalar.properties.isGraphemeExtend
+    }
+
     // MARK: - Character classes
+
+    private static let zeroWidthJoiner: UInt16 = 0x200D
 
     private static let underscore: UInt16 = 0x5F
     private static let dollar: UInt16 = 0x24

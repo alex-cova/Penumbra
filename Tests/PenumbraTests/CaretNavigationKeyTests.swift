@@ -202,6 +202,25 @@ final class CaretNavigationKeyTests: XCTestCase {
         XCTAssertEqual(textView.selectedRanges, [NSRange(location: 0, length: 4)], "overlapping ones merge")
     }
 
+    func testOptionArrowsStepOverEmojiWithoutGettingStuck() {
+        let text = "a ❤\u{FE0F} 👨‍👩‍👧 b"
+        let textView = makeFocusedTextView(text: text)
+        let end = text.utf16.count
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        var stops: [Int] = []
+        while textView.selectedRange.location < end, stops.count < 10 {
+            send(keyEvent(keyCode: KeyCode.rightArrow, flags: .option), to: textView)
+            stops.append(textView.selectedRange.location)
+        }
+        XCTAssertEqual(stops, [1, 4, 13, 15])
+        stops = []
+        while textView.selectedRange.location > 0, stops.count < 10 {
+            send(keyEvent(keyCode: KeyCode.leftArrow, flags: .option), to: textView)
+            stops.append(textView.selectedRange.location)
+        }
+        XCTAssertEqual(stops, [14, 5, 2, 0])
+    }
+
     // MARK: - ⌥⌫
 
     func testOptionDeleteRemovesToPreviousWordStart() {
