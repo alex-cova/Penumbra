@@ -9,7 +9,7 @@ Loaded when working under `Sources/EditorIntelligence`. Feature catalog moved ou
 
 **Parsing & indexing**
 - `LanguageParser` / `SyntaxTree` abstraction over Tree-sitter.
-- Incremental `SymbolIndex` (Trie-backed) updated by `IndexingService` on document changes; prefix and exact lookup go straight to `SymbolIndex.search(prefix:)` / `.search(exact:)`.
+- `SymbolIndex` (one array of symbols per open document) updated by `IndexingService` on document changes; prefix and exact lookup go straight to `SymbolIndex.search(prefix:)` / `.search(exact:)`.
 
 - `ExcludedSourceFolders.shared` is the one list of folders a host leaves out of indexing. **Any new project walk that feeds an index or a batch inspection must ask it** (`contains(path)`), and an index stored on disk must include `fingerprint(under:)` in its stamp.
 

@@ -6,8 +6,7 @@ import Foundation
 /// forwards extracted symbols and words to the `SymbolIndex`. It runs entirely on its own actor.
 public actor IndexingService {
     /// Names (words and parser symbols) longer than this are not indexed. They are never something a
-    /// person completes or looks up (Base64 blobs, hashes, minified runs), and each one would cost a
-    /// trie node per character.
+    /// person completes or looks up (Base64 blobs, hashes, minified runs).
     public static let maxNameLength = 256
 
     public let index: SymbolIndex
@@ -65,7 +64,9 @@ public actor IndexingService {
         var symbols = tree.symbols.filter { $0.name.count <= Self.maxNameLength }
         // The range is a placeholder: a word has no position in the buffer. Breadcrumbs treat an
         // empty range as enclosing nothing, so a caret at offset 0 does not list every word.
-        let wordSymbols = tree.words.filter { $0.count <= Self.maxNameLength }.map { word in
+        // A parser may list each place a word occurs; one entry answers for all of them.
+        var seen = Set<String>()
+        let wordSymbols = tree.words.filter { seen.insert($0).inserted && $0.count <= Self.maxNameLength }.map { word in
             Symbol(
                 name: word,
                 kind: .word,

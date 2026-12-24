@@ -1,39 +1,27 @@
 import Foundation
 
-/// Actor-isolated symbol database that supports incremental updates at the document level.
+/// Actor-isolated symbol database that is updated a document at a time.
 ///
-/// The index stores every `Symbol` extracted from a document and indexes each symbol by name in a
-/// trie. Updating a document removes all of its previous symbols and inserts the new ones, giving
-/// O(changes) cost relative to the size of the document rather than the whole workspace.
+/// A document's symbols are one array: every parse makes new `Symbol`s, so replacing the array is
+/// the whole update and a closed document is gone at once. Lookups read all the names. They run on
+/// the debounced completion path and for a click, never per keystroke, and comparing every name of
+/// the open buffers costs less than keeping a second structure in step with each edit did.
 public actor SymbolIndex {
-    private var trie = Trie<Symbol>()
-    private var symbolsByDocument: [DocumentID: Set<Symbol>] = [:]
+    private var symbolsByDocument: [DocumentID: [Symbol]] = [:]
 
     public init() {}
 
-    /// Replace the symbols for a single document. Only the difference from the previous set touches
-    /// the trie, so re-indexing after a small edit costs the change, not the document.
+    /// Replace the symbols for a single document.
     public func index(_ symbols: [Symbol], for documentID: DocumentID) {
-        let symbolSet = Set(symbols)
-        let previous = symbolsByDocument[documentID] ?? []
-        for symbol in previous.subtracting(symbolSet) {
-            trie.remove(symbol.name, value: symbol)
-        }
-        for symbol in symbolSet.subtracting(previous) {
-            trie.insert(symbol.name, value: symbol)
-        }
-        symbolsByDocument[documentID] = symbolSet
+        symbolsByDocument[documentID] = symbols
     }
 
     /// Remove all symbols associated with a document.
     public func remove(documentID: DocumentID) {
-        guard let symbols = symbolsByDocument.removeValue(forKey: documentID) else { return }
-        for symbol in symbols {
-            trie.remove(symbol.name, value: symbol)
-        }
+        symbolsByDocument[documentID] = nil
     }
 
-    /// Find symbols whose name begins with the given prefix, shortest names first when `limit` is set.
+    /// Find symbols whose name begins with the given prefix, shortest names first, then by name.
     ///
     /// `include` runs before `limit`, so filtered-out symbols never use up the cap.
     public func search(
@@ -42,18 +30,38 @@ public actor SymbolIndex {
         where include: @Sendable (Symbol) -> Bool = { _ in true }
     ) -> [Symbol] {
         EditorPerformanceTrace.shared.measure(.indexQuery) {
-            trie.search(prefix: prefix, limit: limit, where: include)
+            namesStarting(with: prefix, limit: limit, where: include)
         }
+    }
+
+    private func namesStarting(
+        with prefix: String, limit: Int?, where include: (Symbol) -> Bool
+    ) -> [Symbol] {
+        let limit = limit ?? .max
+        guard limit > 0 else { return [] }
+        // Grouped by length, so a limited search sorts only the lengths that make it in.
+        var byLength: [Int: [Symbol]] = [:]
+        for symbols in symbolsByDocument.values {
+            for symbol in symbols where symbol.name.hasPrefix(prefix) && include(symbol) {
+                byLength[symbol.name.count, default: []].append(symbol)
+            }
+        }
+        var result: [Symbol] = []
+        for length in byLength.keys.sorted() {
+            let symbols = (byLength[length] ?? []).sorted { $0.name < $1.name }
+            result.append(contentsOf: symbols.prefix(limit - result.count))
+            if result.count == limit { break }
+        }
+        return result
     }
 
     /// Find symbols the ranker could accept for `query`: prefix, camel-hump (`gN` → `getName`)
     /// and later-word-start (`Name` → `getName`) matches, which a literal-prefix walk cannot serve.
     ///
-    /// The trie cannot serve word-start queries, so this filters the whole index with the same
-    /// cheap `couldMatch` gate the ranker's exact match refines. Results come out tier-ordered
-    /// (then by name, for determinism), so `limit` keeps what the ranker would prefer instead of
-    /// whichever the dictionary happened to visit first. Providers call this on the debounced
-    /// completion path, never per keystroke.
+    /// Every name goes through the same cheap `couldMatch` gate the ranker's exact match refines.
+    /// Results come out tier-ordered (then by name, for determinism), so `limit` keeps what the
+    /// ranker would prefer instead of whichever the dictionary happened to visit first. Providers
+    /// call this on the debounced completion path, never per keystroke.
     public func search(
         matching query: String,
         limit: Int? = nil,
@@ -61,42 +69,50 @@ public actor SymbolIndex {
     ) -> [Symbol] {
         EditorPerformanceTrace.shared.measure(.indexQuery) {
             if query.isEmpty {
-                return trie.search(prefix: "", limit: limit, where: include)
+                return namesStarting(with: "", limit: limit, where: include)
             }
-            var matched: [(tier: CompletionMatcher.Tier, name: String, symbol: Symbol)] = []
-            for documentSymbols in symbolsByDocument.values {
-                for symbol in documentSymbols where include(symbol) {
-                    guard CompletionMatcher.couldMatch(query, symbol.name) else { continue }
-                    guard let tier = CompletionMatcher.tier(query, in: symbol.name) else { continue }
-                    matched.append((tier, symbol.name, symbol))
+            let limit = max(0, limit ?? .max)
+            var matched: [CompletionMatcher.Tier: [Symbol]] = [:]
+            for symbols in symbolsByDocument.values {
+                for symbol in symbols where include(symbol) {
+                    guard CompletionMatcher.couldMatch(query, symbol.name),
+                          let tier = CompletionMatcher.tier(query, in: symbol.name) else { continue }
+                    matched[tier, default: []].append(symbol)
                 }
             }
-            matched.sort {
-                if $0.tier != $1.tier { return $0.tier > $1.tier }
-                if $0.name != $1.name { return $0.name < $1.name }
-                return $0.symbol.id.uuidString < $1.symbol.id.uuidString
+            var result: [Symbol] = []
+            for tier in matched.keys.sorted(by: >) where result.count < limit {
+                let symbols = (matched[tier] ?? []).sorted(by: Self.isOrderedByName)
+                result.append(contentsOf: symbols.prefix(limit - result.count))
             }
-            if let limit, matched.count > limit {
-                matched.removeLast(matched.count - limit)
-            }
-            return matched.map(\.symbol)
+            return result
+        }
+    }
+
+    /// By name, then by place in the text. Two documents' words with one name are told apart by id.
+    private static func isOrderedByName(_ lhs: Symbol, _ rhs: Symbol) -> Bool {
+        if lhs.name != rhs.name { return lhs.name < rhs.name }
+        let (left, right) = (lhs.range.start.utf16Offset, rhs.range.start.utf16Offset)
+        if left != right { return left < right }
+        return withUnsafeBytes(of: lhs.id.uuid) { left in
+            withUnsafeBytes(of: rhs.id.uuid) { left.lexicographicallyPrecedes($0) }
         }
     }
 
     /// Find symbols whose name matches the query exactly.
     public func search(exact: String) -> [Symbol] {
         EditorPerformanceTrace.shared.measure(.indexQuery) {
-            trie.search(exact: exact)
+            symbolsByDocument.values.flatMap { $0.filter { $0.name == exact } }
         }
     }
 
     /// All symbols currently stored in the index.
     public func allSymbols() -> [Symbol] {
-        symbolsByDocument.values.flatMap { Array($0) }
+        symbolsByDocument.values.flatMap { $0 }
     }
 
     /// Symbols from a specific document.
     public func symbols(in documentID: DocumentID) -> [Symbol] {
-        Array(symbolsByDocument[documentID] ?? [])
+        symbolsByDocument[documentID] ?? []
     }
 }

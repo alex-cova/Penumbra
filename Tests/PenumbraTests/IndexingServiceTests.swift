@@ -73,6 +73,13 @@ final class IndexingServiceTests: XCTestCase {
         XCTAssertTrue(symbols.isEmpty)
         task.cancel()
     }
+
+    func testAWordIsIndexedOnceHoweverOftenItOccurs() async {
+        let service = IndexingService(parser: LongWordParser(words: ["again", "once", "again", "again"]))
+        await service.indexDocument(makeDocument(text: ""))
+        let words = await service.index.allSymbols().filter { $0.kind == .word }.map(\.name)
+        XCTAssertEqual(words, ["again", "once"])
+    }
 }
 
 private actor CountingParser: LanguageParser {
