@@ -1378,8 +1378,12 @@ final class IDEAgentConversation: Identifiable {
                 let terminals = await session.stoppableTerminalCalls
                 self.jobs.link(await session.terminalCallIDs)
                 let reported = Self.relativeEdits(await session.reportedFileEdits, root: root)
-                let scan = Task.detached(priority: .utility) { IDEACPWorkspaceSnapshot.capture(root: root) }
-                let current = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+                // Compared off the main actor too: that reads every text of the project twice.
+                let scan = Task.detached(priority: .utility) {
+                    let current = IDEACPWorkspaceSnapshot.capture(root: root)
+                    return (isLimited: current.isLimited, changes: current.changes(since: snapshot, reported: reported))
+                }
+                let (isLimited, observed) = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
                 guard !Task.isCancelled, self.currentRun == run, self.isRunning else {
                     if Task.isCancelled || !self.isRunning {
                         return
@@ -1388,8 +1392,8 @@ final class IDEAgentConversation: Identifiable {
                 }
                 let known = Set(checkpointed.map(\.path))
                 if self.stoppableTerminalCalls != terminals { self.stoppableTerminalCalls = terminals }
-                self.changeScanLimited = current.isLimited || snapshot.isLimited
-                self.publishLiveChanges(checkpointed + current.changes(since: snapshot, reported: reported).filter { !known.contains($0.path) })
+                self.changeScanLimited = isLimited || snapshot.isLimited
+                self.publishLiveChanges(checkpointed + observed.filter { !known.contains($0.path) })
                 if lastSaved != checkpointed {
                     lastSaved = checkpointed
                     let saved = await session.checkpoints?.snapshot() ?? []
