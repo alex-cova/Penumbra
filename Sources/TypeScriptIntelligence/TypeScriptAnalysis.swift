@@ -77,6 +77,12 @@ public enum TypeScriptAnalysis {
         return parsed
     }
 
+    /// No editor shows the file at `url` any more: `cache` and the shared memo let go of its text and tree.
+    public static func forget(_ url: URL, cache: DocumentParseCache) async {
+        await cache.invalidate(url)
+        TypeScriptParseMemo.shared.removeAll()
+    }
+
     /// File-backed snapshots carry a ranged reader and no `text`. Reading it through `fullText()`
     /// shares one materialized copy across every provider inspecting the same snapshot.
     private static func materialized(_ document: Document) -> Document {
@@ -104,6 +110,12 @@ private final class TypeScriptParseMemo: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return entries.first { $0.usesTSX == usesTSX && $0.source == source }?.parsed
+    }
+
+    func removeAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll()
     }
 
     func store(_ parsed: TypeScriptParsed, for source: String, usesTSX: Bool) {

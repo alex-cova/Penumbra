@@ -1,6 +1,8 @@
 import JavaIntelligence
 import Foundation
 import Penumbra
+import SwiftIntelligence
+import TypeScriptIntelligence
 
 /// How the window shows one kind of tab. `showDocument` asks this registry before it falls back to the
 /// text editor, so a new kind of tab adds an entry here (and its own `show…Document`) instead of another
@@ -132,6 +134,10 @@ extension IDEWorkspace {
         // analyses files that are not open).
         { workspace, url in workspace.problems.setInspectionDiagnostics([], for: url) },
         { workspace, url in workspace.dropJavaOverlays(of: url) },
+        { workspace, url in
+            if SwiftPaths.isSourceFile(url) { workspace.swiftSupport.fileDidClose(url) }
+            if TypeScriptPaths.isSourceFile(url) { workspace.typescriptSupport.fileDidClose(url) }
+        },
     ]
 
     static let fileOpenInterceptors: [IDEFileOpenInterceptor] = [

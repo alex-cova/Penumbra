@@ -100,6 +100,7 @@ public actor IndexingService {
             pendingTasks.removeValue(forKey: documentID)?.cancel()
             lastIndexedVersion[documentID] = nil
             await index.remove(documentID: documentID)
+            await parser.forget(documentID)
         default:
             break
         }

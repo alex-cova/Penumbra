@@ -125,20 +125,15 @@ public actor DocumentParseCache {
         order.append(key)
     }
 
-    /// Rebuilds recency after an out-of-band removal. Order among survivors is not preserved.
-    private func rebuildOrder() {
-        sourceBytes = entries.values.reduce(0) { $0 + $1.source.utf8.count }
-        order = Array(entries.keys)
-    }
-
     var entryCount: Int { entries.count }
     var cachedSourceBytes: Int { sourceBytes }
     func contains(_ url: URL) -> Bool { entries[url.standardizedFileURL] != nil }
 
     public func invalidate(_ url: URL) {
-        if entries.removeValue(forKey: url.standardizedFileURL) != nil {
-            rebuildOrder()
-        }
+        let key = url.standardizedFileURL
+        guard let removed = entries.removeValue(forKey: key) else { return }
+        sourceBytes -= removed.source.utf8.count
+        order.removeAll { $0 == key }
     }
 
     public func invalidateAll() {

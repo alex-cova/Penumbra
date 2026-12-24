@@ -80,6 +80,19 @@ public enum SwiftAnalysis {
         )
     }
 
+    /// No editor shows the file at `url` any more: its text and tree go now rather than when enough
+    /// other documents have pushed them out. A window that still has it open parses it once more.
+    public static func forget(_ url: URL) async {
+        await documentCache.invalidate(url)
+        SwiftParseMemo.shared.removeAll()
+    }
+
+    /// Drops every kept text and tree: a window closed with its documents still open.
+    public static func forgetAll() async {
+        await documentCache.invalidateAll()
+        SwiftParseMemo.shared.removeAll()
+    }
+
     private static let documentCache = DocumentParseCache(languageIdentifier: languageIdentifier, language: language)
 }
 
@@ -102,6 +115,12 @@ public final class SwiftParseMemo: @unchecked Sendable {
         entries.removeAll { $0.source == source }
         entries.append((source, parsed))
         if entries.count > 2 { entries.removeFirst() }
+    }
+
+    func removeAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll()
     }
 
     public func parsed(for source: String, make: () -> SwiftParsed?) -> SwiftParsed? {

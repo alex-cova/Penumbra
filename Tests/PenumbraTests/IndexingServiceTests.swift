@@ -80,11 +80,28 @@ final class IndexingServiceTests: XCTestCase {
         let words = await service.index.allSymbols().filter { $0.kind == .word }.map(\.name)
         XCTAssertEqual(words, ["again", "once"])
     }
+
+    func testClosingADocumentLetsTheParserForgetIt() async throws {
+        let parser = CountingParser()
+        let service = IndexingService(parser: parser)
+        let workspace = Workspace()
+        let task = await service.connect(to: workspace)
+        let closing = makeDocument(text: "a")
+        await workspace.openDocument(closing)
+        await workspace.openDocument(makeDocument(text: "b"))
+        await workspace.closeDocument(closing.id)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let forgotten = await parser.forgotten
+        XCTAssertEqual(forgotten, [closing.id])
+        task.cancel()
+    }
 }
 
 private actor CountingParser: LanguageParser {
     private(set) var count = 0
     private(set) var versions: [Int] = []
+    private(set) var forgotten: [DocumentID] = []
+    func forget(_ documentID: DocumentID) { forgotten.append(documentID) }
     func parse(document: Document) async -> SyntaxTree {
         count += 1
         versions.append(document.version)

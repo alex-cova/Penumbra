@@ -190,6 +190,28 @@ final class JavaDocumentParseCacheTests: XCTestCase {
         XCTAssertFalse(kept)
     }
 
+    /// Closing one file must not change which of the others goes first under pressure.
+    func testInvalidateKeepsTheOrderOfTheOthers() async {
+        let saved = DocumentParseCache.maxEntries
+        DocumentParseCache.maxEntries = 8
+        defer { DocumentParseCache.maxEntries = saved }
+        let cache = JavaDocumentParseCache()
+        func url(_ index: Int) -> URL { URL(fileURLWithPath: "/proj/T\(index).java") }
+        for index in 0..<8 { _ = await cache.tree(for: document("class T\(index) { }", url: url(index))) }
+        await cache.invalidate(url(7))
+        for index in 8..<12 { _ = await cache.tree(for: document("class T\(index) { }", url: url(index))) }
+        for index in 0..<3 {
+            let kept = await cache.contains(url(index))
+            XCTAssertFalse(kept, "\(index) was used least recently")
+        }
+        for index in 3..<7 {
+            let kept = await cache.contains(url(index))
+            XCTAssertTrue(kept, "\(index)")
+        }
+        let bytes = await cache.cachedSourceBytes
+        XCTAssertEqual(bytes, (3..<7).count * "class T0 { }".utf8.count + (8..<12).reduce(0) { $0 + "class T\($1) { }".utf8.count })
+    }
+
     func testInvalidateFindsUnstandardizedPaths() async {
         let cache = JavaDocumentParseCache()
         let raw = URL(fileURLWithPath: "/proj/sub/../T.java")

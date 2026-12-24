@@ -172,6 +172,13 @@ final class IDESwiftSupport {
         await rebuild?.value
     }
 
+    /// No tab shows the file any more: the pass still running for it has no reader, and nothing will
+    /// ask for its syntax tree.
+    func fileDidClose(_ url: URL) {
+        indexTasks.removeValue(forKey: url.standardizedFileURL)?.cancel()
+        Task { await SwiftAnalysis.forget(url) }
+    }
+
     func cancelIndexing() {
         rebuild?.cancel()
         rebuild = nil
