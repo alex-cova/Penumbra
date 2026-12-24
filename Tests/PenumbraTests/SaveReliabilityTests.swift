@@ -181,6 +181,16 @@ final class SaveReliabilityTests: XCTestCase {
         XCTAssertNotNil(bench.activePane.documents[1].pendingState)
     }
 
+    func testReusedTemporaryTabTakesTheNewFilesEncoding() {
+        let bench = EditorWorkbench()
+        let first = WorkbenchDocument(url: directory.appendingPathComponent("a.txt"), text: "a")
+        first.encoding = .utf16LE
+        let slot = bench.activePane.openDocument(first, asTemporary: true)
+        let second = WorkbenchDocument(url: directory.appendingPathComponent("b.txt"), text: "b")
+        XCTAssertTrue(bench.activePane.openDocument(second, asTemporary: true) === slot)
+        XCTAssertEqual(slot.encoding, .utf8)
+    }
+
     // MARK: Helpers
 
     private func write(_ text: String, named name: String) throws -> URL {
