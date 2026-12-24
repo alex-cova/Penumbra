@@ -1,5 +1,6 @@
 import EditorIntelligence
 import Foundation
+import Observation
 import XCTest
 @testable import Umbra
 
@@ -109,5 +110,83 @@ final class IDEProblemsStoreTests: XCTestCase {
         XCTAssertNotNil(store.buildDiagnostics[other.standardizedFileURL])
         store.clearBuildDiagnostics()
         XCTAssertTrue(store.isEmpty)
+    }
+
+    // MARK: - Counts and observation
+
+    private func diagnostic(_ message: String, _ severity: DiagnosticSeverity, line: Int = 0) -> Diagnostic {
+        let position = TextPosition(line: line, column: 0, utf16Offset: 0)
+        return Diagnostic(severity: severity, message: message, range: TextRange(start: position, end: position), source: "x")
+    }
+
+    /// Whether `change` told a reader of `read` to run again.
+    private func notifies(_ read: () -> Void, when change: () -> Void) -> Bool {
+        let flag = NotificationFlag()
+        withObservationTracking(read) { flag.fired = true }
+        change()
+        return flag.fired
+    }
+
+    private final class NotificationFlag: @unchecked Sendable { var fired = false }
+
+    func testKeptCountsAgreeWithTheListedRowsThroughEveryKindOfChange() {
+        let store = IDEProblemsStore()
+        let files = [file, other, URL(fileURLWithPath: "/tmp/project/B.java")]
+        let severities: [DiagnosticSeverity] = [.error, .warning, .information, .hint]
+        var random = SystemRandomNumberGenerator()
+        func some() -> [Diagnostic] {
+            (0..<Int.random(in: 0...4, using: &random)).map { _ in
+                // Few messages and lines, so the same problem often arrives from two sources.
+                diagnostic(["a", "b"].randomElement()!, severities.randomElement()!, line: Int.random(in: 0...1))
+            }
+        }
+        for step in 0..<400 {
+            let url = files.randomElement()!
+            switch Int.random(in: 0...7, using: &random) {
+            case 0: store.setEditorDiagnostics(some(), for: url)
+            case 1: store.setCompilerDiagnostics(some(), for: url)
+            case 2: store.setInspectionDiagnostics(some(), for: url)
+            case 3: store.setBuildDiagnostics([url: some()], source: ["gradle", "swiftpm"].randomElement()!)
+            case 4: store.clearBuildDiagnostics(for: url)
+            case 5: store.clearCompilerDiagnostics()
+            case 6: store.clearEditorDiagnostics(for: url)
+            default: if step % 5 == 0 { store.clearBuildDiagnostics() }
+            }
+            let listed = DiagnosticGrouping.counts(in: store.files)
+            XCTAssertEqual(store.errorCount, listed.errors, "step \(step)")
+            XCTAssertEqual(store.warningCount, listed.warnings, "step \(step)")
+            for url in files {
+                let rows = store.files.first { $0.url == url.standardizedFileURL }?.rows ?? []
+                XCTAssertEqual(store.counts(for: url).errors, rows.count { $0.diagnostic.severity == .error })
+                XCTAssertEqual(store.counts(for: url).weaker, rows.count { $0.diagnostic.severity > .warning })
+            }
+        }
+    }
+
+    /// A pause in typing reports the file again, usually with the same problems under new ids.
+    func testAReportWithTheSameProblemsNotifiesNobody() {
+        let store = IDEProblemsStore()
+        store.setEditorDiagnostics([diagnostic("a", .error)], for: file)
+        let readAll = {
+            _ = store.files
+            _ = store.errorCount
+            _ = store.counts(for: self.file)
+            _ = store.hasEditorReport(for: self.file)
+            _ = store.staleSources(for: self.file)
+        }
+        XCTAssertFalse(notifies(readAll) {
+            store.setEditorDiagnostics([diagnostic("a", .error)], for: file)
+            store.setStaleSources([], for: file)
+        })
+        XCTAssertTrue(notifies(readAll) { store.setEditorDiagnostics([diagnostic("b", .error)], for: file) })
+    }
+
+    func testAMovedProblemUpdatesTheListButNotTheTotals() {
+        let store = IDEProblemsStore()
+        store.setEditorDiagnostics([diagnostic("a", .error, line: 3)], for: file)
+        let move = { store.setEditorDiagnostics([self.diagnostic("a", .error, line: 4)], for: self.file) }
+        let moveBack = { store.setEditorDiagnostics([self.diagnostic("a", .error, line: 3)], for: self.file) }
+        XCTAssertFalse(notifies({ _ = (store.errorCount, store.warningCount) }, when: move))
+        XCTAssertTrue(notifies({ _ = store.files }, when: moveBack))
     }
 }

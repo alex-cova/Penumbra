@@ -31,7 +31,16 @@ struct IDEAgentImagePreview: View {
     @State private var viewport: CGSize = .zero
     @State private var didFit = false
 
-    private var nsImage: NSImage? { NSImage(data: image.data) }
+    /// Decoded once, when the sheet appears: a pinch or a drag evaluates the body for every event, and a
+    /// new `NSImage` each time decoded the whole picture again.
+    @State private var decoded: Decoded = .pending
+
+    private enum Decoded {
+        case pending
+        case image(NSImage)
+        case failed
+    }
+
     private var shownScale: CGFloat { IDEAgentImageZoom.clamp(scale * gestureScale) }
 
     var body: some View {
@@ -41,14 +50,17 @@ struct IDEAgentImagePreview: View {
             GeometryReader { proxy in
                 ZStack {
                     IDEAppearance.ColorToken.editor
-                    if let nsImage {
+                    switch decoded {
+                    case .pending:
+                        EmptyView()
+                    case .image(let nsImage):
                         Image(nsImage: nsImage)
                             .resizable()
                             .interpolation(.high)
                             .frame(width: image.pixelSize.width * shownScale, height: image.pixelSize.height * shownScale)
                             .offset(x: offset.width + dragOffset.width, y: offset.height + dragOffset.height)
                             .accessibilityLabel("Attached image, \(Int(image.pixelSize.width)) by \(Int(image.pixelSize.height)) pixels")
-                    } else {
+                    case .failed:
                         Text("This image can't be shown.")
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
                     }
@@ -78,6 +90,10 @@ struct IDEAgentImagePreview: View {
         }
         .frame(minWidth: 480, idealWidth: 760, minHeight: 360, idealHeight: 560)
         .background(IDEAppearance.ColorToken.card)
+        .onAppear {
+            guard case .pending = decoded else { return }
+            decoded = NSImage(data: image.data).map(Decoded.image) ?? .failed
+        }
     }
 
     private var toolbar: some View {

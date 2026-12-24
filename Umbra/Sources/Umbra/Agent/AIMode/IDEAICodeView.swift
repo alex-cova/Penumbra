@@ -13,7 +13,7 @@ struct IDEAICodeView: View {
             .frame(maxWidth: IDEAgentLayoutMetrics.readingColumn)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, IDEAppearance.Spacing.lg)
-            .ideAnimation(IDEAppearance.Motion.panel, value: agent.entries.isEmpty)
+            .ideAnimation(IDEAppearance.Motion.panel, value: agent.selected.entryCount == 0)
             .onAppear {
                 // AI mode begins with a new session; it does not continue the project's latest one.
                 agent.startFresh()

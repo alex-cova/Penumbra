@@ -42,17 +42,8 @@ struct IDERunMenu: View {
                 workspace?.profiler.lineHintsPreferenceChanged()
             }
         ))
-        Menu("Recent Profiles") {
-            let recent = workspace?.profiler.recentProfiles() ?? []
-            if recent.isEmpty {
-                Text("No Profiles Yet")
-            } else {
-                ForEach(recent) { profile in
-                    Button("\(profile.title) · \(profile.detail)") { workspace?.openRecentProfile(profile) }
-                }
-            }
-        }
-        .disabled(workspace?.hasOpenProject != true)
+        Menu("Recent Profiles") { IDERecentProfilesItems(ref: ref) }
+            .disabled(workspace?.hasOpenProject != true)
         Button("Open Profiler Recording…", systemImage: "flame") { workspace?.chooseProfilerRecording() }
             .disabled(workspace == nil)
         Button("Open Heap Dump…", systemImage: "memorychip") { workspace?.chooseHeapDump() }
@@ -126,5 +117,25 @@ struct IDERunMenu: View {
         Button("Stop", action: { workspace?.debugger.stop() })
             .menuShortcut(.debugStop, in: preset)
             .disabled(!(workspace?.debugger.java.isActive == true || workspace?.debugger.dap.isActive == true))
+    }
+}
+
+/// Run ▸ Recent Profiles. A view of its own because listing the runs reads their folders: the rest of
+/// the menu follows the debugger, and a step must not read the disk again.
+private struct IDERecentProfilesItems: View {
+    let ref: IDEWorkspaceRef
+
+    private var workspace: IDEWorkspace? { ref.workspace }
+
+    var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDERecentProfilesItems")
+        let recent = workspace?.profiler.recentProfiles() ?? []
+        if recent.isEmpty {
+            Text("No Profiles Yet")
+        } else {
+            ForEach(recent) { profile in
+                Button("\(profile.title) · \(profile.detail)") { workspace?.openRecentProfile(profile) }
+            }
+        }
     }
 }

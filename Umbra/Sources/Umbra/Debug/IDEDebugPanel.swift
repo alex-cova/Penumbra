@@ -22,6 +22,7 @@ struct IDEDebugPanel: View {
     }
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEDebugPanel")
         if workspace.debugger.dap.presentsDebugger, !workspace.debugger.java.isActive {
             IDESwiftDebugPane()
         } else {
@@ -76,11 +77,8 @@ struct IDEDebugPanel: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(candidate.rawValue)
-                        if candidate == .console, pane != .console, session.console.hasUnread {
-                            Circle()
-                                .fill(IDEAppearance.ColorToken.accent)
-                                .frame(width: 6, height: 6)
-                                .accessibilityLabel("New output")
+                        if candidate == .console, pane != .console {
+                            IDEDebugConsoleUnreadDot(console: session.console)
                         }
                     }
                     .font(IDEAppearance.Typography.caption)
@@ -136,8 +134,6 @@ struct IDEDebugPanel: View {
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.xs)
     }
-
-    @ViewBuilder
 
     // MARK: - Frames
 
@@ -227,47 +223,12 @@ struct IDEDebugPanel: View {
         }
     }
 
-    // MARK: - Evaluate
-
     // MARK: - Console
 
     /// The program's output. It never takes focus when output arrives: the Console tab shows a dot
     /// while something new is waiting and the Debugger tab is up.
     private func consolePane(_ session: JavaDebugSession) -> some View {
-        let console = session.console
-        return VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Clear") { console.reset() }
-                    .buttonStyle(.plain)
-                    .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .disabled(console.isEmpty)
-            }
-            .padding(.horizontal, IDEAppearance.Spacing.sm)
-            .padding(.vertical, IDEAppearance.Spacing.xxs)
-            if console.isEmpty {
-                Text("The program's output appears here while it runs under the debugger.")
-                    .font(IDEAppearance.Typography.body)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                IDEDebugConsoleView(
-                    log: console,
-                    fontName: workspace.preferences.fontName,
-                    fontSize: workspace.preferences.fontSize
-                )
-            }
-            Divider()
-            Text("Read-only: the program's input is not connected.")
-                .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.vertical, 3)
-        }
-        .onAppear { console.markRead() }
-        .onChange(of: console.revision) { console.markRead() }
+        IDEDebugConsolePane(console: session.console, footnote: "Read-only: the program's input is not connected.")
     }
 }
 

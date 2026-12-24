@@ -41,7 +41,7 @@ struct IDEAgentErrorRow: View {
     @Environment(\.pinnedConversation) private var pinned
 
     private var chat: IDEAgentConversation { workspace.agent.shown(pinned) }
-    private var isNewest: Bool { !chat.isRunning && chat.entries.last?.id == entry.id }
+    private var isNewest: Bool { !chat.isRunning && chat.lastEntryID == entry.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
@@ -90,7 +90,7 @@ struct IDEAgentUserRow: View {
     private var canGoBack: Bool { chat.canRewind(to: entry) }
 
     var body: some View {
-        content
+        IDEAgentUserMessage(entry: entry)
             .onHover { isHovering = $0 }
             .overlay(alignment: .topTrailing) {
                 if canGoBack {
@@ -133,8 +133,15 @@ struct IDEAgentUserRow: View {
         .help(help)
         .accessibilityLabel(help)
     }
+}
 
-    private var content: some View {
+/// The message itself, apart from the row's hover: finding its file links looks each one up on disk,
+/// which the pointer crossing the row must not repeat.
+private struct IDEAgentUserMessage: View {
+    let entry: IDEAgentEntry
+    @Environment(IDEWorkspace.self) private var workspace
+
+    var body: some View {
         IDEAgentBubbleLayout {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 IDEAgentFileChips.text(

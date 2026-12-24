@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 
 /// The Changes file list. Its body does not read `commitMessage`. The parent passes the snapshot
 /// the list paints, and `EquatableView` skips this body when a commit-field edit leaves that
-/// snapshot unchanged.
+/// snapshot unchanged. Compare only what the rows paint: the refresh state moves twice for every
+/// saved file, and would rebuild each row for a list that did not change.
 struct IDEChangesFileList: View, Equatable {
     @Environment(IDEWorkspace.self) private var workspace
     var gitStatus: IDEGitStatusModel
@@ -14,10 +15,6 @@ struct IDEChangesFileList: View, Equatable {
     nonisolated let changes: [IDEGitChange]
     nonisolated let selectedChanges: Set<IDEGitListedChange>
     nonisolated let selectedChange: IDEGitListedChange?
-    /// Compared so a refresh-state change updates the list. The rows themselves paint `changes`.
-    nonisolated let refreshState: GitRefreshState
-    /// Compared so a busy change updates the list. Row actions still call the model directly.
-    nonisolated let isBusy: Bool
     nonisolated let listIsFocused: Bool
     var isListFocused: FocusState<Bool>.Binding
     var messageFocused: FocusState<Bool>.Binding
@@ -32,8 +29,6 @@ struct IDEChangesFileList: View, Equatable {
         lhs.changes == rhs.changes
             && lhs.selectedChanges == rhs.selectedChanges
             && lhs.selectedChange == rhs.selectedChange
-            && lhs.refreshState == rhs.refreshState
-            && lhs.isBusy == rhs.isBusy
             && lhs.listIsFocused == rhs.listIsFocused
             && lhs.showsEmptySections == rhs.showsEmptySections
     }

@@ -20,10 +20,25 @@ final class IDEProblemsStore {
     private var bySource: [String: [URL: [Diagnostic]]] = [:]
     private var staleByFile: [URL: Set<String>] = [:]
     private var reportedFiles: Set<URL> = []
+
+    /// How many problems one file has, every source counted and duplicates dropped, whatever the severity filter.
+    struct Counts: Equatable, Sendable {
+        var errors = 0
+        var warnings = 0
+        /// Information and hints.
+        var weaker = 0
+    }
+
+    /// Kept as diagnostics land and written only when a number moves, so the views that show totals
+    /// (status bar, tab strip, inspection widget) neither regroup the project nor redraw on every report.
+    private var countsByFile: [URL: Counts] = [:]
+    /// Errors and warnings only: nothing shows a project-wide count of the weaker ones.
+    private var totals = Counts()
     /// How many editor reports have landed per file, and what that count was when the agent last
     /// changed the file: a later count means the editor has analysed the agent's text.
-    private var editorReportCounts: [URL: Int] = [:]
-    private var agentEditBaselines: [URL: Int] = [:]
+    /// Not observed: every report bumps it and no view shows it.
+    @ObservationIgnored private var editorReportCounts: [URL: Int] = [:]
+    @ObservationIgnored private var agentEditBaselines: [URL: Int] = [:]
     private static let editorSource = "editor"
 
     var editorDiagnostics: [URL: [Diagnostic]] { bySource[Self.editorSource] ?? [:] }
@@ -74,11 +89,6 @@ final class IDEProblemsStore {
     /// The panel's one note: anything unavailable, else anything pending, else nothing.
     var resolutionSummary: IDEResolutionStatus { IDEResolutionStatus.summary(resolutionStatus.values) }
 
-    /// Every file with problems, ignoring the severity filter -- the basis for the badge counts.
-    private var allFiles: [ProblemFile] {
-        DiagnosticGrouping.files(from: [editorDiagnostics, compilerDiagnostics, inspectionDiagnostics, buildDiagnostics])
-    }
-
     /// Files to list, after the severity filter.
     var files: [ProblemFile] {
         DiagnosticGrouping.files(
@@ -89,24 +99,13 @@ final class IDEProblemsStore {
 
     /// Error, warning and weaker (information, hint) counts of one file across every source, ignoring
     /// the severity filter: what the editor's inspection widget shows.
-    func counts(for url: URL) -> (errors: Int, warnings: Int, weaker: Int) {
-        let key = url.standardizedFileURL
-        let buckets = [editorDiagnostics, compilerDiagnostics, inspectionDiagnostics, buildDiagnostics]
-            .map { source in source.filter { $0.key == key } }
-        let rows = DiagnosticGrouping.files(from: buckets).flatMap(\.rows)
-        return (
-            rows.filter { $0.diagnostic.severity == .error }.count,
-            rows.filter { $0.diagnostic.severity == .warning }.count,
-            rows.filter { $0.diagnostic.severity == .information || $0.diagnostic.severity == .hint }.count
-        )
+    func counts(for url: URL) -> Counts {
+        countsByFile[url.standardizedFileURL] ?? Counts()
     }
 
-    var errorCount: Int {
-        DiagnosticGrouping.counts(in: allFiles).errors + buildMessages.filter { $0.severity == .error }.count
-    }
-    var warningCount: Int {
-        DiagnosticGrouping.counts(in: allFiles).warnings + buildMessages.filter { $0.severity == .warning }.count
-    }
+    /// Error and warning totals over every file, plus the build's own messages.
+    var errorCount: Int { totals.errors + buildMessages.count { $0.severity == .error } }
+    var warningCount: Int { totals.warnings + buildMessages.count { $0.severity == .warning } }
     var isEmpty: Bool { bySource.isEmpty && staleByFile.isEmpty && buildMessages.isEmpty }
 
     var visibleBuildMessages: [GradleProblem] {
@@ -133,7 +132,7 @@ final class IDEProblemsStore {
         let own = diagnostics.filter { $0.source != Self.compilerSource && $0.source != Self.inspectionSource }
         replace(own, for: key, source: Self.editorSource)
         replace(diagnostics.filter { $0.source == Self.compilerSource }, for: key, source: Self.compilerSource)
-        reportedFiles.insert(key)
+        if !reportedFiles.contains(key) { reportedFiles.insert(key) }
         editorReportCounts[key, default: 0] += 1
     }
 
@@ -174,7 +173,7 @@ final class IDEProblemsStore {
 
     func clearEditorDiagnostics(for url: URL) {
         replace([], for: url.standardizedFileURL, source: Self.editorSource)
-        staleByFile.removeValue(forKey: url.standardizedFileURL)
+        setStaleSources([], for: url)
         reportedFiles.remove(url.standardizedFileURL)
     }
 
@@ -193,11 +192,8 @@ final class IDEProblemsStore {
     /// inflate them. An empty set clears the file's flags.
     func setStaleSources(_ sources: Set<String>, for url: URL) {
         let key = url.standardizedFileURL
-        if sources.isEmpty {
-            staleByFile.removeValue(forKey: key)
-        } else {
-            staleByFile[key] = sources
-        }
+        guard staleByFile[key] ?? [] != sources else { return }
+        staleByFile[key] = sources.isEmpty ? nil : sources
     }
 
     func staleSources(for url: URL) -> Set<String> {
@@ -216,7 +212,10 @@ final class IDEProblemsStore {
         for (url, list) in diagnostics where !list.isEmpty {
             bucket[url.standardizedFileURL, default: []].append(contentsOf: list)
         }
+        let touched = Set(bucket.keys).union((bySource[source] ?? [:]).keys)
+        guard !touched.isEmpty else { return }
         bySource[source] = bucket.isEmpty ? nil : bucket
+        updateCounts(of: touched)
     }
 
     /// Drops a file's build problems from every build source, or all build sources with no URL.
@@ -228,21 +227,61 @@ final class IDEProblemsStore {
                 replace([], for: key, source: source)
             }
         } else {
-            for source in bySource.keys where !Self.isLanguageSource(source) {
-                bySource[source] = nil
+            for source in Array(bySource.keys) where !Self.isLanguageSource(source) {
+                removeSource(source)
             }
             buildMessages = []
         }
     }
 
     func clearCompilerDiagnostics() {
-        bySource[Self.compilerSource] = nil
+        removeSource(Self.compilerSource)
+    }
+
+    private func removeSource(_ source: String) {
+        guard let bucket = bySource[source] else { return }
+        bySource[source] = nil
+        updateCounts(of: bucket.keys)
     }
 
     private func replace(_ diagnostics: [Diagnostic], for key: URL, source: String) {
+        // Every pause in typing reports again, mostly the same rows under new ids: leave those alone.
+        guard !Self.sameRows(bySource[source]?[key] ?? [], diagnostics) else { return }
         var bucket = bySource[source] ?? [:]
         bucket[key] = diagnostics.isEmpty ? nil : diagnostics
         bySource[source] = bucket.isEmpty ? nil : bucket
+        updateCounts(of: [key])
+    }
+
+    /// Equal in everything but `id`, which a provider makes afresh on every run.
+    private static func sameRows(_ lhs: [Diagnostic], _ rhs: [Diagnostic]) -> Bool {
+        lhs.elementsEqual(rhs) { old, new in
+            old.range == new.range && old.severity == new.severity && old.message == new.message
+                && old.source == new.source && old.code == new.code
+        }
+    }
+
+    private func updateCounts(of files: some Sequence<URL>) {
+        var byFile = countsByFile
+        var sum = totals
+        for file in files {
+            let old = byFile[file] ?? Counts()
+            var new = Counts()
+            // The panel's own grouping, so a badge never disagrees with the list about duplicates.
+            let sets = bySource.values.compactMap { bucket in bucket[file].map { [file: $0] } }
+            for row in DiagnosticGrouping.files(from: sets).flatMap(\.rows) {
+                switch row.diagnostic.severity {
+                case .error: new.errors += 1
+                case .warning: new.warnings += 1
+                case .information, .hint: new.weaker += 1
+                }
+            }
+            byFile[file] = new == Counts() ? nil : new
+            sum.errors += new.errors - old.errors
+            sum.warnings += new.warnings - old.warnings
+        }
+        if byFile != countsByFile { countsByFile = byFile }
+        if sum != totals { totals = sum }
     }
 
     func toggleSeverity(_ severity: DiagnosticSeverity) {

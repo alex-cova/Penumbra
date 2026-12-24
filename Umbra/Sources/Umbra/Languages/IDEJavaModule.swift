@@ -316,11 +316,11 @@ private struct IDEJavaBuildItems: View {
         Button("Reload Gradle Project", action: { workspace?.reloadProject() })
             .disabled(!(workspace?.gradle.isActive ?? false))
         Button("Show Gradle Output", action: { workspace?.showGradleOutput() })
-            .disabled(workspace?.gradle.console.lines.isEmpty ?? true)
+            .disabled(!(workspace?.gradle.consoleStatus.hasOutput ?? false))
         Button("Reload Maven Project", action: { workspace?.maven.reload() })
             .disabled(!(workspace?.maven.isActive ?? false) || (workspace?.gradle.isActive ?? false))
         Button("Show Maven Output", action: { workspace?.showMavenOutput() })
-            .disabled(workspace?.maven.console.lines.isEmpty ?? true)
+            .disabled(!(workspace?.maven.consoleStatus.hasOutput ?? false))
     }
 }
 

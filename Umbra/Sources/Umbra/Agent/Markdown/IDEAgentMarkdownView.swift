@@ -14,12 +14,37 @@ struct IDEAgentMarkdownView: View {
         let blocks = isStreaming ? IDEAgentStreamingMarkdown.parse(text) : IDEAgentMarkdown.parse(text)
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs + 2) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(for: block, isLive: isStreaming && index == blocks.count - 1)
+                IDEAgentMarkdownBlockView(
+                    block: block, isLive: isStreaming && index == blocks.count - 1, isStreaming: isStreaming
+                )
+                .equatable()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
         .environment(\.openURL, IDEAgentFileChips.openAction(workspace))
+    }
+}
+
+/// One block of a message. A streaming message is parsed again on every flush and only its last block has
+/// changed, so a block is a view of its own that is evaluated only when it differs: drawing one looks up each
+/// file its prose names on disk and builds its attributed text.
+struct IDEAgentMarkdownBlockView: View, Equatable {
+    let block: IDEAgentMarkdownBlock
+    /// The block still being written.
+    let isLive: Bool
+    /// Not read, only compared: when the message completes every block is drawn once more, so a file the
+    /// message names that was written meanwhile becomes a link.
+    let isStreaming: Bool
+    @Environment(IDEWorkspace.self) private var workspace
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.block == rhs.block && lhs.isLive == rhs.isLive && lhs.isStreaming == rhs.isStreaming
+    }
+
+    var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEAgentMarkdownBlockView")
+        content
     }
 
     /// Prose with file citations turned into links. `tint` is what paints a link; the surrounding
@@ -59,7 +84,7 @@ struct IDEAgentMarkdownView: View {
         IDEAgentFileChips.text(styled, isProjectFile: isProjectFile)
     }
 
-    @ViewBuilder private func view(for block: IDEAgentMarkdownBlock, isLive: Bool) -> some View {
+    @ViewBuilder private var content: some View {
         switch block {
         case let .heading(level, text):
             prose(text)

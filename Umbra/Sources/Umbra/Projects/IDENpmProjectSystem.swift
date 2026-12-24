@@ -34,7 +34,10 @@ final class IDENpmProjectSystem: IDEProjectSystem {
 
     private(set) var syncState: IDEProjectSyncState = .notDetected
     private(set) var runningTasks: [String] = []
-    private(set) var console = IDEProjectConsoleLog()
+    private(set) var console = IDEProjectConsoleLog() {
+        didSet { consoleStatus.follow(console) }
+    }
+    let consoleStatus = IDEProjectConsoleStatus()
     private(set) var tasks: [IDEProjectTask] = []
     private(set) var hasConfigurationChanges = false
     private(set) var isRunningTasks = false
@@ -538,7 +541,7 @@ final class IDENpmProjectSystem: IDEProjectSystem {
             guard !lines.isEmpty else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.projectGeneration == projectToken else { return }
-                for line in lines { self.console.appendProcessLine(line) }
+                self.console.appendProcessLines(lines)
             }
         }
         do {

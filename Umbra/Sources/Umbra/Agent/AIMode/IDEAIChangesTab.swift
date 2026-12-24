@@ -148,10 +148,13 @@ struct IDEAIChangesTab: View {
     private var changesModel: IDEAIChangesModel { thisTurn ? turnChanges : workspace.aiMode.changes }
 
     var body: some View {
-        let entries = conversation.entries
-        let files = IDEAIChangedFiles.summarize(entries, live: conversation.liveChanges, thisTurn: thisTurn)
+        let _ = IDEBodyDiagnostics.note("IDEAIChangesTab")
+        // Not `entries`: this tab stays open beside a chat whose answer is streaming.
+        let changes = conversation.transcriptChanges
+        let cards = thisTurn ? Array(changes.cards.suffix(changes.turnCardCount)) : changes.cards
+        let files = IDEAIChangedFiles.summarize(cards, live: conversation.liveChanges)
         let listed = Set(files.map(\.path))
-        let pending = IDEAIChangedFiles.pendingPaths(in: entries, isRunning: conversation.isRunning).filter { !listed.contains($0) }
+        let pending = conversation.isRunning ? changes.turnEditedPaths.filter { !listed.contains($0) } : []
         VStack(spacing: 0) {
             IDEAgentWorkerReviewButton(agent: workspace.agent, chat: conversation)
             Picker("Show changes from", selection: $thisTurn) {
@@ -161,7 +164,7 @@ struct IDEAIChangesTab: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(IDEAppearance.Spacing.sm)
-            if conversation.changeScanLimited || entries.last(where: { $0.kind == .changes })?.changeScanLimited == true {
+            if conversation.changeScanLimited || changes.cards.last?.changeScanLimited == true {
                 Text("File scan has limited coverage. Large, binary, and unreadable files may be missing.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)

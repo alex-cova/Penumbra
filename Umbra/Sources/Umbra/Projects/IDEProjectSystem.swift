@@ -144,6 +144,8 @@ protocol IDEProjectSystem: AnyObject {
     var runningTasks: [String] { get }
     /// Output of the latest sync or task run.
     var console: IDEProjectConsoleLog { get }
+    /// What the chrome asks about `console` (is there output, when did it start), without following every line.
+    var consoleStatus: IDEProjectConsoleStatus { get }
     /// The tasks of the synced model, root project first; empty before a sync.
     var tasks: [IDEProjectTask] { get }
     /// Standardized paths of the source directories of the synced model; empty before a sync.
@@ -191,7 +193,10 @@ extension IDEProjectSystem {
     func filesDidChange(_: Set<String>) {}
     func toolbarItems(for workspace: IDEWorkspace) -> [IDEToolbarItem] { [] }
     var consoleTab: IDEBottomPanelTab? { nil }
-    var showsConsole: Bool { isActive && (isBusy || !console.lines.isEmpty) }
+    /// Correct for any system, but it reads `console`, so its readers follow every line. A system that streams
+    /// output keeps one status and updates it when `console` changes, as the shipped ones do.
+    var consoleStatus: IDEProjectConsoleStatus { IDEProjectConsoleStatus(following: console) }
+    var showsConsole: Bool { isActive && (isBusy || consoleStatus.hasOutput) }
     func loadDiagram(
         _: IDEDiagramRequest, settings _: IDEDiagramSettings, workspace _: IDEWorkspace
     ) async -> IDEDiagramLoad? { nil }

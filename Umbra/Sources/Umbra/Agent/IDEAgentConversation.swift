@@ -22,14 +22,23 @@ final class IDEAgentConversation: Identifiable {
     /// What the panel's own body needs to know about the transcript. `entries` changes on every streamed flush
     /// (the newest message grows), and a view that reads it is evaluated again each time; these change only when
     /// an entry is added, removed or replaced, and `noteEntriesShape` writes each only when it differs, because
-    /// an `@Observable` write notifies even for the same value. Views that draw the text read `entries`.
+    /// a write is what evaluates their readers again. Views that draw the text read `entries`.
     private(set) var entryCount = 0
     private var firstPromptTitle: String?
     private(set) var lastEntryID: UUID?
     /// Whether any entry is a command tool's call (`IDEAgentTranscriptRows.isCommandTool`), for the header's button.
     private(set) var hasCommandEntries = false
 
+    /// The change cards and the latest reply's first lines (`IDEAgentTranscriptChanges`), for views beside the
+    /// transcript. Written only when it differs.
+    private(set) var transcriptChanges = IDEAgentTranscriptChanges()
+    /// Which files the transcript's edits name, shared with the rows (`IDEAgentTranscriptRows.make`).
+    @ObservationIgnored let editedPaths = IDEAgentEditedPaths()
+
     private func noteEntriesShape() {
+        let entries = entries
+        let changes = IDEAgentTranscriptChanges.make(entries, paths: editedPaths)
+        if changes != transcriptChanges { transcriptChanges = changes }
         let count = entries.count
         let lastID = entries.last?.id
         guard count != entryCount || lastID != lastEntryID else {
@@ -39,6 +48,7 @@ final class IDEAgentConversation: Identifiable {
         if firstPromptTitle != promptTitle { firstPromptTitle = promptTitle }
         entryCount = count
         lastEntryID = lastID
+        editedPaths.trim(toEntryCount: count)
         let hasCommands = entries.contains { entry in
             if case .toolCall(let name) = entry.kind { IDEAgentTranscriptRows.isCommandTool(name) } else { false }
         }
@@ -2199,7 +2209,7 @@ final class IDEAgentConversation: Identifiable {
         fileClaims?.release(tab: id)
     }
 
-    var isEmpty: Bool { entries.isEmpty && pendingLoadID == nil }
+    var isEmpty: Bool { entryCount == 0 && pendingLoadID == nil }
 
     private static let maxTitleLength = 36
 

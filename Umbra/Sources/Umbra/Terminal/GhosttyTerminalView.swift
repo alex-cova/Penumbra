@@ -101,7 +101,10 @@ final class GhosttyTerminalView: NSView {
         mirrorsOutput = mirror
     }
 
+    /// Called on every SwiftUI update of the panel (a tab's title is enough), for every mounted tab. The same
+    /// font again keeps the shaped fonts and the pixels already drawn.
     func applyFont(_ newFont: NSFont) {
+        guard newFont != font else { return }
         font = newFont
         rebuildFonts()
         relayout()
@@ -382,7 +385,11 @@ final class GhosttyTerminalView: NSView {
         relayout()
     }
 
+    /// How often the fonts were rebuilt, for tests.
+    private(set) var fontRebuildCount = 0
+
     private func rebuildFonts() {
+        fontRebuildCount += 1
         baseCTFont = CTFontCreateWithName(font.fontName as CFString, font.pointSize, nil)
         styledFonts.removeAll()
     }
@@ -659,9 +666,14 @@ final class GhosttyTerminalView: NSView {
 
     private func ensureBlinkTimer() {
         guard blinkTimer == nil else { return }
-        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.53, repeats: true) { [weak self] _ in
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.53, repeats: true) { [weak self] timer in
+            // The run loop owns the timer, so a closed terminal would leave it ticking for good.
+            guard let self else {
+                timer.invalidate()
+                return
+            }
             MainActor.assumeIsolated {
-                guard let self, self.lastCursorBlinking, self.window?.firstResponder == self else { return }
+                guard self.lastCursorBlinking, self.window?.firstResponder == self else { return }
                 self.blinkPhaseOn.toggle()
                 self.needsDisplay = true
             }

@@ -14,6 +14,7 @@ struct IDESwiftDebugPane: View {
     }
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDESwiftDebugPane")
         let session = workspace.debugger.dap
         VStack(spacing: 0) {
             toolbar(session)
@@ -34,7 +35,7 @@ struct IDESwiftDebugPane: View {
                     Splitter.rule()
                 }
             case .console:
-                consolePane(session)
+                IDEDebugConsolePane(console: session.console)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -217,35 +218,5 @@ struct IDESwiftDebugPane: View {
                 }
             }
         }
-    }
-
-    private func consolePane(_ session: DAPDebugSession) -> some View {
-        let console = session.console
-        return VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Clear") { console.reset() }
-                    .buttonStyle(.plain)
-                    .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .disabled(console.isEmpty)
-            }
-            .padding(.horizontal, IDEAppearance.Spacing.sm)
-            .padding(.vertical, IDEAppearance.Spacing.xxs)
-            if console.isEmpty {
-                Text("The program's output appears here while it runs under the debugger.")
-                    .font(IDEAppearance.Typography.body)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                IDEDebugConsoleView(
-                    log: console,
-                    fontName: workspace.preferences.fontName,
-                    fontSize: workspace.preferences.fontSize
-                )
-            }
-        }
-        .onAppear { console.markRead() }
-        .onChange(of: console.revision) { console.markRead() }
     }
 }

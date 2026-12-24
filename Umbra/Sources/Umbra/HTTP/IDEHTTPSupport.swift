@@ -28,7 +28,15 @@ final class IDEHTTPSupport {
     let environments = HTTPEnvironmentStore()
     /// Last response of each `# @name` request in this window.
     let namedResponses = HTTPNamedResponseStore()
-    private(set) var responseLog = HTTPResponseLog()
+    private(set) var responseLog = HTTPResponseLog() {
+        didSet {
+            let hasLines = !responseLog.lines.isEmpty
+            if hasResponseLines != hasLines { hasResponseLines = hasLines }
+        }
+    }
+    /// Whether the log has anything to show. The menu bar and the tab strip ask this; reading `responseLog`
+    /// there would evaluate them again for every event of a stream.
+    private(set) var hasResponseLines = false
     /// Last 20 sends in this window. Restoring one puts it back in the log.
     private(set) var sendHistory: [HTTPSendHistoryEntry] = []
     private(set) var isSending = false

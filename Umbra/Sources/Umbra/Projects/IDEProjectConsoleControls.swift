@@ -16,7 +16,7 @@ struct IDEProjectConsoleControls: View {
             } else {
                 button("arrow.clockwise", help: "Reload \(system.displayName) Project", action: system.reload)
             }
-            if system.console.sessionLog == nil {
+            if !system.consoleStatus.hasSessionLog {
                 button("doc.on.doc", help: "Copy \(system.displayName) Output", action: copyOutput)
             }
         }
@@ -28,13 +28,13 @@ struct IDEProjectConsoleControls: View {
 
     @ViewBuilder
     private var elapsedTime: some View {
-        let console = system.console
-        if let startedAt = console.startedAt {
+        let status = system.consoleStatus
+        if let startedAt = status.startedAt {
             if system.isBusy {
                 TimelineView(.periodic(from: startedAt, by: 1)) { context in
                     elapsedLabel(context.date.timeIntervalSince(startedAt))
                 }
-            } else if let finishedAt = console.finishedAt {
+            } else if let finishedAt = status.finishedAt {
                 elapsedLabel(finishedAt.timeIntervalSince(startedAt))
             }
         }

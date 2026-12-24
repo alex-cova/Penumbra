@@ -104,6 +104,21 @@ final class IDEAIChatTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(controller.selected.entries.contains { $0.canRetry && $0.kind == .error && $0.text.isEmpty })
     }
 
+    /// The header and the list read these instead of the messages, which change with every streamed flush.
+    func testTheTitleAndEmptinessFollowTheMessages() async throws {
+        let controller = makeController([MockLLMClient(turns: [.text("An answer")])])
+        controller.choose(claude)
+        XCTAssertTrue(controller.selected.isEmpty)
+        XCTAssertEqual(controller.selected.title, "New chat")
+
+        await send(controller, "\n  What is rounding?\nTell me.")
+        XCTAssertFalse(controller.selected.isEmpty)
+        XCTAssertEqual(controller.selected.title, "What is rounding?")
+
+        controller.selected.appendNotice("A notice")
+        XCTAssertEqual(controller.selected.title, "What is rounding?")
+    }
+
     func testAConfigurationProblemIsShownAsAnErrorAndEndsTheRun() async throws {
         let settings = makeSettings()
         let controller = IDEAIChatController(

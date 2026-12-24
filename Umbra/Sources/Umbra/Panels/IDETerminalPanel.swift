@@ -530,7 +530,9 @@ private struct IDETerminalHostRepresentable: NSViewRepresentable {
         view.feedOutput(takeAgentFeed())
     }
 
-    func dismantleNSView(_ nsView: IDETerminalHostView, coordinator: Coordinator) {
+    /// `static`, as `NSViewRepresentable` declares it: an instance method of this name is never called, and the
+    /// shell of a view SwiftUI drops would run on with nothing showing it.
+    static func dismantleNSView(_ nsView: IDETerminalHostView, coordinator: Coordinator) {
         nsView.terminateProcess()
     }
 
@@ -571,7 +573,7 @@ struct IDETerminalPanel: View {
                 } else if let controls = workspace.languageModuleBottomTabs()
                     .first(where: { $0.tab == workspace.bottomPanel.selectedTab })?.controls {
                     // A language module's tab brings its own header controls.
-                    controls(workspace)
+                    IDEBottomTabContributionView(build: controls)
                 } else if !workspace.bottomTabs.isSelected(.docker) {
                     IDEIconButton(systemImage: "arrow.clockwise", help: "Restart shell") {
                         workspace.terminal.restartTerminal()
@@ -632,7 +634,7 @@ struct IDETerminalPanel: View {
                 // The language modules' tabs (Run, Gradle, HTTP, hierarchies, tests, debugger).
                 ForEach(workspace.languageModuleBottomTabs(), id: \.tab) { contribution in
                     let isSelected = workspace.bottomPanel.selectedTab == contribution.tab
-                    contribution.content(workspace)
+                    IDEBottomTabContributionView(build: contribution.content)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .opacity(isSelected ? 1 : 0)
                         .allowsHitTesting(isSelected)
@@ -644,6 +646,19 @@ struct IDETerminalPanel: View {
         }
         .background(IDEAppearance.ColorToken.panel)
         .onExitCommand { workspace.terminal.hideTerminal() }
+    }
+}
+
+/// Draws one part of a module's tab in a body of its own. The contribution's closures read what the tab shows
+/// (a console's log, a tree), and called from the panel's body those reads would be the panel's: every batch
+/// of build output would evaluate the terminals, Problems and History along with the console.
+struct IDEBottomTabContributionView: View {
+    let build: @MainActor (IDEWorkspace) -> AnyView
+    @Environment(IDEWorkspace.self) private var workspace
+
+    var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEBottomTabContributionView")
+        build(workspace)
     }
 }
 

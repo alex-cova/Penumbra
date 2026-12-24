@@ -25,6 +25,16 @@ protocol IDEProfilerHost: IDEProjectRoot, IDEProblemReporting, IDEEditorNavigati
     func refreshAnnotationColumns()
 }
 
+/// Moves whenever the profiled runs on disk change. Shared, because every window on a project lists the same folder.
+@MainActor
+@Observable
+final class IDEProfiledRuns {
+    static let shared = IDEProfiledRuns()
+    private(set) var revision = 0
+
+    func didChange() { revision += 1 }
+}
+
 /// One window's profiler: the open profile sessions, the editor line hints that follow the tab the
 /// user last touched, baselines to compare with, recent runs and what a frame opens.
 ///
@@ -270,8 +280,10 @@ final class IDEProfilerController {
 
     // MARK: - Recent profiles
 
-    /// This project's newest profiled runs (Run ▸ Recent Profiles).
+    /// This project's newest profiled runs (Run ▸ Recent Profiles). Reads their folders, so a view
+    /// calls it from a body of its own; ``IDEProfiledRuns`` tells that body when to ask again.
     func recentProfiles(limit: Int = 10) -> [JavaRecentProfile] {
+        _ = IDEProfiledRuns.shared.revision
         guard let root = host?.projectRootURL else {
             return []
         }
@@ -282,6 +294,7 @@ final class IDEProfilerController {
 
     func deleteRecentProfile(_ profile: JavaRecentProfile) {
         IDEJavaRunProvider.artifacts.delete(profile.run)
+        IDEProfiledRuns.shared.didChange()
     }
 
     // MARK: - A frame's source

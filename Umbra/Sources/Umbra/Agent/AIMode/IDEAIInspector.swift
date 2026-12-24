@@ -103,7 +103,7 @@ struct IDEAIInspector: View {
         switch tab {
         case .changes:
             let selected = (project ?? workspace).agent.shown(pinned)
-            let count = IDEAIChangedFiles.summarize(selected.entries, live: selected.liveChanges).filter { !$0.isReverted }.count
+            let count = IDEAIChangedFiles.summarize(selected.transcriptChanges.cards, live: selected.liveChanges).filter { !$0.isReverted }.count
             return count > 0 ? "\(count)" : nil
         case .plan:
             let todos = (project ?? workspace).agent.shown(pinned).todos

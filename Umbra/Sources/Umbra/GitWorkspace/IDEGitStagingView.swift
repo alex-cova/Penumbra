@@ -36,8 +36,6 @@ struct IDEGitStagingView: View {
                     changes: gitStatus.changes,
                     selectedChanges: gitStatus.selectedChanges,
                     selectedChange: gitStatus.selectedChange,
-                    refreshState: gitStatus.refreshState,
-                    isBusy: gitStatus.isBusy,
                     listIsFocused: isListFocused,
                     isListFocused: $isListFocused,
                     messageFocused: $messageFocused,

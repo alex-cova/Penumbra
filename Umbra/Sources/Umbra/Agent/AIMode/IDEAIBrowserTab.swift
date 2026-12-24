@@ -21,14 +21,25 @@ struct IDEAIBrowserTab: View {
     }
 }
 
+/// Shows `content` with the local servers the chat started, when there are any. It reads the transcript, which
+/// changes while an answer streams, so it is apart from the page, its toolbar and the address being typed.
+private struct IDEAIBrowserServers<Content: View>: View {
+    @ViewBuilder let content: ([URL]) -> Content
+    @Environment(IDEWorkspace.self) private var workspace
+    @State private var finder = IDEAIBrowserServerFinder()
+
+    var body: some View {
+        let servers = finder.servers(in: workspace.agent.selected.entries)
+        if !servers.isEmpty { content(servers) }
+    }
+}
+
 private struct IDEAIBrowserContent: View {
     @Bindable var model: IDEAIBrowserModel
     @Environment(IDEWorkspace.self) private var workspace
     @State private var address = ""
     @FocusState private var isAddressFocused: Bool
     @State private var addressShortcutMonitor: Any?
-
-    private var servers: [URL] { IDEAIBrowserAddress.localServers(in: workspace.agent.selected.entries) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -138,7 +149,7 @@ private struct IDEAIBrowserContent: View {
                 isActive: model.isPicking,
                 isDisabled: !model.hasStarted
             ) { model.setPicking(!model.isPicking) }
-            if !servers.isEmpty {
+            IDEAIBrowserServers { servers in
                 IDEIconMenu(systemImage: "server.rack", help: "Local servers this chat started") {
                     ForEach(servers, id: \.self) { url in
                         Button(url.absoluteString) { open(url) }
@@ -279,7 +290,7 @@ private struct IDEAIBrowserContent: View {
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if !servers.isEmpty {
+            IDEAIBrowserServers { servers in
                 VStack(spacing: IDEAppearance.Spacing.xs) {
                     Text("Local servers in this chat")
                         .font(IDEAppearance.Typography.caption)

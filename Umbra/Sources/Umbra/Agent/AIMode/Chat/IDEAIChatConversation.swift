@@ -12,7 +12,24 @@ final class IDEAIChatConversation: Identifiable {
     let id = UUID()
     /// The saved conversation's identity; changes when the chat is emptied or another is loaded.
     private(set) var conversationID = UUID()
-    private(set) var entries: [IDEAgentEntry] = []
+    private(set) var entries: [IDEAgentEntry] = [] {
+        didSet { noteEntriesShape() }
+    }
+    /// What the views around the transcript need to know about it. `entries` changes on every streamed flush;
+    /// these change only when a message is added or removed. Only the transcript reads `entries`.
+    private(set) var isEmpty = true
+    private var firstPromptTitle: String?
+    @ObservationIgnored private var notedShape: (count: Int, last: UUID?) = (0, nil)
+
+    private func noteEntriesShape() {
+        let shape = (count: entries.count, last: entries.last?.id)
+        guard shape != notedShape else { return }
+        notedShape = shape
+        if isEmpty != (shape.count == 0) { isEmpty = shape.count == 0 }
+        let title = Self.title(from: entries)
+        if firstPromptTitle != title { firstPromptTitle = title }
+    }
+
     var draft = ""
     /// This chat's model. `nil` until one is set; `effectiveChoice` falls back to the default.
     var modelChoice: IDEAIModelChoice?
@@ -66,15 +83,19 @@ final class IDEAIChatConversation: Identifiable {
     // MARK: - State
 
     var effectiveChoice: IDEAIModelChoice { modelChoice ?? defaultChoice() }
-    var isEmpty: Bool { entries.isEmpty }
 
     var title: String {
         if let customTitle, !customTitle.isEmpty { return customTitle }
+        return firstPromptTitle ?? "New chat"
+    }
+
+    /// The first line with text among the user's messages.
+    private static func title(from entries: [IDEAgentEntry]) -> String? {
         for entry in entries where entry.kind == .user {
             let line = entry.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
             if !line.isEmpty { return line.count > 60 ? String(line.prefix(60)) + "…" : line }
         }
-        return "New chat"
+        return nil
     }
 
     /// Whether what this chat sends may leave the Mac: the endpoint was accepted, or it runs here.

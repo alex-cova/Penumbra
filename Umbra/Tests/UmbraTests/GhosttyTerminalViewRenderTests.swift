@@ -43,6 +43,20 @@ final class GhosttyTerminalViewRenderTests: XCTestCase {
         XCTAssertGreaterThan(nonBackgroundPixels(in: view), 10, "drawn glyphs must differ from the background")
     }
 
+    /// The panel applies the font to every mounted terminal on each SwiftUI update, so the same font must cost
+    /// nothing, and a different one must still take effect.
+    func testApplyingTheSameFontAgainKeepsTheBuiltFonts() {
+        let view = makeView()
+        let built = view.fontRebuildCount
+        let cell = view.gridLayout.cellWidth
+        for _ in 0..<50 { view.applyFont(.monospacedSystemFont(ofSize: 12, weight: .regular)) }
+        XCTAssertEqual(view.fontRebuildCount, built)
+
+        view.applyFont(.monospacedSystemFont(ofSize: 18, weight: .regular))
+        XCTAssertEqual(view.fontRebuildCount, built + 1)
+        XCTAssertGreaterThan(view.gridLayout.cellWidth, cell)
+    }
+
     func testEmptyScreenDrawsBackgroundOnly() {
         let view = makeView()
         XCTAssertEqual(nonBackgroundPixels(in: view), 0, "cursor is hidden on a fresh terminal (no position)")
