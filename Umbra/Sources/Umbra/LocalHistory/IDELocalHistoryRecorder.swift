@@ -67,14 +67,14 @@ final class IDELocalHistoryRecorder {
         }
     }
 
-    /// Something else changed these files on disk (git, another tool). Only a file that already has
+    /// Something else changed or deleted these files on disk (git, another tool). Only a file that already has
     /// history is looked at, so a build writing thousands of files is not read, and at most `limit` per batch.
     func recordExternalChanges(_ paths: Set<String>, limit: Int = 40) {
         guard store != nil else { return }
         for path in paths.sorted().prefix(limit) {
             let url = URL(fileURLWithPath: path)
             guard relativePath(of: url) != nil else { continue }
-            record(url) { store, relative, text in
+            record(url, recordsDeletion: true) { store, relative, text in
                 guard await store.hasHistory(forPath: relative) else { return false }
                 return await store.record(path: relative, text: text, source: .external) != nil
             }
@@ -82,26 +82,26 @@ final class IDELocalHistoryRecorder {
     }
 
     /// Reads `url` off the main thread and hands the text to `body`; bumps `revision` if `body` says something was recorded.
-    private func record(_ url: URL, _ body: @escaping @Sendable (IDELocalHistoryStore, String, String?) async -> Bool) {
+    /// A file that is gone reaches `body` as `nil` only with `recordsDeletion`; one that cannot be read never does.
+    private func record(
+        _ url: URL, recordsDeletion: Bool = false,
+        _ body: @escaping @Sendable (IDELocalHistoryStore, String, String?) async -> Bool
+    ) {
         guard let store, let path = relativePath(of: url) else { return }
         Task { [weak self] in
-            let text = await Task.detached(priority: .utility) { () -> String? in
-                guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-                      let size = attributes[.size] as? Int, size <= IDELocalHistoryStore.maxFileBytes
-                else { return nil }
-                return try? String(contentsOf: url, encoding: .utf8)
+            let (text, isGone) = await Task.detached(priority: .utility) { () -> (String?, Bool) in
+                do {
+                    let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+                    guard let size = attributes[.size] as? Int, size <= IDELocalHistoryStore.maxFileBytes else { return (nil, false) }
+                    return (try? String(contentsOf: url, encoding: .utf8), false)
+                } catch CocoaError.fileReadNoSuchFile {
+                    return (nil, true)
+                } catch {
+                    return (nil, false)
+                }
             }.value
-            // An unreadable file (binary, gone) is not a revision; a vanished one is recorded by `recordDeleted`.
-            guard let text else { return }
+            guard text != nil || (isGone && recordsDeletion) else { return }
             if await body(store, path, text) { self?.revision += 1 }
-        }
-    }
-
-    /// A file was deleted.
-    func recordDeleted(_ url: URL, source: IDELocalHistorySource) {
-        guard let store, let path = relativePath(of: url) else { return }
-        Task { [weak self] in
-            if await store.record(path: path, text: nil, source: source) != nil { self?.revision += 1 }
         }
     }
 
