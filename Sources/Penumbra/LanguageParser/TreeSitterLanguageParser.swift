@@ -92,7 +92,9 @@ public actor TreeSitterLanguageParser: LanguageParser {
         return extraction
     }
 
-    public func forget(_ documentID: DocumentID) {
+    /// `async` on purpose: async callers holding this type prefer an `async` overload, so a synchronous
+    /// method would lose to the protocol's empty default and forget nothing.
+    public func forget(_ documentID: DocumentID) async {
         remove(documentID)
     }
 
