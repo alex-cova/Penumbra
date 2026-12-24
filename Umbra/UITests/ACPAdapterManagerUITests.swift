@@ -214,7 +214,8 @@ final class ACPAdapterManagerUITests: XCTestCase {
         // The card's file list starts closed.
         let files = ui.wait(ACPUIID.changes, timeout: 15).disclosureTriangles.firstMatch
         XCTAssertTrue(files.waitForExistence(timeout: 5), "the changes card has no Files disclosure")
-        files.click()
+        // The element spans the label too, and only the triangle at its leading edge opens the list.
+        files.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 6, dy: 0)).click()
         let change = ui.wait(ACPUIID.change("note.txt"), timeout: 15)
         XCTAssertEqual(change.label, "Show changes in note.txt")
         change.click()
