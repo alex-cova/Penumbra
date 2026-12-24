@@ -174,10 +174,7 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
         guard let http = response as? HTTPURLResponse else {
             throw ACPError.agentError(JSONRPCError(code: -32_000, message: "The MCP server's response was not HTTP."))
         }
-        var headers: [String: String] = [:]
-        for (name, value) in http.allHeaderFields {
-            if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
-        }
+        let headers = http.lowercasedHeaderFields
         if data.count > Self.maxBodyBytes {
             throw ACPError.agentError(JSONRPCError(code: -32_000, message: "The MCP server sent more than \(Self.maxBodyBytes) bytes."))
         }

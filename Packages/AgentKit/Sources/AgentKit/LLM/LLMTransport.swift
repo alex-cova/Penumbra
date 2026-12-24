@@ -55,10 +55,6 @@ public struct URLSessionTransport: LLMTransport {
         guard let http = response as? HTTPURLResponse else {
             throw LLMError.malformedEvent("The response was not HTTP.")
         }
-        var headers: [String: String] = [:]
-        for (name, value) in http.allHeaderFields {
-            if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
-        }
         // `AsyncLineSequence` drops empty lines, which is fine: each `data:` line is one event.
         let lines = AsyncThrowingStream<String, Error> { continuation in
             let task = Task {
@@ -72,6 +68,17 @@ public struct URLSessionTransport: LLMTransport {
             // Cancelling the task ends the byte loop, which closes the connection.
             continuation.onTermination = { _ in task.cancel() }
         }
-        return LLMHTTPResponse(status: http.statusCode, headers: headers, lines: lines)
+        return LLMHTTPResponse(status: http.statusCode, headers: http.lowercasedHeaderFields, lines: lines)
+    }
+}
+
+extension HTTPURLResponse {
+    /// The header fields with lowercased names, so a lookup does not depend on the server's spelling.
+    var lowercasedHeaderFields: [String: String] {
+        var headers: [String: String] = [:]
+        for (name, value) in allHeaderFields {
+            if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
+        }
+        return headers
     }
 }

@@ -254,11 +254,7 @@ struct PinnedHostTransport: LLMTransport, @unchecked Sendable {
         guard let http = response as? HTTPURLResponse else {
             throw WebSearchError.unreadable
         }
-        var headers: [String: String] = [:]
-        for (name, value) in http.allHeaderFields {
-            if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
-        }
-        return (http.statusCode, headers, data)
+        return (http.statusCode, http.lowercasedHeaderFields, data)
     }
 
     func fetch(_ request: URLRequest) async throws -> (status: Int, data: Data) {

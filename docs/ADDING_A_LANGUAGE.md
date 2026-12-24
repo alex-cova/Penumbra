@@ -56,7 +56,7 @@ Build and run Umbra (`swift run Umbra`), open a file of the new type, and check:
 
 ### 1.4 Tests
 
-- Add your extensions to the table in `Tests/PenumbraTests/LanguageMappingCompatibilityTests.swift` (extensions, fence tags, grammar identifiers) and the Set Syntax list there. The test is written out by hand on purpose so that a mapping cannot change silently.
+- Add your extensions to the table in `Umbra/Tests/UmbraTests/LanguageMappingCompatibilityTests.swift` (extensions, fence tags, grammar identifiers) and the Set Syntax list there. The test is written out by hand on purpose so that a mapping cannot change silently.
 - Grammar resolves: `Tests/PenumbraTests/BundledLanguagesTests.swift`, `LanguagePackTests.swift`.
 - Surround: `SurroundTemplateTests.swift` if you touched it.
 

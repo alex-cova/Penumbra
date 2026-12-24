@@ -1184,10 +1184,6 @@ final class JavaDataFlowAnalyzer {
         return context.tree.declarationCache.callContract(forCallAt: name.startByte)
     }
 
-    private func argumentNodes(of call: SyntaxNode) -> [SyntaxNode] {
-        call.child(byFieldName: "arguments")?.namedChildren.filter { !$0.isComment } ?? []
-    }
-
     private func contractKey(of argument: SyntaxNode) -> Int? {
         let inner = argument.unparenthesized
         return isLocalIdentifier(inner) ?? fieldKey(of: inner)

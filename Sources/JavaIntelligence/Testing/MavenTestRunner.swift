@@ -28,7 +28,7 @@ public enum MavenTestRunner {
         model: MavenProjectModel,
         debug: Bool = false
     ) -> MavenTestCommand? {
-        let taskPath = primaryTaskPath(scope)
+        let taskPath = scope.taskPath
         let wholeReactor = taskPath == "test"
         let modulePath = modulePath(forTask: taskPath)
         let modules = wholeReactor ? model.modules : model.modules.filter { $0.path == modulePath }
@@ -62,15 +62,6 @@ public enum MavenTestRunner {
             return "\(method.className)#\(method.methodName)"
         case .tests(_, let filters):
             return pattern(filters)
-        }
-    }
-
-    private static func primaryTaskPath(_ scope: JavaTestRunScope) -> String {
-        switch scope {
-        case .allInModule(let taskPath): return taskPath
-        case .testClass(let testClass): return testClass.gradleTaskPath
-        case .testMethod(_, let taskPath): return taskPath
-        case .tests(let taskPath, _): return taskPath
         }
     }
 

@@ -122,7 +122,7 @@ changes add one forward scan of an identifier's length per statement-site reques
 - **Not held out.** *Superseded by the held-out evaluation below.*
 - **R@1 is capped by the oracle.** Field 43%, method 53%, type 45%: the remaining misses are mostly equally valid
   siblings (`toLowerCase` vs `trim`, `getAsInt` vs `getAsNumber`). Usage statistics help types and imports; there are
-  no member statistics (a deliberate earlier decision, `docs/audit/findings/F18-ranking-statistics.md`).
+  no member statistics (a deliberate earlier decision).
 - **Statistics are optimistic here**: the harness's counts include the file under test, as the app's name index does.
 - **Not built**: ranking a not-yet-imported type the current file already mentions; an expected type for `var`
   initializers; tie-break between enum constants (`BOOLEAN` before `BEGIN_ARRAY`: shorter label wins); generic-argument
