@@ -1,0 +1,44 @@
+# Trial fix for docs/overnight/regression-prevention/REPORT.md D-1 to D-4. Not applied: production code.
+--- a/Packages/DatabaseKit/Sources/DatabaseKit/SQLite/SQLiteSession.swift
++++ b/Packages/DatabaseKit/Sources/DatabaseKit/SQLite/SQLiteSession.swift
+@@ -56,7 +56,13 @@
+     /// The open handle. Only call on the owning session's executor.
+     var raw: OpaquePointer? { lock.withLock { pointer } }
+ 
++    private let cancelRequested = NSLock()
++    nonisolated(unsafe) private var cancelled = false
++    var isCancelled: Bool { cancelRequested.withLock { cancelled } }
++    func beginStatement() { cancelRequested.withLock { cancelled = false } }
++
+     func interrupt() {
++        cancelRequested.withLock { cancelled = true }
+         lock.withLock {
+             if let pointer { sqlite3_interrupt(pointer) }
+         }
+@@ -301,6 +307,7 @@
+             throw DatabaseError.executionFailed("Query is empty")
+         }
+         isRunning = true
++        handle.beginStatement()
+         defer { isRunning = false }
+         let wrapped = readOnly || executeOptions.forceReadOnly
+         let start = ContinuousClock.now
+@@ -312,7 +319,7 @@
+         defer { if wrapped { removeAuthorizer() } }
+ 
+         do {
+-            var summary = try await step(sql, parameters: parameters, into: store, requireReadOnly: wrapped)
++            var summary = try await withTaskCancellationHandler { try await step(sql, parameters: parameters, into: store, requireReadOnly: wrapped) } onCancel: { handle.interrupt() }
+             summary.duration = ContinuousClock.now - start
+             updateTransactionState()
+             return summary
+@@ -388,7 +395,9 @@
+         batch.reserveCapacity(256)
+         var stopped = false
+         loop: while true {
++            if handle.isCancelled { throw DatabaseServerError(message: "interrupted", code: "SQLITE_INTERRUPT") }
+             let code = sqlite3_step(statement)
++            if code != SQLITE_ROW, code != SQLITE_DONE, handle.isCancelled { throw DatabaseServerError(message: "interrupted", code: "SQLITE_INTERRUPT") }
+             switch code {
+             case SQLITE_ROW:
+                 batch.append((0..<columnCount).map { value(statement, $0) })

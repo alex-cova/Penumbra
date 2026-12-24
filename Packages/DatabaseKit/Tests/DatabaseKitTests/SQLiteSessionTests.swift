@@ -358,33 +358,49 @@ struct SQLiteCancellationAndConcurrencyTests {
         await session.close()
     }
 
-    @Test func cancellingTheTaskInterruptsTheStatement() async throws {
+    /// `cancelRunning` is what Cancel in the console calls. It must not queue behind the statement it stops.
+    @Test func cancelRunningStopsAStatementThatHoldsTheSession() async throws {
         let session = try await SQLiteSession.open(SQLiteOpenOptions(location: .memory))
-        let task = Task {
-            try await rows(session, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c")
-        }
-        try await Task.sleep(for: .milliseconds(300))
-        // `cancelRunning` is an actor call, so it must not be blocked behind the running statement
-        // for longer than the statement's next suspension; the nonisolated interrupt is the path
-        // that works regardless. Both end the statement.
-        session.interrupt()
-        _ = try await task.value
+        let (statement, store) = endlessRows(session)
+        try await waitForRows(store)
+        session.cancelRunning()
+        let summary = try await statement.value
+        #expect(summary.wasCancelled)
+        #expect(summary.rowCount > 0, "the rows read before the cancel are kept")
+        #expect(try await rows(session, "SELECT 1").rows[0][0] == .int(1))
         await session.close()
     }
 
+    /// Closes once the statement is stepping. A close or a cancel that comes before that is lost today: see
+    /// `SQLiteKnownDefectTests`.
     @Test func closingWhileAnInterruptIsInFlightNeverTouchesAFreedHandle() async throws {
         for _ in 0..<30 {
             let session = try await SQLiteSession.open(SQLiteOpenOptions(location: .memory))
-            let task = Task {
-                try? await rows(session, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c")
-            }
-            try await Task.sleep(for: .milliseconds(5))
+            let (statement, store) = endlessRows(session)
+            try await waitForRows(store)
             async let closing: Void = session.close()
             session.interrupt()
             session.interrupt()
             await closing
-            _ = await task.value
+            // It ends, however it words it: `SQLiteKnownDefectTests` has the wrong error a close can give.
+            if case .success(let summary) = await statement.result { #expect(summary.wasCancelled) }
             session.interrupt()  // after close: must be a harmless no-op
+            await #expect(throws: DatabaseError.self) { try await rows(session, "SELECT 1") }
+        }
+    }
+
+    /// A query that never ends by itself and hands its rows over as it goes, so a test can tell that it runs.
+    private func endlessRows(_ session: SQLiteSession) -> (statement: Task<ExecutionSummary, any Error>, store: ResultStore) {
+        let store = ResultStore(columns: [])
+        let sql = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT x FROM c"
+        return (Task { try await session.execute(sql, into: store) }, store)
+    }
+
+    private func waitForRows(_ store: ResultStore) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while await store.rowCount == 0 {
+            try #require(ContinuousClock.now < deadline, "the statement never returned a row")
+            try await Task.sleep(for: .milliseconds(1))
         }
     }
 
