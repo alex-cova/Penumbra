@@ -117,7 +117,7 @@ final class StringMaterializationRegressionTests: XCTestCase {
         while !textInputView.isSyntaxTreeReady, Date() < deadline {
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
         }
-        try XCTSkipUnless(textInputView.isSyntaxTreeReady, "the syntax tree did not become ready (machine asleep or overloaded)")
+        guard textInputView.isSyntaxTreeReady else { throw TestFailure("the syntax tree did not become ready (machine asleep or overloaded)") }
         let alpha = 3_500 * line.utf16.count + 5
         let copiesBefore = textInputView.stringView.materializeCount
 

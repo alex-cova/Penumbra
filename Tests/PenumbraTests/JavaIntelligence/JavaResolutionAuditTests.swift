@@ -223,9 +223,9 @@ final class JavaResolutionAuditTests: XCTestCase {
 
     // MARK: - D4: publication bursts coalesce
 
-    /// Five publishes land while the first re-check is held. Each publish asks for a re-check of
-    /// the same open file; only the newest may run to publication, and older queued passes are
-    /// cancelled. Measured as passes that ran to the end and results published.
+    /// Five publishes land while the first re-check is held, and so is every pass they start: a later pass
+    /// that ran freely could finish and publish before the next publish on a slow machine. Each publish
+    /// asks for a re-check of the same open file; only the newest may run to the end and publish.
     func testABurstOfPublishesCoalesces() async throws {
         let index = JavaIndex()
         let service = service(index)
@@ -235,7 +235,7 @@ final class JavaResolutionAuditTests: XCTestCase {
         let jdk = try jdk()
 
         let gate = Gate()
-        JavaInspectionService.analysisStartHook = { await gate.waitIfFirst() }
+        JavaInspectionService.analysisStartHook = { await gate.waitForRelease() }
         await index.setSources([jdk], classpathComplete: false)
         await service.refreshAfterIndexChange([doc])        // pass 1, held at the gate
         await gate.waitUntilHeld()
@@ -251,7 +251,7 @@ final class JavaResolutionAuditTests: XCTestCase {
         let full = await service.completedPasses
         let cancelled = await service.cancelledPasses
         print("COALESCE publishes=6 full_passes=\(full) cancelled_passes=\(cancelled) published=\(published.all.count)")
-        XCTAssertLessThanOrEqual(full, 2, "the newest pass, plus at most one that finished before the next publish")
+        XCTAssertEqual(full, 1, "a pass that a newer publish superseded still ran to the end")
         XCTAssertEqual(published.all.count, 1, "only the newest key publishes")
         XCTAssertEqual(published.all.last.map(messages), ["Cannot resolve type 'Missing'"])
     }
@@ -474,6 +474,7 @@ final class JavaResolutionAuditTests: XCTestCase {
 actor Gate {
     private var held = false
     private var used = false
+    private var released = false
     private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
     private var heldWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -487,12 +488,22 @@ actor Gate {
         await withCheckedContinuation { releaseWaiters.append($0) }
     }
 
+    /// Every caller blocks until `release()`; callers after it pass straight through.
+    func waitForRelease() async {
+        guard !released else { return }
+        held = true
+        heldWaiters.forEach { $0.resume() }
+        heldWaiters = []
+        await withCheckedContinuation { releaseWaiters.append($0) }
+    }
+
     func waitUntilHeld() async {
         if held { return }
         await withCheckedContinuation { heldWaiters.append($0) }
     }
 
     func release() {
+        released = true
         releaseWaiters.forEach { $0.resume() }
         releaseWaiters = []
     }

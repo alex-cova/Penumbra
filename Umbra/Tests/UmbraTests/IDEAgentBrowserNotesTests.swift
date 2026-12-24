@@ -194,7 +194,7 @@ final class IDEAgentBrowserNotesChatTests: XCTestCase, @unchecked Sendable {
     }
 
     private func firstUserText(_ client: MockLLMClient) throws -> String {
-        guard case .user(let text) = try XCTUnwrap(client.requests.first?.items.first) else { throw XCTSkip("no user item") }
+        guard case .user(let text) = try XCTUnwrap(client.requests.first?.items.first) else { throw TestFailure("no user item") }
         return text
     }
 

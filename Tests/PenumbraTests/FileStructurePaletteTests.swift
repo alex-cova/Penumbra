@@ -100,7 +100,7 @@ final class FileStructurePaletteTests: XCTestCase {
         XCTAssertTrue(controller.isPresented)
         XCTAssertEqual(controller.paletteModel.mode, .fileSymbols)
 
-        try await Task.sleep(nanoseconds: 400_000_000)
+        await waitForCondition("the file's symbols") { !controller.flatItems.isEmpty }
         XCTAssertEqual(controller.flatItems.map(\.title), ["Widget", "count", "render"])
     }
 

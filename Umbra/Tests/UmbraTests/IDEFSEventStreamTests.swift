@@ -66,7 +66,7 @@ final class IDEFSEventStreamTests: XCTestCase, @unchecked Sendable {
 
         let seen = await collect(stream.paths, until: target, timeout: 5)
         guard seen.contains(target) else {
-            throw XCTSkip("No FSEvents callback observed in this xctest host process within the timeout.")
+            throw TestFailure("No FSEvents callback observed in this xctest host process within the timeout.")
         }
         XCTAssertFalse(seen.contains { $0.hasSuffix(".txt") }, "the filter keeps these out")
     }
@@ -152,7 +152,7 @@ final class IDEProjectWatcherTests: XCTestCase, @unchecked Sendable {
             try "sibling".write(to: loose.appendingPathComponent("other.md"), atomically: true, encoding: .utf8)
             try "b".write(to: open, atomically: true, encoding: .utf8)
         }, until: { $0.openFilePaths.contains(open.path) }) else {
-            throw XCTSkip("No FSEvents callback observed in this xctest host process within the timeout.")
+            throw TestFailure("No FSEvents callback observed in this xctest host process within the timeout.")
         }
         let paths = seen.reduce(into: Set<String>()) { $0.formUnion($1.paths) }
         let openPaths = seen.reduce(into: Set<String>()) { $0.formUnion($1.openFilePaths) }
@@ -178,7 +178,7 @@ final class IDEProjectWatcherTests: XCTestCase, @unchecked Sendable {
             try "other".write(to: modules.appendingPathComponent("other.js"), atomically: true, encoding: .utf8)
             try "b".write(to: open, atomically: true, encoding: .utf8)
         }, until: { $0.openFilePaths.contains(open.path) }) else {
-            throw XCTSkip("No FSEvents callback observed in this xctest host process within the timeout.")
+            throw TestFailure("No FSEvents callback observed in this xctest host process within the timeout.")
         }
         XCTAssertFalse(seen.contains { $0.paths.contains { $0.contains("/node_modules/") } }, "the Explorer never sees node_modules")
     }
@@ -219,7 +219,7 @@ final class IDEProjectWatcherTests: XCTestCase, @unchecked Sendable {
             try "ref: refs/heads/other\n".write(to: git.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
             try Data([0]).write(to: git.appendingPathComponent("objects/ab/cd"))
         }, until: { $0.gitRefsChanged || $0.gitMetadataChanged }) else {
-            throw XCTSkip("No FSEvents callback observed in this xctest host process within the timeout.")
+            throw TestFailure("No FSEvents callback observed in this xctest host process within the timeout.")
         }
         XCTAssertTrue(seen.contains { $0.gitMetadataChanged || $0.gitRefsChanged })
         XCTAssertFalse(seen.contains { !$0.paths.isEmpty && $0.paths.contains { $0.contains("/objects/") } })
@@ -238,7 +238,7 @@ final class IDEProjectWatcherTests: XCTestCase, @unchecked Sendable {
             try "b".write(to: open, atomically: true, encoding: .utf8)
         }, until: { $0.openFilePaths.contains(open.path) })
         guard seen != nil else {
-            throw XCTSkip("No FSEvents callback observed in this xctest host process within the timeout.")
+            throw TestFailure("No FSEvents callback observed in this xctest host process within the timeout.")
         }
     }
 }

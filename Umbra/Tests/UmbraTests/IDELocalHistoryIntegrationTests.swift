@@ -326,6 +326,27 @@ final class IDELocalHistoryIntegrationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(disk("Gone.txt"), "was here\n")
     }
 
+    /// The deletion the test above writes by hand is one the app never records: nothing calls
+    /// `recordDeleted`, and an external change to a file that is gone is dropped. So a deleted file cannot be
+    /// brought back. Fails until that is fixed; drop the skip with the fix.
+    func testADeletionOnDiskIsRecordedAndCanBeUndone() async throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["UMBRA_KNOWN_DEFECTS"] == "1",
+            "known defect, see docs/overnight/regression-prevention/REPORT.md (D-5)")
+        let url = project.appendingPathComponent("A.txt")
+        recorder.recordBaseline(url)
+        await waitFor("the baseline") { await self.events("A.txt").count == 1 }
+
+        try FileManager.default.removeItem(at: url)
+        recorder.recordExternalChanges([url.path])
+        await waitFor("the deletion") { await self.events("A.txt").contains { $0.after == nil } }
+        let recorded = await events("A.txt")
+        let deletion = try XCTUnwrap(recorded.first { $0.after == nil })
+        let done = await workspace.localHistoryUndo(deletion)
+        XCTAssertTrue(done)
+        XCTAssertEqual(disk("A.txt"), "one\ntwo\nthree\n")
+    }
+
     func testUndoingAnActionPutsEveryFileItTouchedBack() async throws {
         let store = try XCTUnwrap(recorder.store)
         let run = UUID()

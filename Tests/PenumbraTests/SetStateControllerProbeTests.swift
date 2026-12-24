@@ -20,7 +20,7 @@ final class SetStateControllerProbeTests: XCTestCase {
         let textView = makeView("foo bar foo baz foo")
         textView.highlightsOccurrencesOfSelection = true
         textView.selectedRange = NSRange(location: 0, length: 3)
-        try await Task.sleep(nanoseconds: 400_000_000) // the controller debounces
+        await waitForCondition("the occurrences") { !textView.emphasisManager.getEmphases(for: EmphasisGroup.occurrences).isEmpty }
         XCTAssertEqual(textView.emphasisManager.getEmphases(for: EmphasisGroup.occurrences).count, 3)
     }
 

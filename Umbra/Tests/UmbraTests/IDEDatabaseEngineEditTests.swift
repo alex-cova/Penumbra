@@ -167,7 +167,7 @@ final class IDEDatabaseEngineEditTests: XCTestCase {
             if support.result.readOnlyReason != nil { break }
             try await Task.sleep(for: .milliseconds(50))
         }
-        throw XCTSkip("No edit target: \(support.result.readOnlyReason ?? "unresolved")")
+        throw TestFailure("No edit target: \(support.result.readOnlyReason ?? "unresolved")")
     }
 
     func testPostgresResultsBecomeEditableOnlyAfterTheServerVerifiesThem() async throws {

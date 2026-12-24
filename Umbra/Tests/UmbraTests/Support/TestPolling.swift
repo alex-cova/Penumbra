@@ -46,3 +46,12 @@ extension XCTestCase {
         }
     }
 }
+
+/// Thrown where a test cannot reach the point it is about: the thing it set up did not happen. That is a failure.
+/// `XCTSkip` is for what the machine lacks (a JDK, a window server); CI does not fail on a skip, so a skip there
+/// would hide a broken feature.
+struct TestFailure: Error, CustomStringConvertible {
+    let description: String
+
+    init(_ description: String) { self.description = description }
+}

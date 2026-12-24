@@ -194,7 +194,7 @@ final class IDEChangeActionsTests: XCTestCase, @unchecked Sendable {
         await eventually("no diff tab") { self.workspace.workbench.activePane.selectedDocument?.contentKind == .diff }
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
         let session = try XCTUnwrap(workspace.diffs.sessions.session(for: document.id))
-        XCTAssertEqual(session.request.title.contains("A.txt") || !session.request.title.isEmpty, true)
+        XCTAssertEqual(session.request.filePath, file.path)
         await eventually("chunks never computed") { !session.chunks.isEmpty }
         // The viewer takes the request when it first reveals; before that it is waiting for the second change.
         if let line = session.revealRightLine {

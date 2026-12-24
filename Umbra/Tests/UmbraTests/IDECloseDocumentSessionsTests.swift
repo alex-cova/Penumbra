@@ -62,7 +62,7 @@ final class IDECloseDocumentSessionsTests: XCTestCase {
         workspace.tabs.splitRight()
         let panes = workspace.workbench.panes.filter { $0.documents.contains { $0.id == document.id } }
         guard panes.count == 2 else {
-            throw XCTSkip("split did not share the document between panes")
+            throw TestFailure("split did not share the document between panes")
         }
         workspace.closeTab(document.id, in: panes[1].id)
         XCTAssertNotNil(workspace.hexSessionStore.session(for: document.id), "still open in the other pane")

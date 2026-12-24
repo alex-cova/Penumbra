@@ -211,6 +211,10 @@ final class ACPAdapterManagerUITests: XCTestCase {
         ui.chooseProvider(containing: "Codex")
         ui.sendMessage("umbra-fixture:edit")
         XCTAssertTrue(ui.text(containing: "wrote note.txt").waitForExistence(timeout: 30))
+        // The card's file list starts closed.
+        let files = ui.wait(ACPUIID.changes, timeout: 15).disclosureTriangles.firstMatch
+        XCTAssertTrue(files.waitForExistence(timeout: 5), "the changes card has no Files disclosure")
+        files.click()
         let change = ui.wait(ACPUIID.change("note.txt"), timeout: 15)
         XCTAssertEqual(change.label, "Show changes in note.txt")
         change.click()

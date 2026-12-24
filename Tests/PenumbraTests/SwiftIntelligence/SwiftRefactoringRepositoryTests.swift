@@ -61,7 +61,7 @@ final class SwiftRefactoringRepositoryTests: XCTestCase {
 
     func testEveryResultOnRealCodeStillParses() throws {
         let files = swiftFiles(under: Self.root.appendingPathComponent("Sources"))
-        try XCTSkipIf(files.isEmpty, "the repository sources are not next to the tests")
+        guard !files.isEmpty else { throw TestFailure("the repository sources are not next to the tests") }
         var applied = [String: Int]()
         var failures: [String] = []
         for (fileIndex, file) in files.enumerated() where fileIndex % 12 == 0 {

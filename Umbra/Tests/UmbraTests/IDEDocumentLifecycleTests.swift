@@ -65,7 +65,7 @@ final class IDEDocumentLifecycleTests: XCTestCase {
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
         workspace.tabs.splitRight()
         let panes = workspace.workbench.panes.filter { $0.documents.contains { $0.id == document.id } }
-        guard panes.count == 2 else { throw XCTSkip("split did not share the document") }
+        guard panes.count == 2 else { throw TestFailure("split did not share the document") }
         workspace.problems.setEditorDiagnostics([diagnostic()], for: a)
         workspace.closeTab(document.id, in: panes[1].id)
         XCTAssertNotNil(workspace.problems.editorDiagnostics[a], "still open in the other pane")

@@ -47,7 +47,7 @@ final class EditorIntelligenceParameterInfoTests: XCTestCase {
         withExtendedLifetime(controller) {
             XCTAssertTrue(textView.perform(.showParameterInfo), "The controller handles the action")
         }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the request") { !provider.requestedOffsets.isEmpty }
 
         XCTAssertEqual(provider.requestedOffsets, [8])
     }
@@ -65,7 +65,7 @@ final class EditorIntelligenceParameterInfoTests: XCTestCase {
         withExtendedLifetime(controller) {
             XCTAssertTrue(textView.perform(.showParameterInfo))
         }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the request") { !provider.requestedOffsets.isEmpty }
         XCTAssertEqual(provider.requestedOffsets, [8])
     }
 

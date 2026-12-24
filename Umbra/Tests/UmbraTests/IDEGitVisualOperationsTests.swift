@@ -196,7 +196,7 @@ final class IDEGitVisualOperationsModelTests: XCTestCase, @unchecked Sendable {
 
     private func presentedRequest(_ model: IDEGitStatusModel) async throws -> IDEGitOperationRequest {
         try await waitUntil("the preview sheet") { if case .operation? = model.sheets.current { true } else { false } }
-        guard case .operation(let request)? = model.sheets.current else { throw XCTSkip("no sheet") }
+        guard case .operation(let request)? = model.sheets.current else { throw TestFailure("no sheet") }
         return request
     }
 

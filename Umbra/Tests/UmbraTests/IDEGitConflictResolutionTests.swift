@@ -63,7 +63,7 @@ final class IDEMergeAcceptBothTests: XCTestCase {
         session.load()
         let deadline = Date().addingTimeInterval(10)
         while session.state != .ready || session.leftChunks.isEmpty {
-            if Date() > deadline { throw XCTSkip("session did not load") }
+            if Date() > deadline { throw TestFailure("session did not load") }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         return session

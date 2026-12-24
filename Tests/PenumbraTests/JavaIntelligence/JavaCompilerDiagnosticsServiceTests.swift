@@ -351,10 +351,11 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
     }
 
     func testResetDropsInFlightResults() async throws {
-        // Long enough that `reset` always lands while the compile is running, however slow the machine.
-        let launcher = FakeJavacLauncher { _, _, _ in
-            try await Task.sleep(for: .seconds(2))
-            return .init(exitCode: 0, stdout: "", stderr: "")
+        // The first compile ignores its cancellation and succeeds after `reset`, as a javac that was about to exit does.
+        let gate = CompileGate()
+        let launcher = FakeJavacLauncher { path, _, call in
+            if call == 1 { await gate.wait() }
+            return .init(exitCode: 1, stdout: "", stderr: "\(path):1: error: compile \(call)\nx\n^\n1 error\n")
         }
         let service = JavaCompilerDiagnosticsService(launcher: launcher)
         let box = ResultBox()
@@ -364,11 +365,15 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
         await service.compileNow(makeDocument(text: "class Foo {}"))
         try await waitUntil { await launcher.launchCount == 1 }
         await service.reset()
-        try await Task.sleep(nanoseconds: 2_500_000_000)
-
-        XCTAssertTrue(box.results.isEmpty)
         let enabled = await service.isEnabled
         XCTAssertFalse(enabled)
+        await gate.release()
+
+        // Another file's compile, started once the old one can finish: by the time its result lands, so would the old one's.
+        await service.configure(try makeConfiguration())
+        await service.compileNow(makeDocument(text: "class Bar {}", url: URL(fileURLWithPath: "/proj/Bar.java")))
+        try await waitUntil { !box.results.isEmpty }
+        XCTAssertEqual(box.results.flatMap(\.1).map(\.message), ["compile 2"], "the compile that was running at the reset still published")
     }
 
     func testUnconfiguredServiceNeverLaunches() async throws {

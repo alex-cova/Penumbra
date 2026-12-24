@@ -238,9 +238,9 @@ final class FakeACPV2Agent: @unchecked Sendable {
         let consumer = Task {
             for await event in await session.send("do it") { seen.mutate { $0.append(event) } }
         }
-        // Long after the acknowledgement, the run is still going.
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(text(seen.get()) == "Working")
+        // The text comes after the acknowledgement; from then on the run is still going.
+        try await eventually("the turn's text never arrived") { text(seen.get()) == "Working" }
+        try await Task.sleep(for: .milliseconds(100))
         #expect(!seen.get().contains { if case .runEnded = $0 { true } else { false } })
         gate.set(true)
         await consumer.value
@@ -389,11 +389,11 @@ final class FakeACPV2Agent: @unchecked Sendable {
         let session = ACPClientSession(transport: client, cwd: "/tmp/project", preferredProtocolVersion: 2)
         let reader = Task { for await data in peer.incoming { agentSide.mutate { $0.append(data) } } }
         _ = Task { try? await session.connect() }
-        try await Task.sleep(for: .milliseconds(100))
+        try await eventually("the client never asked to initialize") { !agentSide.get().isEmpty }
         peer.sendRaw(Data(#"[{"jsonrpc":"2.0","method":"session/update"}]"#.utf8 + [10]))
-        try await Task.sleep(for: .milliseconds(200))
-        let text = agentSide.get().map { String(bytes: $0, encoding: .utf8) ?? "" }.joined()
-        #expect(text.contains("-32600"))
+        try await eventually("the batch was not answered with an invalid-request error") {
+            agentSide.get().map { String(bytes: $0, encoding: .utf8) ?? "" }.joined().contains("-32600")
+        }
         reader.cancel()
         await session.close()
     }

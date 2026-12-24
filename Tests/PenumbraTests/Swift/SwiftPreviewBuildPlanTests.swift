@@ -479,7 +479,7 @@ final class SwiftPreviewPipelineIntegrationTests: XCTestCase {
             close(descriptor)
             Thread.sleep(forTimeInterval: 0.1)
         }
-        throw XCTSkip("host never listened on \(path)")
+        throw TestFailure("host never listened on \(path)")
     }
 
     private func send(_ socket: Int32, _ object: [String: Any]) throws {
@@ -493,8 +493,8 @@ final class SwiftPreviewPipelineIntegrationTests: XCTestCase {
         var byte: UInt8 = 0
         var descriptor = pollfd(fd: socket, events: Int16(POLLIN), revents: 0)
         while true {
-            guard poll(&descriptor, 1, 30_000) > 0 else { throw XCTSkip("no answer from the host in 30 s") }
-            if read(socket, &byte, 1) <= 0 { throw XCTSkip("host closed the socket") }
+            guard poll(&descriptor, 1, 30_000) > 0 else { throw TestFailure("no answer from the host in 30 s") }
+            if read(socket, &byte, 1) <= 0 { throw TestFailure("host closed the socket") }
             if byte == 10 { break }
             line.append(byte)
         }

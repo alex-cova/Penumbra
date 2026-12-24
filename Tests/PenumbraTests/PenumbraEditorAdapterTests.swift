@@ -10,7 +10,7 @@ final class PenumbraEditorAdapterTests: XCTestCase {
         textView.text = "hello world"
         let adapter = PenumbraEditorAdapter(textView: textView, context: EditorContext(rootProjectURL: URL(fileURLWithPath: "/tmp")))
         // Wait for the initial document capture task on the main actor.
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the initial document") { adapter.currentDocument != nil }
         let document = adapter.currentDocument
         XCTAssertNotNil(document)
         XCTAssertEqual(document?.text, "hello world")
@@ -123,7 +123,7 @@ final class PenumbraEditorAdapterTests: XCTestCase {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         textView.setState(state)
         let adapter = PenumbraEditorAdapter(textView: textView, context: EditorContext())
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the initial document") { adapter.currentDocument != nil }
         XCTAssertTrue(textView.isFileBacked)
         XCTAssertTrue(adapter.currentDocument?.contentSnapshot.isElided ?? false)
         XCTAssertNil(adapter.currentDocument?.contentSnapshot.text)
@@ -139,7 +139,7 @@ final class PenumbraEditorAdapterTests: XCTestCase {
         XCTAssertFalse(textView.isFileBacked)
         XCTAssertNotNil(textView.pieceTreeContentSnapshot())
         let adapter = PenumbraEditorAdapter(textView: textView, context: EditorContext())
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the initial document") { adapter.currentDocument != nil }
         XCTAssertTrue(adapter.currentDocument?.contentSnapshot.isElided ?? false)
         XCTAssertNil(adapter.currentDocument?.contentSnapshot.text)
         XCTAssertEqual(adapter.currentDocument?.substring(utf16Offset: 0, length: 8), "untitled")

@@ -1,0 +1,96 @@
+package com.example;
+    (program (package_declaration (scoped_identifier scope: (identifier) name: (identifier))))
+import java.util.List;
+    (program (import_declaration (scoped_identifier scope: (scoped_identifier scope: (identifier) name: (identifier)) name: (identifier))))
+import java.util.*;
+    (program (import_declaration (scoped_identifier scope: (identifier) name: (identifier)) (asterisk)))
+import static java.lang.Math.max;
+    (program (import_declaration (scoped_identifier scope: (scoped_identifier scope: (scoped_identifier scope: (identifier) name: (identifier)) name: (identifier)) name: (identifier))))
+public class Foo extends Bar implements Baz, Qux { }
+    (program (class_declaration (modifiers) name: (identifier) superclass: (superclass (type_identifier)) interfaces: (super_interfaces (type_list (type_identifier) (type_identifier))) body: (class_body)))
+public class Foo<T extends Comparable<T>> { }
+    (program (class_declaration (modifiers) name: (identifier) type_parameters: (type_parameters (type_parameter (type_identifier) (type_bound (generic_type (type_identifier) (type_arguments (type_identifier)))))) body: (class_body)))
+class Foo { int x; public String name; }
+    (program (class_declaration name: (identifier) body: (class_body (field_declaration type: (integral_type) declarator: (variable_declarator name: (identifier))) (field_declaration (modifiers) type: (type_identifier) declarator: (variable_declarator name: (identifier))))))
+class Foo { public int add(int a, int b) { return a + b; } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration (modifiers) type: (integral_type) name: (identifier) parameters: (formal_parameters (formal_parameter type: (integral_type) name: (identifier)) (formal_parameter type: (integral_type) name: (identifier))) body: (block (return_statement (binary_expression left: (identifier) right: (identifier))))))))
+class Foo { public <T> List<T> make(T t, int... rest) { return null; } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration (modifiers) type_parameters: (type_parameters (type_parameter (type_identifier))) type: (generic_type (type_identifier) (type_arguments (type_identifier))) name: (identifier) parameters: (formal_parameters (formal_parameter type: (type_identifier) name: (identifier)) (spread_parameter (integral_type) (variable_declarator name: (identifier)))) body: (block (return_statement (null_literal)))))))
+class Foo { public Foo() {} public Foo(int x) {} }
+    (program (class_declaration name: (identifier) body: (class_body (constructor_declaration (modifiers) name: (identifier) parameters: (formal_parameters) body: (constructor_body)) (constructor_declaration (modifiers) name: (identifier) parameters: (formal_parameters (formal_parameter type: (integral_type) name: (identifier))) body: (constructor_body)))))
+class Foo { @Deprecated public void old() {} }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration (modifiers (marker_annotation name: (identifier))) type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block)))))
+class Foo { class Inner {} static class Nested {} }
+    (program (class_declaration name: (identifier) body: (class_body (class_declaration name: (identifier) body: (class_body)) (class_declaration (modifiers) name: (identifier) body: (class_body)))))
+interface Foo { void bar(); }
+    (program (interface_declaration name: (identifier) body: (interface_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters)))))
+enum Foo { A, B, C }
+    (program (enum_declaration name: (identifier) body: (enum_body (enum_constant name: (identifier)) (enum_constant name: (identifier)) (enum_constant name: (identifier)))))
+record Point(int x, int y) {}
+    (program (record_declaration name: (identifier) parameters: (formal_parameters (formal_parameter type: (integral_type) name: (identifier)) (formal_parameter type: (integral_type) name: (identifier))) body: (class_body)))
+class Foo { public static void main(String[] args) {} }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration (modifiers) type: (void_type) name: (identifier) parameters: (formal_parameters (formal_parameter type: (array_type element: (type_identifier) dimensions: (dimensions)) name: (identifier))) body: (block)))))
+class Foo { List<? extends Number> a; List<? super Integer> b; List<?> c; }
+    (program (class_declaration name: (identifier) body: (class_body (field_declaration type: (generic_type (type_identifier) (type_arguments (wildcard (type_identifier)))) declarator: (variable_declarator name: (identifier))) (field_declaration type: (generic_type (type_identifier) (type_arguments (wildcard (super) (type_identifier)))) declarator: (variable_declarator name: (identifier))) (field_declaration type: (generic_type (type_identifier) (type_arguments (wildcard))) declarator: (variable_declarator name: (identifier))))))
+class Foo { int[][] grid; }
+    (program (class_declaration name: (identifier) body: (class_body (field_declaration type: (array_type element: (integral_type) dimensions: (dimensions)) declarator: (variable_declarator name: (identifier))))))
+@interface Foo { String value(); int count() default 1; }
+    (program (annotation_type_declaration name: (identifier) body: (annotation_type_body (annotation_type_element_declaration type: (type_identifier) name: (identifier)) (annotation_type_element_declaration type: (integral_type) name: (identifier) value: (decimal_integer_literal)))))
+class Foo { static { x = 1; } }
+    (program (class_declaration name: (identifier) body: (class_body (static_initializer (block (expression_statement (assignment_expression left: (identifier) right: (decimal_integer_literal))))))))
+class Foo<T> { T value; static class Nested<U> {} }
+    (program (class_declaration name: (identifier) type_parameters: (type_parameters (type_parameter (type_identifier))) body: (class_body (field_declaration type: (type_identifier) declarator: (variable_declarator name: (identifier))) (class_declaration (modifiers) name: (identifier) type_parameters: (type_parameters (type_parameter (type_identifier))) body: (class_body)))))
+enum Foo { A, B; void bar() {} int x; }
+    (program (enum_declaration name: (identifier) body: (enum_body (enum_constant name: (identifier)) (enum_constant name: (identifier)) (enum_body_declarations (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block)) (field_declaration type: (integral_type) declarator: (variable_declarator name: (identifier)))))))
+class Foo { final int x = 1; }
+    (program (class_declaration name: (identifier) body: (class_body (field_declaration (modifiers) type: (integral_type) declarator: (variable_declarator name: (identifier) value: (decimal_integer_literal))))))
+class Foo { void m() { foo. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (ERROR (identifier)))))))
+class Foo { void m() { foo.bar } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (ERROR (scoped_type_identifier (type_identifier) (type_identifier))))))))
+class Foo { void m() { foo.bar() } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (ERROR (method_invocation object: (identifier) name: (identifier) arguments: (argument_list))))))))
+class Foo { void m() { this. } }
+    (program (ERROR (identifier) type: (void_type) name: (identifier) parameters: (formal_parameters) (this)))
+class Foo { void m() { List<String> l = new ArrayList<>(); l. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (generic_type (type_identifier) (type_arguments (type_identifier))) declarator: (variable_declarator name: (identifier) value: (object_creation_expression type: (generic_type (type_identifier) (type_arguments)) arguments: (argument_list)))) (ERROR (identifier)))))))
+class Foo { void m() { new Fo } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (ERROR (identifier)))))))
+class Foo { void m() { String s = ""; s. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (type_identifier) declarator: (variable_declarator name: (identifier) value: (string_literal))) (ERROR (identifier)))))))
+import java.util.c
+    (program (import_declaration (scoped_identifier scope: (scoped_identifier scope: (identifier) name: (identifier)) name: (identifier)) (MISSING ";")))
+class Foo { void m() { for (String s : list) { s. } } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (enhanced_for_statement type: (type_identifier) name: (identifier) value: (identifier) body: (block (ERROR (identifier)))))))))
+class Foo { void m() { if (x instanceof String s) { s. } } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (if_statement condition: (parenthesized_expression (instanceof_expression left: (identifier) right: (type_identifier) name: (identifier))) consequence: (block (ERROR (identifier)))))))))
+class Foo { void m() { int[] a = new int[5]; a. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (array_type element: (integral_type) dimensions: (dimensions)) declarator: (variable_declarator name: (identifier) value: (array_creation_expression type: (integral_type) dimensions: (dimensions_expr (decimal_integer_literal))))) (ERROR (identifier)))))))
+class Foo { void m() { list.stream().map(x -> x.toString()). } }
+    (program (ERROR (identifier) type: (void_type) name: (identifier) parameters: (formal_parameters) (method_invocation object: (method_invocation object: (identifier) name: (identifier) arguments: (argument_list)) name: (identifier) arguments: (argument_list (lambda_expression parameters: (identifier) body: (method_invocation object: (identifier) name: (identifier) arguments: (argument_list)))))))
+class Foo { void m(int a) { a. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters (formal_parameter type: (integral_type) name: (identifier))) body: (block (ERROR (identifier)))))))
+class Foo<T> { void m(T t) { t. } }
+    (program (class_declaration name: (identifier) type_parameters: (type_parameters (type_parameter (type_identifier))) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters (formal_parameter type: (type_identifier) name: (identifier))) body: (block (ERROR (identifier)))))))
+class Foo { void m() { getFoo(). } }
+    (program (ERROR (identifier) type: (void_type) name: (identifier) parameters: (formal_parameters) (method_invocation name: (identifier) arguments: (argument_list))))
+@Over
+    (program (ERROR (marker_annotation name: (identifier))))
+class Foo extends Ba
+    (program (ERROR (identifier) (superclass (type_identifier))))
+class Foo { void m() { try (AutoCloseable c = get()) { c. } } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (try_with_resources_statement resources: (resource_specification (resource type: (type_identifier) name: (identifier) value: (method_invocation name: (identifier) arguments: (argument_list)))) body: (block (ERROR (identifier)))))))))
+class Foo { void m() { Object o = 1; o. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (type_identifier) declarator: (variable_declarator name: (identifier) value: (decimal_integer_literal))) (ERROR (identifier)))))))
+class Foo { void m() { var x = 1; x. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (type_identifier) declarator: (variable_declarator name: (identifier) value: (decimal_integer_literal))) (ERROR (identifier)))))))
+class Foo { void m() { java.util.List<String> items = null; } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (generic_type (scoped_type_identifier (scoped_type_identifier (type_identifier) (type_identifier)) (type_identifier)) (type_arguments (type_identifier))) declarator: (variable_declarator name: (identifier) value: (null_literal))))))))
+class Foo { void m() { int x = arr[0]; Object o = (String) x; } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (integral_type) declarator: (variable_declarator name: (identifier) value: (array_access array: (identifier) index: (decimal_integer_literal)))) (local_variable_declaration type: (type_identifier) declarator: (variable_declarator name: (identifier) value: (cast_expression type: (type_identifier) value: (identifier)))))))))
+class Foo { void m() { foo(1, "a"); } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (expression_statement (method_invocation name: (identifier) arguments: (argument_list (decimal_integer_literal) (string_literal (string_fragment))))))))))
+class Foo { void m() { Object x = null; boolean b = x instanceof String; } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters) body: (block (local_variable_declaration type: (type_identifier) declarator: (variable_declarator name: (identifier) value: (null_literal))) (local_variable_declaration type: (boolean_type) declarator: (variable_declarator name: (identifier) value: (instanceof_expression left: (identifier) right: (type_identifier)))))))))
+class Foo { void m(Bar bar) { bar.value. } }
+    (program (class_declaration name: (identifier) body: (class_body (method_declaration type: (void_type) name: (identifier) parameters: (formal_parameters (formal_parameter type: (type_identifier) name: (identifier))) body: (block (ERROR (scoped_type_identifier (type_identifier) (type_identifier))))))))

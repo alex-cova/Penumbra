@@ -44,7 +44,7 @@ final class IDEGitHubPublishWorkspaceTests: XCTestCase, @unchecked Sendable {
         model.setRoot(directory)
         let deadline = Date().addingTimeInterval(15)
         while model.repository == nil || model.currentBranch != "main" {
-            guard Date() < deadline else { throw XCTSkip("The repository did not load") }
+            guard Date() < deadline else { throw TestFailure("The repository did not load") }
             try await Task.sleep(for: .milliseconds(50))
         }
         return model

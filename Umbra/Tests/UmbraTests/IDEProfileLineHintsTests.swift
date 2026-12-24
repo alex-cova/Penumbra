@@ -114,10 +114,12 @@ final class IDEProfileLineHintsTests: XCTestCase, @unchecked Sendable {
 final class IDEProfileLineHintsEditorTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
     private var base: URL!
+    private var savedLineHints = true
 
     override func setUpWithError() throws {
         try MainActor.assumeIsolated {
             IDEWorkspace.isSessionPersistenceEnabled = false
+            savedLineHints = IDEPreferences.shared.javaProfileLineHints
             base = FileManager.default.temporaryDirectory.appendingPathComponent("hints-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: base.appendingPathComponent("app"), withIntermediateDirectories: true)
             workspace = IDEWorkspace()
@@ -131,6 +133,7 @@ final class IDEProfileLineHintsEditorTests: XCTestCase, @unchecked Sendable {
         MainActor.assumeIsolated {
             workspace.teardown()
             workspace = nil
+            IDEPreferences.shared.javaProfileLineHints = savedLineHints
             IDEWorkspace.isSessionPersistenceEnabled = true
             try? FileManager.default.removeItem(at: base)
         }

@@ -30,7 +30,7 @@ final class SwiftInspectionRepositoryTests: XCTestCase {
 
     func testNoFindingOnValidCodeIsAnError() throws {
         let sources = swiftFiles(under: Self.root.appendingPathComponent("Sources"))
-        try XCTSkipIf(sources.isEmpty, "the repository sources are not next to the tests")
+        guard !sources.isEmpty else { throw TestFailure("the repository sources are not next to the tests") }
         let options = Self.everyRuleOptions()
         var errors: [String] = []
         for file in sources {
@@ -45,7 +45,7 @@ final class SwiftInspectionRepositoryTests: XCTestCase {
 
     func testEveryFixLeavesParseableCodeWithoutTheFinding() throws {
         let sources = swiftFiles(under: Self.root.appendingPathComponent("Sources"))
-        try XCTSkipIf(sources.isEmpty, "the repository sources are not next to the tests")
+        guard !sources.isEmpty else { throw TestFailure("the repository sources are not next to the tests") }
         let options = Self.everyRuleOptions()
         var checked = 0
         var failures: [String] = []

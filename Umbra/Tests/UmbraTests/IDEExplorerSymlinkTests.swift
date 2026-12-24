@@ -59,7 +59,7 @@ final class IDEExplorerSymlinkTests: XCTestCase, @unchecked Sendable {
     // MARK: - Browsing
 
     func testALinkedFolderExpandsWhenTheRootIsSpelledWithoutPrivate() async throws {
-        guard root.path.hasPrefix("/private/") else { return }
+        try XCTSkipUnless(root.path.hasPrefix("/private/"), "the temporary folder is not under /private on this machine")
         let spelled = URL(fileURLWithPath: String(root.path.dropFirst("/private".count)), isDirectory: true)
         let model = IDEProjectModel()
         model.setRoot(spelled)

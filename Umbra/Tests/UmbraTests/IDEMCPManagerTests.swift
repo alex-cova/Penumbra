@@ -138,7 +138,7 @@ func startFakeSignInServer(in folder: URL) async throws -> (Process, String) {
         try await Task.sleep(for: .milliseconds(30))
     }
     server.terminate()
-    throw XCTSkip("the loopback server did not start")
+    throw TestFailure("the loopback server did not start")
 }
 
 /// Answers the sign-in page as the user saying yes.

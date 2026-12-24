@@ -97,19 +97,21 @@ final class DocumentLoaderTests: XCTestCase {
     }
 
     func testCancelThrowsCancelled() async throws {
-        DocumentLoader.chunkByteCount = 8
         let url = try writeTempFile(String(repeating: "0123456789\n", count: 2_000))
-        let task = Task {
-            try await TextViewState.load(contentsOf: url)
-        }
-        task.cancel()
-        do {
-            _ = try await task.value
-            // Clone+scan of a small file can finish before the cancel is observed.
-        } catch DocumentLoadError.cancelled {
-            // expected when cancel wins the race
-        } catch is CancellationError {
-            // expected
+        for io in [DocumentLoadIO.memoryMapped, .streamed] {
+            let progress = ProgressCounter()
+            let task = Task {
+                // The load starts only once the cancel has arrived, so there is no race to win.
+                while !Task.isCancelled { await Task.yield() }
+                return try await TextViewState.load(contentsOf: url, io: io, progress: { _, _ in progress.increment() })
+            }
+            task.cancel()
+            do {
+                _ = try await task.value
+                XCTFail("\(io): a cancelled load returned a document")
+            } catch DocumentLoadError.cancelled {
+                XCTAssertEqual(progress.count, 0, "\(io): a cancelled load reported progress")
+            }
         }
     }
 
@@ -167,16 +169,12 @@ final class DocumentLoaderTests: XCTestCase {
     func testMappedLoadIgnoresTruncationOfOriginalPath() async throws {
         let url = try writeTempFile(String(repeating: "0123456789abcdef\n", count: 64))
         let loaded = try await TextViewState.load(contentsOf: url, io: .memoryMapped)
-        url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return }
-            let fd = open(path, O_WRONLY | O_CLOEXEC)
-            guard fd >= 0 else { return }
-            _ = ftruncate(fd, 4)
-            close(fd)
-        }
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: 4)
+        try handle.close()
+        XCTAssertEqual(try Data(contentsOf: url).count, 4, "the original has to be truncated for this test to mean anything")
         XCTAssertTrue(loaded.stringView.isFileBacked)
-        XCTAssertGreaterThan(loaded.stringView.length, 4)
-        XCTAssertEqual(loaded.stringView.substring(in: NSRange(location: 0, length: 4)), "0123")
+        XCTAssertEqual(loaded.stringView.string as String, String(repeating: "0123456789abcdef\n", count: 64))
     }
 
     func testLineBreakAccumulatorMatchesRebuildForMixedEndings() {
@@ -223,4 +221,12 @@ final class DocumentLoaderTests: XCTestCase {
         }
         return url
     }
+}
+
+private final class ProgressCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    var count: Int { lock.withLock { value } }
+    func increment() { lock.withLock { value += 1 } }
 }

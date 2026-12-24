@@ -111,7 +111,7 @@ final class EditorIntelligenceControllerRenameTests: XCTestCase {
 
         controller.onRequestRename = { _, completion in completion("Bar") }
         controller.rename()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await waitForCondition("the first plan") { provider.optionsSeen.count == 1 }
         XCTAssertEqual(provider.optionsSeen, [RenameOptions(includesTextOccurrences: false)], "off unless the host asks")
 
         controller.onRequestRename = { [unowned controller] _, completion in
@@ -119,7 +119,7 @@ final class EditorIntelligenceControllerRenameTests: XCTestCase {
             completion("Bar")
         }
         controller.rename()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await waitForCondition("the second plan") { provider.optionsSeen.count == 2 }
         XCTAssertEqual(provider.optionsSeen.last, RenameOptions(includesTextOccurrences: true))
     }
 
@@ -155,7 +155,7 @@ final class EditorIntelligenceControllerRenameTests: XCTestCase {
         var failure: String?
         controller.onRenameFailed = { failure = $0 }
         controller.rename()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await waitForCondition("the blocking error") { failure != nil }
         XCTAssertEqual(provider.renameCalls, ["Bar"])
         XCTAssertFalse(presented)
         XCTAssertEqual(failure, "Overrides a library method")
@@ -187,7 +187,7 @@ final class EditorIntelligenceControllerRenameTests: XCTestCase {
             return WorkspaceEditApplyResult(appliedFiles: [url])
         }
         controller.rename()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the plan") { presentedPlan != nil }
 
         XCTAssertEqual(promptedTarget?.currentName, "Foo")
         XCTAssertEqual(presentedPlan?.entries.count, 2)

@@ -43,7 +43,7 @@ final class AgentCommandRunnerTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-        throw XCTSkip("the child never reported its pid")
+        throw TestFailure("the child never reported its pid")
     }
 
     func testCapturesOutputExitCodeAndMergesStderr() async throws {

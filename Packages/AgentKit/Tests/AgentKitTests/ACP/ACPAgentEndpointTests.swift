@@ -196,7 +196,7 @@ private struct EndpointCommandTool: AgentTool {
         let rig = try rig(turns: [slow])
         defer { rig.task.cancel() }
         let collector = Task { await collectACP(await rig.client.send("go")) }
-        try await Task.sleep(for: .milliseconds(200))
+        try await eventually("the model was never asked") { rig.clients.get().contains { !$0.requests.isEmpty } }
         await rig.client.stop()
         let events = await collector.value
         #expect(events.last == .runEnded(.stopped))
@@ -325,7 +325,7 @@ private struct EndpointCommandTool: AgentTool {
         defer { rig.task.cancel() }
         let id = try await rig.client.newSession()
         let collector = Task { await collectACP(await rig.client.send("go")) }
-        try await Task.sleep(for: .milliseconds(200))
+        try await eventually("the model was never asked") { rig.clients.get().contains { !$0.requests.isEmpty } }
         try await rig.client.closeSession(id: id)
         let events = await collector.value
         #expect(events.last == .runEnded(.stopped))

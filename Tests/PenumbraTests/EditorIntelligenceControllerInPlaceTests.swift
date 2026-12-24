@@ -70,7 +70,7 @@ final class EditorIntelligenceControllerInPlaceTests: XCTestCase {
         controller.onWorkspaceEditApplied = { finished = $0 }
 
         controller.rename()
-        try await Task.sleep(nanoseconds: 250_000_000)
+        await waitForCondition("the rename to be applied") { finished != nil }
 
         XCTAssertFalse(previewed)
         XCTAssertEqual(appliedEdit?.changes[url]?.first?.replacement, "Bar")
@@ -89,7 +89,7 @@ final class EditorIntelligenceControllerInPlaceTests: XCTestCase {
         controller.onApplyWorkspaceEdit = { _ in applied = true; return WorkspaceEditApplyResult() }
 
         controller.rename()
-        try await Task.sleep(nanoseconds: 250_000_000)
+        await waitForCondition("the preview") { previewed }
 
         XCTAssertTrue(previewed)
         XCTAssertFalse(applied)
@@ -113,7 +113,7 @@ final class EditorIntelligenceControllerInPlaceTests: XCTestCase {
         controller.onApplyWorkspaceEdit = { _ in applied = true; return WorkspaceEditApplyResult() }
 
         controller.rename()
-        try await Task.sleep(nanoseconds: 250_000_000)
+        await waitForCondition("the preview") { previewed }
 
         XCTAssertTrue(previewed, "a guess about prose is for the user to look at")
         XCTAssertFalse(applied)
@@ -129,7 +129,7 @@ final class EditorIntelligenceControllerInPlaceTests: XCTestCase {
         var previewed = false
         controller.onPresentRenamePlan = { _, _ in previewed = true }
         controller.rename()
-        try await Task.sleep(nanoseconds: 250_000_000)
+        await waitForCondition("the preview") { previewed }
         XCTAssertTrue(previewed)
     }
 
@@ -144,7 +144,7 @@ final class EditorIntelligenceControllerInPlaceTests: XCTestCase {
         controller.onRequestRename = { _, completion in finish = completion }
 
         controller.rename()
-        try await Task.sleep(nanoseconds: 250_000_000)
+        await waitForCondition("the prompt") { finish != nil }
 
         XCTAssertEqual(provider.renameNames.count, 1, "one throwaway plan to find the occurrences")
         XCTAssertNotEqual(provider.renameNames.first, "Foo")

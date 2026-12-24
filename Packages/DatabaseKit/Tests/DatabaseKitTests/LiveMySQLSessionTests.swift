@@ -330,7 +330,7 @@ struct LiveMySQLMetadataTypeTests {
     /// The explorer reads these statements. The old code guessed text from blob-typed cells; the
     /// new decoder trusts the character set, so what MySQL really sends for them must be text.
     @Test func metadataStatementsDeliverTextNotBinary() async throws {
-        guard let url = ProcessInfo.processInfo.environment["UMBRA_TEST_MYSQL_URL"] else { return }
+        let url = try #require(ProcessInfo.processInfo.environment["UMBRA_TEST_MYSQL_URL"])
         var login = try SQLURLs.parse(url)
         login.useTLS = false
         let session = try await MySQLSession.connect(login: login, readOnly: false)

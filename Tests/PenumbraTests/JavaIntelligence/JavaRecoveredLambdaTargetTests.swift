@@ -23,7 +23,7 @@ final class JavaRecoveredLambdaTargetTests: XCTestCase {
             }
             stack += node.namedChildren
         }
-        throw XCTSkip("no lambda with parameters \(parameters) in the repaired text")
+        throw TestFailure("no lambda with parameters \(parameters) in the repaired text")
     }
 
     func testUnqualifiedCallWithAnEarlierArgument() throws {

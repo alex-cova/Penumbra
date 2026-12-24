@@ -53,7 +53,6 @@ import Testing
     }
 
     @Test func addListAndRemoveRoundTrip() async throws {
-        guard FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath) else { return }
         let runner = SystemGitRunner()
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("git-worktree-\(UUID().uuidString)", isDirectory: true)
