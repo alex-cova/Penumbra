@@ -117,15 +117,23 @@ final class JavaReceiverFidelityTests: XCTestCase {
         process.arguments = arguments + [url.path] + sites
         let output = Pipe()
         process.standardOutput = output
-        process.standardError = Pipe()
+        let errorFile = url.deletingLastPathComponent().appendingPathComponent("oracle-stderr-\(UUID().uuidString).txt")
+        try Data().write(to: errorFile)
+        process.standardError = try FileHandle(forWritingTo: errorFile)
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
+        let errors = try Data(contentsOf: errorFile)
         // The oracle reports in tree order; answer in the order asked.
         let parsed = Self.parse(String(decoding: data, as: UTF8.self))
-        return sites.compactMap { wanted in
+        return try sites.map { wanted in
             let parts = wanted.split(separator: ":", maxSplits: 1).map(String.init)
-            return parsed.first { String($0.line) == parts[0] && (parts.count == 1 || $0.receiver == parts[1]) }
+            guard let site = parsed.first(where: { String($0.line) == parts[0] && (parts.count == 1 || $0.receiver == parts[1]) }) else {
+                // Callers index the answer by site, so a missing one has to stop the test, not the process.
+                let reason = String(decoding: errors, as: UTF8.self).prefix(400)
+                throw TestFailure("javac reported no site \(wanted); it reported \(parsed.map { "\($0.line):\($0.receiver)" }) \(reason)")
+            }
+            return site
         }
     }
 

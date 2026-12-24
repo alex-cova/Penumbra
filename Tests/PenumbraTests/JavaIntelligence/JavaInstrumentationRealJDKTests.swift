@@ -9,7 +9,6 @@ final class JavaInstrumentationRealJDKTests: XCTestCase {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        try Self.ensureJaCoCoJars()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("instr-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
@@ -70,6 +69,8 @@ final class JavaInstrumentationRealJDKTests: XCTestCase {
 
     func testCoverageOfAPlainMainEndToEnd() async throws {
         let jdk = try requireJDK()
+        // Not in `setUp`: the Flight Recorder tests need no jars and must not fail without them.
+        try Self.ensureJaCoCoJars()
         guard let toolchain else {
             XCTFail("JaCoCo jars are still missing after Umbra/Sources/Umbra/Tools/JaCoCo/fetch.sh")
             return
@@ -121,6 +122,8 @@ final class JavaInstrumentationRealJDKTests: XCTestCase {
 
     func testReportWithoutExecutionDataSaysSo() async throws {
         let jdk = try requireJDK()
+        // Not in `setUp`: the Flight Recorder tests need no jars and must not fail without them.
+        try Self.ensureJaCoCoJars()
         guard let toolchain else {
             XCTFail("JaCoCo jars are still missing after Umbra/Sources/Umbra/Tools/JaCoCo/fetch.sh")
             return
