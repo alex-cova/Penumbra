@@ -1,78 +1,47 @@
 import Foundation
 
-struct MoveLinesOperation {
-    let removeRange: NSRange
-    let replacementRange: NSRange
-    let replacementString: String
-    let selectedRange: NSRange
-}
-
-final class MoveLinesService {
-    private let stringView: StringView
-    private let lineManager: LineManager
-    private let lineEndingSymbol: String
-
-    init(stringView: StringView, lineManager: LineManager, lineEndingSymbol: String) {
-        self.stringView = stringView
-        self.lineManager = lineManager
-        self.lineEndingSymbol = lineEndingSymbol
+/// Swaps rows with the rows next to them.
+struct MoveLinesService {
+    struct Move: Equatable {
+        /// Two edits, with ranges in the text before either: the neighbour's text goes from one side of the
+        /// moved rows to the other.
+        let edits: [TextInputView.LineEdit]
+        /// How far the moved rows' text travels.
+        let offset: Int
     }
 
-    func operationForMovingLines(in selectedRange: NSRange, byOffset lineOffset: Int) -> MoveLinesOperation? {
-        // This implementation of moving lines is naive, as it first removes the selected lines and then inserts the text at the target line.
-        // That requires two parses of the syntax tree and two operations on our line manager. Ideally we would do this in one operation.
-        let isMovingDown = lineOffset > 0
-        let selectedLines = lineManager.lines(in: selectedRange)
-        guard !selectedLines.isEmpty else {
-            return nil
+    let stringView: StringView
+    let lineManager: LineManager
+
+    /// - Parameter neighbour: The rows directly above or below `rows`.
+    func move(rows: ClosedRange<Int>, past neighbour: ClosedRange<Int>) -> Move {
+        let movesDown = neighbour.lowerBound > rows.lowerBound
+        let (upper, lower) = movesDown ? (rows, neighbour) : (neighbour, rows)
+        let upperStart = lineManager.location(ofRow: upper.lowerBound)
+        let upperEnd = lineManager.lineInfo(atRow: upper.upperBound)
+        let lowerEnd = lineManager.lineInfo(atRow: lower.upperBound)
+        let lowerStart = upperEnd.location + upperEnd.totalLength
+        let end = lowerEnd.location + lowerEnd.totalLength
+        // The last line of a document has no line break. The one between the two pieces stays between them.
+        let separator = lowerEnd.delimiterLength == 0
+            ? NSRange(location: upperEnd.location + upperEnd.length, length: upperEnd.delimiterLength)
+            : NSRange(location: lowerStart, length: 0)
+        let separatorText = text(in: separator)
+        if movesDown {
+            let moved = text(in: NSRange(location: lowerStart, length: end - lowerStart)) + separatorText
+            return Move(edits: [
+                .init(range: NSRange(location: upperStart, length: 0), text: moved),
+                .init(range: NSRange(location: separator.location, length: end - separator.location), text: "")
+            ], offset: moved.utf16.count)
         }
-        let firstLine = selectedLines[0]
-        let lastLine = selectedLines[selectedLines.count - 1]
-        let firstLineIndex = firstLine.index
-        var targetLineIndex = firstLineIndex + lineOffset
-        if isMovingDown {
-            targetLineIndex += selectedLines.count - 1
-        }
-        guard targetLineIndex >= 0 && targetLineIndex < lineManager.lineCount else {
-            return nil
-        }
-        // Find the line to move the selected text to.
-        let targetLine = lineManager.line(atRow: targetLineIndex)
-        // Find the range of text to remove. That's the range encapsulating selected lines.
-        let removeLocation = firstLine.location
-        let removeLength = lastLine.location + lastLine.data.totalLength - removeLocation
-        // Find the location to insert the text at.
-        var insertLocation = targetLine.location
-        if isMovingDown {
-            insertLocation += targetLine.data.totalLength - removeLength
-        }
-        // Update the selected range to match the old one but at the new lines.
-        var locationOffset = insertLocation - removeLocation
-        // Perform the remove and insert operations.
-        var removeRange = NSRange(location: removeLocation, length: removeLength)
-        let insertRange = NSRange(location: insertLocation, length: 0)
-        var text = stringView.substring(in: removeRange) ?? ""
-        if isMovingDown && targetLine.data.delimiterLength == 0 {
-            if lastLine.data.delimiterLength > 0 {
-                // We're moving to a line with no line break so we'll remove the last line break from the text we're moving.
-                // This behavior matches the one of Nova. `delimiterLength` is UTF-16; `\r\n` is one Character.
-                let nsText = text as NSString
-                let strip = min(lastLine.data.delimiterLength, nsText.length)
-                text = nsText.substring(to: nsText.length - strip)
-            }
-            // Since the line we're moving to has no line break, we should add one in the beginning of the text.
-            text = lineEndingSymbol + text
-            locationOffset += (lineEndingSymbol as NSString).length
-        } else if !isMovingDown && lastLine.data.delimiterLength == 0 {
-            // The last line we're moving has no line break, so we'll add one.
-            text += lineEndingSymbol
-            // Adjust the removal range to remove the line break of the line we're moving to.
-            if targetLine.data.delimiterLength > 0 {
-                removeRange.location -= targetLine.data.delimiterLength
-                removeRange.length += targetLine.data.delimiterLength
-            }
-        }
-        let newSelectedRange = NSRange(location: selectedRange.location + locationOffset, length: selectedRange.length)
-        return MoveLinesOperation(removeRange: removeRange, replacementRange: insertRange, replacementString: text, selectedRange: newSelectedRange)
+        let moved = separatorText + text(in: NSRange(location: upperStart, length: separator.location - upperStart))
+        return Move(edits: [
+            .init(range: NSRange(location: upperStart, length: lowerStart - upperStart), text: ""),
+            .init(range: NSRange(location: end, length: 0), text: moved)
+        ], offset: upperStart - lowerStart)
+    }
+
+    private func text(in range: NSRange) -> String {
+        stringView.substring(in: range) ?? ""
     }
 }
