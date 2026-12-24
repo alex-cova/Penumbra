@@ -219,12 +219,12 @@ final class InlineCompletionController {
         guard !inserted.isEmpty else { return }
         let linePrefix = (textView.text(in: NSRange(location: 0, length: caret)) ?? "")
             .split(separator: "\n", omittingEmptySubsequences: false).last.map(String.init) ?? ""
-        textView.undoManager?.beginUndoGrouping()
-        textView.replace(NSRange(location: caret, length: 0), withText: inserted)
-        if !current.suggestion.additionalEdits.isEmpty {
-            TextEditApplicator.apply(current.suggestion.additionalEdits, in: textView)
+        textView.performUndoStep {
+            textView.replace(NSRange(location: caret, length: 0), withText: inserted)
+            if !current.suggestion.additionalEdits.isEmpty {
+                TextEditApplicator.apply(current.suggestion.additionalEdits, in: textView)
+            }
         }
-        textView.undoManager?.endUndoGrouping()
         lastAccepted = (
             NSRange(location: caret, length: (inserted as NSString).length),
             linePrefix, current.suggestion.text, Date()

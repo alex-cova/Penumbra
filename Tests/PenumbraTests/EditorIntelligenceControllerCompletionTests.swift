@@ -294,6 +294,11 @@ final class EditorIntelligenceControllerCompletionTests: XCTestCase {
 
         XCTAssertEqual(textView.text, "import java.util.ArrayList;\nclass A {}\nArrayList")
         XCTAssertEqual(textView.selectedRange.location, (textView.text as NSString).length)
+
+        // The name and its import are one step.
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "class A {}\nArr")
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 14, length: 0))
     }
 
     func testTypingNonIdentifierCharacterClosesPopup() async throws {
