@@ -1010,6 +1010,9 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
     /// Set once the unsaved editors were saved or confirmed, so the `performClose` that follows
     /// goes straight through.
     private var hasConfirmedClose = false
+    /// The first close is still saving or asking. Clicking the button again meanwhile must not start
+    /// a second round of saves and prompts.
+    private var isConfirmingClose = false
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if let workspace, let message = workspace.databaseSupport.closeBlocker {
@@ -1018,7 +1021,10 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
         }
         if !hasConfirmedClose, let workspace, workspace.hasUnsavedDocuments || workspace.agent.activeThreadCount > 0 {
             // Saving is asynchronous: refuse now, and close again when the editors are on disk.
+            guard !isConfirmingClose else { return false }
+            isConfirmingClose = true
             Task { @MainActor [weak self, weak sender] in
+                defer { self?.isConfirmingClose = false }
                 guard await workspace.confirmCloseWindow(), let self, let sender else {
                     return
                 }
