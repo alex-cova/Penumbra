@@ -16,7 +16,7 @@ struct IDEGitHubBrowseSheet: View {
                 .font(IDEAppearance.Typography.sectionHeader)
                 .accessibilityAddTraits(.isHeader)
             if accounts.service == nil {
-                message("GitHub sign-in isn’t configured for this build.")
+                message(IDEGitHubSettingsText.signInUnavailable)
             } else if accounts.identities.isEmpty {
                 message(accounts.loadError ?? "Connect a GitHub account to see its repositories.")
                 Button("Open GitHub Settings…") {

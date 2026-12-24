@@ -203,7 +203,7 @@ private struct IDEAIOnDeviceTab: View {
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             if store.installed.isEmpty {
-                Text("No models downloaded.")
+                Text("No models downloaded yet.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }

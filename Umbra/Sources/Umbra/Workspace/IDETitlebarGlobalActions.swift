@@ -16,7 +16,7 @@ struct IDETitlebarGlobalActions: View {
         HStack(spacing: IDEAppearance.Spacing.xxs) {
             IDEIconButton(
                 systemImage: "bolt",
-                help: "Actions…",
+                help: IDEMenuShortcuts.label("Command Palette", key: IDEMenuShortcuts.displayString(for: .commandPalette)),
                 action: showCommandPalette
             )
 

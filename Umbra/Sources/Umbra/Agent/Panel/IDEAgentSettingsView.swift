@@ -258,7 +258,7 @@ struct IDEAgentSettingsView: View {
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Toggle("Offer commands and skills from ~/.claude and ~/.agents", isOn: $settings.loadsUserSkills)
                 Text("Commands (/name) and skills are also read from the project (.umbra, .claude, and .agents for skills) and from Umbra's own " +
-                    "folder. Turn this off if a sandboxed build cannot read your home folder. The list is under Skills below.")
+                    "folder. The list is under Skills below.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Toggle("Load instructions from ~/.claude and Umbra's folder", isOn: $settings.loadsUserInstructions)
@@ -322,8 +322,8 @@ struct IDEAgentSettingsView: View {
             Section("Command sandbox") {
                 if IDEAgentSandbox.isAvailable {
                     Toggle("Run commands in a sandbox", isOn: $settings.sandboxCommands)
-                    Text("Commands run under a workspace Seatbelt profile: reads stay out of credentials, writes stay in the project, temp and " +
-                        "build caches, and .git stays read-only. Off until you turn it on; the first run asks. Direct builds only.")
+                    Text("Commands cannot read your credentials, can write only to the project, temporary folders and build caches, and cannot " +
+                        "change .git. The first run asks.")
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                     if settings.sandboxCommands {

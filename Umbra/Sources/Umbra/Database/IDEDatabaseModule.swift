@@ -10,7 +10,7 @@ struct IDEDatabaseModule: IDELanguageModule {
     func commands(for workspace: IDEWorkspace) -> [EditorCommand] {
         [
             EditorCommand(
-                id: "app.database.newDataSource", title: "Database: New Data Source", group: "Database",
+                id: "app.database.newDataSource", title: "Database: New Data Source…", group: "Database",
                 action: { [weak workspace] in workspace?.showNewDatabaseConnection() }
             ),
             EditorCommand(
@@ -18,15 +18,15 @@ struct IDEDatabaseModule: IDELanguageModule {
                 action: { [weak workspace] in workspace?.openDatabaseQueryConsole() }
             ),
             EditorCommand(
-                id: "app.database.execute", title: "Database: Execute Statement or Selection", group: "Database",
+                id: "app.database.execute", title: "Database: Execute Statement or Selection", group: "Database", menu: .executeDatabaseStatement,
                 action: { [weak workspace] in workspace?.executeDatabaseConsole() }
             ),
             EditorCommand(
-                id: "app.database.executeAll", title: "Database: Execute All", group: "Database",
+                id: "app.database.executeAll", title: "Database: Execute All", group: "Database", menu: .executeAllDatabaseStatements,
                 action: { [weak workspace] in workspace?.executeDatabaseConsole(all: true) }
             ),
             EditorCommand(
-                id: "app.database.cancel", title: "Database: Cancel Statement", group: "Database",
+                id: "app.database.cancel", title: "Database: Cancel Statement", group: "Database", menu: .cancelDatabaseStatement,
                 action: { [weak workspace] in workspace?.cancelDatabaseStatement() }
             ),
             EditorCommand(

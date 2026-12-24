@@ -97,7 +97,7 @@ extension IDEGitStatusModel {
     func requestAbort() {
         guard let presentation = operationPresentation, let kind = operation?.kind else { return }
         sheets.present(.confirm(IDEGitConfirmation(
-            title: "Abort?",
+            title: "Abort This Operation?",
             message: "\(presentation.title) will be abandoned and the branch goes back to how it was. Conflict resolutions made so far are lost.",
             confirmTitle: "Abort",
             isDestructive: true,
@@ -125,7 +125,7 @@ extension IDEGitStatusModel {
 
     /// The merge tool's Apply: writes `contents` and stages the file. Returns git's complaint, or nil.
     func resolveConflict(relativePath: String, contents: Data) async -> String? {
-        guard let rootURL else { return "This folder is not a git repository." }
+        guard let rootURL else { return "This folder is not a Git repository." }
         do {
             let repo = try await IDEGitSupport.repository(for: rootURL, existing: repository)
             try await repo.resolve(path: relativePath, with: contents)

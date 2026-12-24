@@ -43,7 +43,7 @@ extension IDEJavaRunProvider {
         guard session.isActive else { return }
 
         guard let jdk = await resolveRunJDK(for: configuration) else {
-            session.fail("No JDK found to run on. Choose one under Java ▸ Project JDK.")
+            session.fail(IDEMissingTool.jdk)
             return
         }
         guard session.isActive else { return }

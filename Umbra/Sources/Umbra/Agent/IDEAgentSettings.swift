@@ -862,11 +862,11 @@ final class IDEAgentSettings {
             return nil
         }
         if endpointURL(for: provider) == nil {
-            return "Set a valid base URL in the agent settings."
+            return "Enter the provider's server address in Settings ▸ Agent."
         }
         if provider == .ollama {
             if model.isEmpty {
-                return ollamaError ?? "Choose an Ollama model in the agent settings."
+                return ollamaError ?? "Choose an Ollama model in Settings ▸ Agent."
             }
             return nil
         }
@@ -874,7 +874,7 @@ final class IDEAgentSettings {
             return "Choose a model."
         }
         if requiresAPIKey(for: provider) && !hasAPIKey(for: provider) {
-            return "Add an API key in the agent settings."
+            return "Add an API key in Settings ▸ Agent."
         }
         return nil
     }
@@ -1021,9 +1021,9 @@ final class IDEAgentSettings {
             case .invalidBaseURL:
                 "The base URL is not a valid http(s) address."
             case .missingAPIKey(let host):
-                "Add an API key for \(host) in the agent settings."
+                "Add an API key for \(host) in Settings ▸ Agent."
             case .missingModel:
-                "Choose a model in the agent settings."
+                "Choose a model in Settings ▸ Agent."
             case .modelCannotUseTools(let name):
                 "“\(name)” does not support tool calling, which the agent needs. Choose another model."
             case .modelNotInstalled(let name):
@@ -1031,7 +1031,7 @@ final class IDEAgentSettings {
             case .mlxUnavailable(let reason), .appleUnavailable(let reason):
                 reason
             case .noHelperModel:
-                "No helper model is set. Choose one in the agent settings."
+                "No helper model is set. Choose one in Settings ▸ Agent."
             case .unknownModel(let key):
                 "“\(key)” is not a model this host understands (helper, or provider:model)."
             case .helperUnavailable(let issue):

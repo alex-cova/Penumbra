@@ -26,7 +26,7 @@ struct IDEPreferencesSavingPane: View {
 
         IDESettingsSection(
             "Actions on Save",
-            footer: "They run on every save: autosave, ⌘S, Save All, and before a run or a git operation. Each one is skipped for a file it does not apply to, and a tab closing in the background does not run them."
+            footer: "They run on every save: autosave, ⌘S, Save All, and before a run or a Git operation. Each one is skipped for a file it does not apply to, and a tab closing in the background does not run them."
         ) {
             IDESettingsToggle(
                 "Reformat code",

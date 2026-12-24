@@ -28,7 +28,7 @@ extension IDEWorkspace {
         add("Show History for Class") { $0.showDeclarationHistory(.type) }
         git.addItem(.separator())
         add(blame.isEnabled(for: url) ? "Close Annotations" : "Annotate with Git Blame") { $0.toggleGitBlame() }
-        add("Rollback Change at Caret") { $0.rollbackChangeAtCaret() }
+        add("Roll Back Change at Caret") { $0.rollbackChangeAtCaret() }
         git.addItem(.separator())
         add("Open on Web") { $0.openActiveFileOnWeb() }
         add("Copy Web Link") { $0.openActiveFileOnWeb(copy: true) }
@@ -45,7 +45,7 @@ extension IDEWorkspace {
         guard let document = pane.selectedDocument, document.contentKind == .text,
               let url = document.url?.standardizedFileURL,
               gitStatus.repositoryRelativePath(for: url.path) != nil else {
-            showGitNotice("No Line History", "The active file is not in a git repository.")
+            showGitNotice("No Line History", "The active file is not in a Git repository.")
             return
         }
         let textView = host(for: pane.id).textView

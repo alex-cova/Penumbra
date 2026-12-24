@@ -37,7 +37,7 @@ struct IDESwiftExternalFormattingProvider: FormattingProviding {
                 || IDESwiftTools.configuration(named: IDESwiftTools.formatConfigName, for: url, root: root) != nil
         else { return nil }
         guard let tool = await IDESwiftTools.swiftFormat(defaults: defaults) else {
-            await onFailure("swift-format was not found.")
+            await onFailure(IDEMissingTool.swiftFormat)
             return nil
         }
         let text = Self.text(of: document)

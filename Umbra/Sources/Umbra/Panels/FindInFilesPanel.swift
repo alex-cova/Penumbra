@@ -81,7 +81,7 @@ struct FindInFilesPanel: View {
                     scopeButton("Project", scope: .project)
                     Button("Directory…", action: chooseScopeDirectory)
                     scopeButton("Open Files", scope: .openFiles)
-                    scopeButton("Changed Files (git)", scope: .changedFiles)
+                    scopeButton("Changed Files (Git)", scope: .changedFiles)
                 } label: {
                     Text(scopeTitle)
                         .font(IDEAppearance.Typography.caption)

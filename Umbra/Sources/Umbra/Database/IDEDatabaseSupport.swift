@@ -988,7 +988,7 @@ final class IDEDatabaseSupport {
         // and result while it is still going (audit F-08), and a connection runs one statement at
         // once anyway. Say so instead of silently queueing or dropping it.
         guard !isRunning else {
-            banner = "A statement is already running. Cancel it (Database ▸ Cancel Statement) or wait for it to finish."
+            banner = "A statement is already running. Cancel it (Tools ▸ Database ▸ Cancel Statement) or wait for it to finish."
             return
         }
         if let consoleID, consoles[consoleID] != binding { return }
@@ -1209,7 +1209,7 @@ final class IDEDatabaseSupport {
               current.storage == storage, current.pendingEdits === pending, pending.isLocal,
               let connectionID = current.connectionID,
               let source = catalog.connection(id: connectionID), !source.readOnly else {
-            throw DatabaseError.executionFailed("The editable result or its writable connection is no longer available.")
+            throw DatabaseError.executionFailed("These changes cannot be submitted now. Wait for a running statement to finish, or run the query again if the connection changed.")
         }
         let target = pending.target
         let work: @Sendable ([SQLiteRowMutation]) async throws -> SQLMutationResult
@@ -1218,13 +1218,13 @@ final class IDEDatabaseSupport {
         case .sqlite:
             guard let session = sqlSessions[connectionID]?.sqliteSession,
                   session.options.location == source.sqliteOpenOptions().location else {
-                throw DatabaseError.executionFailed("The editable result or its writable SQLite session is no longer available.")
+                throw DatabaseError.executionFailed("These rows can no longer be edited because the connection closed or changed. Run the query again.")
             }
             work = { try await session.applyMutations($0, table: target.table, schemaVersion: target.schemaVersion) }
             cancel = { session.cancelRunning() }
         case .postgres, .mysql:
             guard let session = sqlSessions[connectionID], let sql = target.sql else {
-                throw DatabaseError.executionFailed("The editable result or its writable connection is no longer available.")
+                throw DatabaseError.executionFailed("These rows can no longer be edited because the connection closed or changed. Run the query again.")
             }
             work = { mutations in
                 try await session.applyUpdates(mutations.compactMap { if case .update(let update) = $0 { update } else { nil } }, target: sql)
@@ -1232,7 +1232,7 @@ final class IDEDatabaseSupport {
             cancel = { Task { await session.cancelRunning() } }
         case .mongo:
             guard let session = mongoSessions[connectionID], let database = target.mongoDatabase else {
-                throw DatabaseError.executionFailed("The editable result or its writable connection is no longer available.")
+                throw DatabaseError.executionFailed("These rows can no longer be edited because the connection closed or changed. Run the query again.")
             }
             work = { mutations in
                 let updates = mutations.compactMap { mutation -> MongoFieldUpdate? in

@@ -11,7 +11,7 @@ extension IDEWorkspace {
         func add(_ id: String, _ title: String, _ action: @escaping @MainActor @Sendable () -> Void) {
             entries.append(ToolWindowEntry(id: id, title: title, action: action))
         }
-        add("explorer", "Project") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.explorer) }
+        add("explorer", "Project Explorer") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.explorer) }
         add("structure", "Structure") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.structure) }
         if bottomTabs.isAvailable(.sourceControl) {
             add("changes", "Changes") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.changes) }

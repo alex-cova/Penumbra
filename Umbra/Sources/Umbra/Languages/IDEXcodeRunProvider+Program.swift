@@ -196,7 +196,7 @@ extension IDEXcodeRunProvider {
                 .merging(settings.environmentVariables) { _, new in new }
             Task {
                 guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-                    workspace.debugger.dap.noteFailure("lldb-dap was not found.")
+                    workspace.debugger.dap.noteFailure(IDEMissingTool.lldb)
                     return
                 }
                 await workspace.debugger.dap.launch(

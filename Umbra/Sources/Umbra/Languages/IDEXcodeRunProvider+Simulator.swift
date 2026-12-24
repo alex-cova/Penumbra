@@ -107,7 +107,7 @@ extension IDEXcodeRunProvider {
         let simulator = simulator
         Task { [weak self] in
             guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-                workspace.debugger.dap.noteFailure("lldb-dap was not found.")
+                workspace.debugger.dap.noteFailure(IDEMissingTool.lldb)
                 return
             }
             await simulator.lease(device)

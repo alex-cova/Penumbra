@@ -43,6 +43,19 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertEqual(registry.filtered(query: "select previous match").first?.title, EditorActionID.selectPreviousOccurrence.title)
     }
 
+    func testTheNamesOtherEditorsUseFindTheCommand() throws {
+        let editor = makeFocusedTextView(text: "x")
+        let registry = CommandPaletteController(textView: editor).commandRegistry
+        let names: [(String, EditorActionID)] = [
+            ("format document", .reformatCode), ("find all references", .findUsages), ("quick fix", .showContextActions),
+            ("rename symbol", .rename), ("fold all", .collapseAllRegions), ("trigger suggest", .triggerCompletion),
+            ("quick open", .quickOpenFile), ("find action", .findAction)
+        ]
+        for (name, action) in names {
+            XCTAssertEqual(registry.filtered(query: name).first?.id, "action.\(action.rawValue)", name)
+        }
+    }
+
     func testFindActionFollowsPresetAndUnbindingWithoutReattachment() throws {
         let editor = makeFocusedTextView(text: "x")
         let controller = CommandPaletteController(textView: editor)

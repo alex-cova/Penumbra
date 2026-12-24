@@ -127,7 +127,7 @@ struct IDEACPAgentRow: View {
                 ?? definition.commandLine
             var alert = IDEAlert.confirm(
                 "Allow “\(definition.displayName)” to run?",
-                detail: "Test starts \(command), checks the ACP handshake, and then quits the process.",
+                detail: "The test starts \(command), checks that it answers Umbra, then quits it.",
                 confirm: "Allow and Test")
             guard alert.confirms() else {
                 return

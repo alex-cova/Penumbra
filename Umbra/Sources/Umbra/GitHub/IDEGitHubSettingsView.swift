@@ -16,7 +16,7 @@ struct IDEGitHubSettingsView: View {
     var body: some View {
         IDESettingsSection("Accounts") {
             if accounts.service == nil {
-                Text("GitHub sign-in is not available in this copy of Umbra.")
+                Text(IDEGitHubSettingsText.signInUnavailable)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             } else {
                 if accounts.identities.isEmpty {
@@ -69,4 +69,10 @@ struct IDEGitHubSettingsView: View {
             Text("Remove \(identity.login) from Umbra on this Mac.")
         }
     }
+}
+
+/// Wording the GitHub screens share.
+enum IDEGitHubSettingsText {
+    static let signInUnavailable = "GitHub sign-in is not available in this copy of Umbra. "
+        + "Cloning, pulling and pushing still work with the Git credentials on this Mac."
 }

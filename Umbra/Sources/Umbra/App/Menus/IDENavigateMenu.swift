@@ -20,7 +20,7 @@ struct IDENavigateMenu: View {
             Button("Go to Symbol…", action: { workspace?.palette.showGoToSymbol() })
                 .menuShortcut(.goToSymbol, in: preset)
             Button("Go to Package…", action: { workspace?.palette.showGoToPackage() })
-            Button("Tool Window…", action: { workspace?.palette.showToolWindows() })
+            Button("Go to Tool Window…", action: { workspace?.palette.showToolWindows() })
             Button("File Structure…", action: { workspace?.palette.showFileStructure() })
                 .menuShortcut(.fileStructure, in: preset)
             Button("Go to Line…", action: { workspace?.palette.showGoToLine() })
@@ -39,7 +39,7 @@ struct IDENavigateMenu: View {
         Divider()
         Group {
             Button("Declaration") { workspace?.performEditorAction(.goToDefinition) }
-            Button("Implementation(s)") { workspace?.performEditorAction(.goToImplementation) }
+            Button("Implementation") { workspace?.performEditorAction(.goToImplementation) }
             // The key was on the Java menu's "Go to Type Declaration", which this item replaces.
             Button("Type Declaration") { workspace?.performEditorAction(.goToTypeDefinition) }
                 .menuShortcut(.goToTypeDefinition, in: preset)
@@ -86,7 +86,7 @@ struct IDENavigateMenu: View {
             Menu("Go to Mnemonic Bookmark") {
                 let named = workspace?.bookmarksWithMnemonics ?? []
                 if named.isEmpty {
-                    Text("No Mnemonics Yet")
+                    Text("No Bookmarks with a Mnemonic")
                 } else {
                     ForEach(named) { bookmark in
                         Button("\(bookmark.mnemonic ?? "")  \(bookmark.title)") { workspace?.openBookmark(bookmark) }

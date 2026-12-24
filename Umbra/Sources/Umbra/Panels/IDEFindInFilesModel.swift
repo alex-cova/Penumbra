@@ -93,7 +93,7 @@ final class IDEFindInFilesModel {
         case .project: break
         case .directory(let url): parts.append("the folder \(url.lastPathComponent)")
         case .openFiles: parts.append("open files")
-        case .changedFiles: parts.append("files changed in git")
+        case .changedFiles: parts.append("files changed in Git")
         }
         return parts.joined(separator: " in ")
     }

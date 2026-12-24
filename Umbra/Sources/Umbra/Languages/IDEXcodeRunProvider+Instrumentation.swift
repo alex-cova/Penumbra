@@ -224,7 +224,7 @@ extension IDEXcodeRunProvider {
             prepare: { [weak self] session in
                 let xcrun = URL(fileURLWithPath: "/usr/bin/xcrun")
                 guard FileManager.default.isExecutableFile(atPath: xcrun.path) else {
-                    session.fail("xcrun was not found. Profiling needs Xcode's command line tools (xctrace).")
+                    session.fail(IDEMissingTool.xctrace)
                     return
                 }
                 session.onFinished = { [weak self] session in

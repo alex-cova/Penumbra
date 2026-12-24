@@ -48,15 +48,15 @@ enum IDEACPAdapterError: Error, Equatable, Sendable, LocalizedError {
         case .inUse(let detail):
             return "That version is in use by a running agent. \(detail)"
         case .corruptManifest(let detail):
-            return "An adapter manifest is damaged. \(detail)"
+            return "The installed adapter's files are damaged. Remove it and install it again. \(detail)"
         case .unsafeTree(let path):
             return "The package contains something unsafe (\(path)), so it was discarded."
         case .permission(let detail):
             return "Umbra's adapter folder has unexpected ownership or permissions. \(detail)"
         case .startupFailed(let detail):
-            return "The adapter installed but did not start as an ACP agent, so it was not activated. \(detail)"
+            return "The adapter installed but did not start, so it was not activated. \(detail)"
         case .sandboxed:
-            return "Managed installs are not available in the App Store build, which cannot run npm. Use a custom executable instead."
+            return "This copy of Umbra cannot install adapters, because macOS does not let it run npm. Install the agent yourself and add it as a custom executable."
         case .notManaged:
             return "This agent is not installed by Umbra."
         case .noPreviousVersion:

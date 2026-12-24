@@ -44,8 +44,8 @@ struct IDEGitSettingsSection: View {
             IDESettingsToggle(
                 "Keep Undo Backups in the Repository",
                 isOn: $keepsBackups,
-                detail: "Writes refs/umbra/recovery/* so a reset or deleted branch can be undone after git cleans up. " +
-                    "They are real references: other Git tools list them and git push --mirror sends them. Off by default; Undo History works without them while git still has the commits."
+                detail: "Writes refs/umbra/recovery/* so a reset or deleted branch can be undone after Git cleans up. " +
+                    "They are real references: other Git tools list them and git push --mirror sends them. Off by default; Undo History works without them while Git still has the commits."
             )
             .onChange(of: keepsBackups) { IDEGitPreferences.keepsRecoveryReferences = keepsBackups }
             IDEPreferencesStepper(
@@ -57,8 +57,8 @@ struct IDEGitSettingsSection: View {
             IDESettingsToggle(
                 "Speed Up History in Large Repositories",
                 isOn: $writesCommitGraph,
-                detail: "Writes git's commit-graph cache (.git/objects/info/commit-graph) once for a repository of 20,000 commits or more that has none. " +
-                    "It is a cache file, not a reference: pushes never send it, git rebuilds it during gc, and deleting it is safe. It is shown in the Git console."
+                detail: "Writes Git's commit-graph cache (.git/objects/info/commit-graph) once for a repository of 20,000 commits or more that has none. " +
+                    "It is a cache file, not a reference: pushes never send it, Git rebuilds it during gc, and deleting it is safe. It is shown in the Git console."
             )
             .onChange(of: writesCommitGraph) { IDEGitPreferences.writesCommitGraph = writesCommitGraph }
             IDESettingsToggle(

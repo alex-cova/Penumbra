@@ -162,10 +162,10 @@ struct IDEChangesPanel: View {
                 .disabled(gitStatus.changes.allSatisfy { $0.staged == nil })
             Divider()
             Button("Stash Changes…") { gitStatus.requestStashChanges() }
-            Button("Unstash…") { workspace.showStashes() }
+            Button("Show Stashes…") { workspace.showStashes() }
             Divider()
             Button("Fetch") { gitStatus.fetch() }
-            Button("Update Project…") { workspace.pullProject() }
+            Button("Update Project (Pull)…") { workspace.pullProject() }
             Button("Push…") { workspace.pushProject() }
             Divider()
             Menu("Switch Branch") {
@@ -200,7 +200,7 @@ struct IDEChangesPanel: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            Text(gitStatus.networkProgress?.phase ?? "Talking to the remote…")
+            Text(gitStatus.networkProgress?.phase ?? "Contacting the remote…")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .lineLimit(1)

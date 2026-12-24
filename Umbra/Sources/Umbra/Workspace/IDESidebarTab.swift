@@ -40,8 +40,8 @@ struct IDESidebarTabDescriptor {
     var iconSize: CGFloat = 11
     /// Overrides the usual muted/foreground icon color (the breakpoint dot is always red).
     var iconColor: Color?
-    /// The shortcut shown beside the stripe entry, and its tint.
-    var shortcut: String?
+    /// The menu item that toggles the tab, whose key is shown beside the stripe entry.
+    var menuCommand: IDEMenuCommand?
     var tint: PaletteIcon.Tint = .secondary
     /// Whether the tab is offered now; an unavailable tab is hidden and cannot be shown.
     var isAvailable: @MainActor (IDEWorkspace) -> Bool = { _ in true }
@@ -70,19 +70,19 @@ enum IDESidebarTabs {
         [
             IDESidebarTabDescriptor(
                 tab: .explorer, title: "Explorer", systemImage: "folder", order: Order.explorer,
-                shortcut: "⌘0", tint: .blue,
+                menuCommand: .toggleSidebar, tint: .blue,
                 // The Explorer stays mounted by the sidebar itself, so its filter, scroll position
                 // and pending reveals survive a visit to another tab.
                 content: { _ in AnyView(EmptyView()) }
             ),
             IDESidebarTabDescriptor(
                 tab: .structure, title: "Structure", systemImage: "list.bullet.indent", order: Order.structure,
-                shortcut: "⌘7", onShow: { $0.structure.refresh() },
+                menuCommand: .toggleStructure, onShow: { $0.structure.refresh() },
                 content: { _ in AnyView(IDEStructurePanel()) }
             ),
             IDESidebarTabDescriptor(
                 tab: .changes, title: "Changes", systemImage: "arrow.triangle.branch", order: Order.changes,
-                shortcut: "⌃⌘G", tint: .green,
+                menuCommand: .toggleSourceControl, tint: .green,
                 isAvailable: { $0.bottomTabs.isAvailable(.sourceControl) },
                 badge: { $0.gitStatus.changes.count },
                 onShow: { $0.gitStatus.refresh() },

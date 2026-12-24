@@ -10,8 +10,11 @@ public struct EditorCommand: Identifiable, Sendable {
     /// keyboard-shortcut dispatch — wire that through `TextView.keyDownHandler` or your own event
     /// loop instead.
     public private(set) var shortcutDisplay: String?
-    var aliases: [String] = []
+    /// Other names that find the command. They are matched, never displayed.
+    public internal(set) var aliases: [String] = []
     var isVisible: (@MainActor @Sendable () -> Bool)?
+    /// Reads the shortcut each time the command is shown, for a key the user can change. When set,
+    /// it replaces ``shortcutDisplay``.
     var currentShortcut: (@MainActor @Sendable () -> String?)?
 
     @MainActor
@@ -24,11 +27,21 @@ public struct EditorCommand: Identifiable, Sendable {
 
     public let action: @MainActor @Sendable () -> Void
 
-    public init(id: String, title: String, group: String, shortcutDisplay: String? = nil, action: @escaping @MainActor @Sendable () -> Void) {
+    public init(
+        id: String,
+        title: String,
+        group: String,
+        shortcutDisplay: String? = nil,
+        aliases: [String] = [],
+        currentShortcut: (@MainActor @Sendable () -> String?)? = nil,
+        action: @escaping @MainActor @Sendable () -> Void
+    ) {
         self.id = id
         self.title = title
         self.group = group
         self.shortcutDisplay = shortcutDisplay
+        self.aliases = aliases
+        self.currentShortcut = currentShortcut
         self.action = action
     }
 }

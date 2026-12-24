@@ -17,7 +17,7 @@ struct IDESpringEndpointsView: View {
                 if data.endpoints.endpoints.isEmpty && !store.endpointScopeIsAll {
                     IDEEmptyState(
                         symbol: "network", title: "No endpoints found",
-                        message: "This application registers no controller with request mappings. Functional routes (RouterFunctions) are not analysed.")
+                        message: "This application registers no controller with request mappings. Functional routes (RouterFunctions) are not analyzed.")
                 } else {
                     VSplitView {
                         list(rows, data: data).frame(minHeight: 120)

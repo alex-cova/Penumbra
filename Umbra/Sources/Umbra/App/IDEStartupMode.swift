@@ -4,22 +4,23 @@ import Foundation
 /// still switch modes afterwards (View menu), and a restored window comes back in the mode it was
 /// saved in, so this only decides the window that has nothing to restore.
 enum IDEStartupMode: String, CaseIterable, Identifiable, Sendable {
-    /// A full-window terminal: the bottom panel's shells covering the editor.
-    case terminal
+    /// The editor as it always was. First because it is the default.
+    case ide
     /// AI mode on Code.
     case agentic
-    /// The editor as it always was.
-    case ide
+    /// A full-window terminal: the bottom panel's shells covering the editor.
+    case terminal
 
     var id: String { rawValue }
 
     static let `default`: IDEStartupMode = .ide
 
+    /// The names the View menu and the toolbar use for the same three modes.
     var title: String {
         switch self {
         case .terminal: "Terminal"
-        case .agentic: "Agentic"
-        case .ide: "IDE"
+        case .agentic: "AI Mode"
+        case .ide: "Editor"
         }
     }
 
@@ -35,11 +36,11 @@ enum IDEStartupMode: String, CaseIterable, Identifiable, Sendable {
     var detail: String {
         switch self {
         case .terminal:
-            "A full-window terminal, like Ghostty. Files and projects still open: opening a file brings up the editor with the terminal docked below."
+            "A terminal that fills the window. Opening a file brings up the editor, with the terminal docked below it."
         case .agentic:
-            "Opens in AI mode on Code, the agent working in your project. The editor is one click away."
+            "A chat with a coding agent that works in your project. You choose the agent or model first. The editor is one click away."
         case .ide:
-            "The editor with its sidebar, tabs and tool windows."
+            "The code editor with its sidebar, tabs and tool windows."
         }
     }
 

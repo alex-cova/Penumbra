@@ -14,11 +14,11 @@ struct IDEHelpMenu: View {
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
     var body: some View {
-        Button("Find Action…", systemImage: "command", action: { workspace?.palette.showCommandPalette() })
+        Button("Command Palette…", systemImage: "command", action: { workspace?.palette.showCommandPalette() })
             .menuShortcut(.commandPalette, in: preset)
             .disabled(workspace == nil)
         Divider()
-        Button("Welcome to Umbra") { workspace?.showFirstRunGuide() }
+        Button("Welcome Tour") { workspace?.showFirstRunGuide() }
             .disabled(workspace == nil)
         Divider()
         Button("Umbra on GitHub") {

@@ -237,7 +237,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
         if let model, announced {
             syncState = .synced(modules: model.modules.count, dependencies: model.javaProjectModel.classpathJars.count)
         } else if model == nil {
-            syncState = .failed(summary: "Maven read was cancelled")
+            syncState = .failed(summary: "Reading the project was cancelled. Reload to try again.")
         }
         console.appendNote("Read cancelled")
         console.markFinished()
@@ -534,7 +534,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                 return
             }
             guard trusted else {
-                console.appendNote("Not run: the project is not trusted")
+                console.appendNote("Not run: the project is not trusted. Run it again to be asked.")
                 console.markFinished()
                 completion?(.notStarted("The project is not trusted, so Maven was not run."))
                 return
@@ -637,7 +637,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                 return
             }
             guard trusted else {
-                console.appendNote("Not downloaded: the project is not trusted")
+                console.appendNote("Not downloaded: the project is not trusted. Download again to be asked.")
                 console.markFinished()
                 completion?(.notStarted("The project is not trusted, so Maven was not run."))
                 return
@@ -869,9 +869,9 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
         }
         switch error {
         case GradleCommandError.untrusted:
-            return "Project isn't trusted"
+            return "The project is not trusted. Reload it to be asked again."
         case GradleCommandError.executableNotFound:
-            return "No mvn found (checked ./mvnw and PATH)"
+            return IDEMissingTool.maven
         case GradleCommandError.timedOut:
             return "Maven timed out"
         case GradleCommandError.cancelled:

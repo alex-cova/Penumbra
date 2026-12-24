@@ -34,7 +34,7 @@ extension IDEWorkspace {
                         _ = try await GitRepository.initialize(at: root, runner: IDEGitSupport.runner)
                         self?.gitStatus.noteRefsChanged()
                         self?.gitStatus.refresh()
-                        self?.gitStatus.succeed("\(root.lastPathComponent) is now a git repository")
+                        self?.gitStatus.succeed("\(root.lastPathComponent) is now a Git repository")
                     } catch {
                         self?.gitStatus.fail(IDEGitSupport.describe(error))
                     }

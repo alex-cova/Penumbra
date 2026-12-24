@@ -109,7 +109,7 @@ private struct PhotoEditorCanvasHeader: View {
                         session.isSampling.toggle()
                     }
                     .foregroundStyle(session.isSampling ? PhotoStudio.accent : .secondary)
-                    .help("Colour sampler & loupe (or hold ⌥)")
+                    .help("Color sampler and loupe (or hold ⌥)")
                     .accessibilityAddTraits(session.isSampling ? .isSelected : [])
                     Button("Clipping Warnings", systemImage: "exclamationmark.triangle") {
                         session.toggleClippingWarnings()

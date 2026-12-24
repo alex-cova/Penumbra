@@ -10,7 +10,7 @@ extension IDEWorkspace {
         guard let document = pane.selectedDocument, document.contentKind == .text,
               let url = document.url?.standardizedFileURL,
               gitStatus.repositoryRelativePath(for: url.path) != nil else {
-            showGitNotice("No \(kind.noun.capitalized) History", "The active file is not in a git repository.")
+            showGitNotice("No \(kind.noun.capitalized) History", "The active file is not in a Git repository.")
             return
         }
         let textView = host(for: pane.id).textView

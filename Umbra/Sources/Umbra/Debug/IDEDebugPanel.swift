@@ -404,7 +404,7 @@ private struct IDEDebugMemoryView: View {
                     .disabled(!session.isStopped || isLoading)
                 if isLoading { ProgressView().controlSize(.mini) }
                 Spacer()
-                Text("Track new instances needs a JVM agent and is not available.")
+                Text("Counts are a snapshot. Refresh while paused to update them.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .lineLimit(1)

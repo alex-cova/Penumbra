@@ -90,9 +90,9 @@ struct IDEDatabaseMutationPreview: View {
 
     private func heading(_ row: IDEDatabasePendingEdits.PreviewRow) -> String {
         switch row.kind {
-        case .update: "\(row.title) · expected count 1"
-        case .delete: "\(row.title) · expected count 1"
-        case .insert: "New row · expected count 1"
+        case .update: "\(row.title) · 1 row"
+        case .delete: "\(row.title) · 1 row"
+        case .insert: "New row"
         }
     }
 

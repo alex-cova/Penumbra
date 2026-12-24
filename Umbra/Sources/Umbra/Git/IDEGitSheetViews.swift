@@ -178,7 +178,7 @@ struct IDEGitSmartCheckoutSheet: View {
                     workspace.gitStatus.sheets.present(.confirm(IDEGitConfirmation(
                         title: "Discard Local Changes?",
                         message: "Your changes to \(request.files.count) \(request.files.count == 1 ? "file" : "files") will be lost.",
-                        confirmTitle: "Discard and Checkout",
+                        confirmTitle: "Discard and Check Out",
                         isDestructive: true
                     ) { workspace.gitStatus.forceCheckout(branch: request.isRemote ? branch : branch) }))
                 }
@@ -1055,7 +1055,7 @@ struct IDEGitRebaseSheet: View {
                 IDETextField(text: Binding(
                     get: { steps[index].message ?? "" },
                     set: { steps[index].message = $0.isEmpty ? nil : $0 }
-                ), placeholder: "Message of the combined commit (git's own if empty)", font: IDEAppearance.Typography.caption)
+                ), placeholder: "Message of the combined commit (Git's own if empty)", font: IDEAppearance.Typography.caption)
             }
         }
         .font(IDEAppearance.Typography.caption)

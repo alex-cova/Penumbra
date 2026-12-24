@@ -28,7 +28,7 @@ struct IDEACPAdaptersSection: View {
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             if manager.isSandboxed {
                 banner(
-                    "Managed installs are not available in the App Store build, which cannot run npm. Use a custom executable under Agents below.",
+                    "This copy of Umbra cannot install adapters, because macOS does not let it run npm. Install the agent yourself and add it under Agents below.",
                     identifier: IDEACPAccessibility.adaptersSandbox)
             } else if manager.node == .missing {
                 banner(
@@ -419,7 +419,7 @@ struct IDEACPAdaptersSection: View {
         if !settings.acpAllowedAgentIDs.contains(definition.id) {
             var alert = IDEAlert.confirm(
                 "Allow “\(definition.displayName)” to run?",
-                detail: "Test starts the agent, checks the ACP handshake, and then quits the process.",
+                detail: "The test starts the agent, checks that it answers Umbra, then quits it.",
                 confirm: "Allow and Test")
             guard alert.confirms() else {
                 return

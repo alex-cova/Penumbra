@@ -51,7 +51,7 @@ struct IDESpringPanel: View {
     private func content(_ store: IDESpringStore) -> some View {
         switch store.phase {
         case .idle where store.snapshot == nil, .loading where store.snapshot == nil:
-            IDEEmptyState(title: "Analysing Spring beans…", isLoading: true)
+            IDEEmptyState(title: "Analyzing Spring beans…", isLoading: true)
         case .notSpring:
             IDEEmptyState(
                 symbol: "leaf", title: "No Spring project",
@@ -69,7 +69,7 @@ struct IDESpringPanel: View {
                 case .runtime: IDESpringRuntimeView()
                 }
             } else {
-                IDEEmptyState(title: "Analysing Spring beans…", isLoading: true)
+                IDEEmptyState(title: "Analyzing Spring beans…", isLoading: true)
             }
         }
     }
@@ -97,7 +97,8 @@ struct IDESpringApplicationsView: View {
         }
         .listStyle(.sidebar)
         .overlay {
-            if snapshot?.contexts.isEmpty == true { IDEEmptyState(symbol: "app.badge", title: "No applications found") }
+            if snapshot?.contexts.isEmpty == true { IDEEmptyState(symbol: "app.badge", title: "No applications found",
+                                                                     message: "A Spring Boot application has a class marked @SpringBootApplication.") }
         }
     }
 }
@@ -116,7 +117,7 @@ private struct IDESpringApplicationRow: View {
                 Image(systemName: context.entry == nil ? "square.stack.3d.up" : "bolt.fill").foregroundStyle(IDEAppearance.ColorToken.accent)
                 Text(context.name).font(IDEAppearance.Typography.body).foregroundStyle(IDEAppearance.ColorToken.foreground)
             }
-            detail("Entry point", context.entry?.typeName ?? "none (all sources analysed together)")
+            detail("Entry point", context.entry?.typeName ?? "none (all sources analyzed together)")
             if let id = context.moduleID { detail("Module", id) }
             if let boot = module?.bootVersion { detail("Spring Boot", boot) }
             else if let framework = module?.frameworkVersion { detail("Spring Framework", framework) }
@@ -145,7 +146,7 @@ private struct IDESpringApplicationRow: View {
 struct IDESpringRuntimeView: View {
     var body: some View {
         IDEEmptyState(
-            symbol: "waveform.path.ecg", title: "No runtime connection",
-            message: "Runtime data (beans, mappings, health, conditions) will come from Spring Boot Actuator when that integration exists. Nothing here is simulated.")
+            symbol: "waveform.path.ecg", title: "Running Applications Aren't Supported Yet",
+            message: "Umbra does not connect to a running application. Beans and Endpoints show what it finds in your source code.")
     }
 }

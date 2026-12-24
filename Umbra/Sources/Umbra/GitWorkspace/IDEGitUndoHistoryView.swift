@@ -46,7 +46,7 @@ struct IDEGitUndoHistoryView: View {
             .frame(width: 200)
             Text(tab == .operations
                  ? "Commits, resets, merges, rebases and deletes made from Umbra. Undo never touches a remote or overwrites uncommitted work."
-                 : "Everything git recorded for HEAD, including changes made outside Umbra.")
+                 : "Everything Git recorded for HEAD, including changes made outside Umbra.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .lineLimit(2)

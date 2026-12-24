@@ -368,7 +368,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
                 guard answer else {
                     self.console.reset()
                     self.console.appendNote("Project: \(root.path)")
-                    self.console.appendNote("Not run: the project is not trusted")
+                    self.console.appendNote("Not run: the project is not trusted. Run it again to be asked.")
                     self.console.markFinished()
                     self.onActivity?()
                     return
@@ -384,7 +384,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
             self.console.appendNote("Project: \(root.path)")
             self.onActivity?()
             guard let executable = Self.resolveSwift(environment: environment) else {
-                self.console.appendNote("No swift found on PATH")
+                self.console.appendNote(IDEMissingTool.swift)
                 self.console.markFinished()
                 return
             }
@@ -648,7 +648,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     func toolbarItems(for _: IDEWorkspace) -> [IDEToolbarItem] {
         guard isActive else { return [] }
         return [.button(
-            id: "swiftpm.build", order: IDEToolbarItem.Order.build + 20, systemImage: "hammer", help: "swift build",
+            id: "swiftpm.build", order: IDEToolbarItem.Order.build + 20, systemImage: "hammer", help: "Build Project (swift build)",
             action: { [weak self] in self?.build() }
         )]
     }
@@ -713,7 +713,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         }
         let environment = launchEnvironment
         guard let executable = Self.resolveSwift(environment: environment) else {
-            return IDEDiagramLoad(document: empty, failure: "No swift found on PATH.")
+            return IDEDiagramLoad(document: empty, failure: IDEMissingTool.swift)
         }
         let task = Task.detached(priority: .utility) {
             var request = SubprocessRequest(executable: executable, arguments: ["package", "show-dependencies", "--format", "json"])
@@ -824,7 +824,7 @@ struct IDESwiftPMSidebarPanel: View {
                 }
             }
             if case .untrusted = system.syncState {
-                Text("This folder is not trusted.")
+                Text("This folder is not trusted, so nothing was run. Run a task to be asked again.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .padding(.horizontal, IDEAppearance.Spacing.lg)

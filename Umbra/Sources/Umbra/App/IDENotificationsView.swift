@@ -36,7 +36,7 @@ struct IDENotificationPanel: View {
                 .fill(IDEAppearance.ColorToken.border)
                 .frame(height: 1)
             if center.items.isEmpty {
-                Text("You don't have any unread notifications")
+                Text("No unread notifications")
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .multilineTextAlignment(.center)

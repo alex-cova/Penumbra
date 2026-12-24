@@ -17,8 +17,8 @@ enum IDEDiffWhitespacePolicy: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .none: "Do Not Ignore"
         case .trim: "Trim Whitespaces"
-        case .ignoreAll: "Ignore Whitespaces"
-        case .ignoreAllAndEmptyLines: "Ignore Whitespaces and Empty Lines"
+        case .ignoreAll: "Ignore Whitespace"
+        case .ignoreAllAndEmptyLines: "Ignore Whitespace and Empty Lines"
         }
     }
 }

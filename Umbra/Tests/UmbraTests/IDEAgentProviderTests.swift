@@ -167,7 +167,7 @@ final class IDEAgentProviderTests: XCTestCase {
         settings.provider = .openAIResponses
         settings.baseURL = "https://api.openai.com/v1"
         XCTAssertTrue(settings.requiresAPIKey)
-        XCTAssertEqual(settings.setupHint, "Add an API key in the agent settings.")
+        XCTAssertEqual(settings.setupHint, "Add an API key in Settings ▸ Agent.")
         XCTAssertThrowsError(try settings.makeClient()) {
             XCTAssertEqual($0 as? IDEAgentSettings.ConfigurationError, .missingAPIKey(host: "api.openai.com"))
         }

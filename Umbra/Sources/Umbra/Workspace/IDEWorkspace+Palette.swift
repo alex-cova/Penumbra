@@ -147,7 +147,7 @@ extension IDEWorkspace: IDEPaletteHost {
                 RecentFilesDestination(
                     id: "goToFile",
                     title: "Go to File",
-                    shortcut: "⌘P",
+                    shortcut: IDEMenuShortcuts.displayString(for: .goToFile, preferences: self.preferences),
                     icon: PaletteIcon(systemName: "doc.text.magnifyingglass", tint: .accent)
                 ) { [weak self] in self?.palette.showQuickOpen() }
             )
@@ -202,9 +202,9 @@ extension IDEWorkspace: IDEPaletteHost {
         [
             EditorCommand(id: "go.package", title: "Go to Package…", group: "Go") { [weak self] in self?.palette.showGoToPackage() },
             EditorCommand(id: "file.newProject", title: "New Project…", group: "File") { [weak self] in self?.showNewProject() },
-            EditorCommand(id: "file.saveAll", title: "Save All", group: "File") { [weak self] in Task { await self?.saveAllDocuments() } },
+            EditorCommand(id: "file.saveAll", title: "Save All", group: "File", menu: .saveAll) { [weak self] in Task { await self?.saveAllDocuments() } },
             EditorCommand(id: "file.reloadFromDisk", title: "Reload from Disk", group: "File") { [weak self] in self?.reloadActiveFromDisk() },
-            EditorCommand(id: "file.reloadAllFromDisk", title: "Reload All from Disk", group: "File") { [weak self] in
+            EditorCommand(id: "file.reloadAllFromDisk", title: "Reload All from Disk", group: "File", menu: .reloadAllFromDisk) { [weak self] in
                 Task { await self?.reloadAllFromDisk() }
             }
         ]
@@ -213,12 +213,16 @@ extension IDEWorkspace: IDEPaletteHost {
     /// Palette commands for editor splits, sidebars, and AI mode.
     func paletteViewToggleCommands() -> [EditorCommand] {
         let commands: [EditorCommand] = [
-            EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View") { [weak self] in self?.tabs.splitRight() },
-            EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View") { [weak self] in self?.tabs.splitDown() },
-            EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View") { [weak self] in self?.sidebar.toggleSidebar() },
+            EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View", menu: .splitRight) { [weak self] in self?.tabs.splitRight() },
+            EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View", menu: .splitDown) { [weak self] in self?.tabs.splitDown() },
+            EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View",
+                          menu: .toggleSidebar, aliases: ["Toggle Explorer"]) { [weak self] in self?.sidebar.toggleSidebar() },
             EditorCommand(id: "app.toggleStructure", title: "Toggle Structure", group: "View",
-                          shortcutDisplay: "⌘7") { [weak self] in self?.toggleStructureSidebar() },
-            EditorCommand(id: "app.toggleGradleSidebar", title: "Toggle Gradle Sidebar", group: "View") { [weak self] in
+                          menu: .toggleStructure) { [weak self] in self?.toggleStructureSidebar() },
+            EditorCommand(
+                id: "app.toggleGradleSidebar", title: "Toggle Build Tool Sidebar", group: "View",
+                aliases: ["Gradle", "Maven", "npm", "SwiftPM", "Xcode"].map { "Toggle \($0) Sidebar" }
+            ) { [weak self] in
                 self?.sidebar.toggleProjectSidebar()
             },
             EditorCommand(id: "app.toggleAgent", title: "Toggle Agent", group: "View") { [weak self] in self?.agentEntry.togglePanel() },
@@ -226,7 +230,7 @@ extension IDEWorkspace: IDEPaletteHost {
             EditorCommand(id: "app.toggleTerminalMode", title: "Toggle Terminal Mode", group: "View") { [weak self] in self?.mode.toggleTerminalMode() },
             EditorCommand(id: "app.aiChat", title: "AI Mode: Chat", group: "View") { [weak self] in self?.mode.showAIMode(tab: .chat) },
             EditorCommand(id: "app.aiCode", title: "AI Mode: Code", group: "View") { [weak self] in self?.mode.showAIMode(tab: .code) },
-            EditorCommand(id: "app.toggleAIInspector", title: "AI Mode: Toggle Changes, Plan and Browser Panel", group: "View") { [weak self] in
+            EditorCommand(id: "app.toggleAIInspector", title: "AI Mode: Toggle Inspector (Changes, Plan, Browser)", group: "View") { [weak self] in
                 self?.mode.toggleAIInspector()
             },
             EditorCommand(id: "app.aiChanges", title: "AI Mode: Show Changes", group: "View") { [weak self] in
@@ -255,7 +259,7 @@ extension IDEWorkspace: IDEPaletteHost {
                 self?.showStructuralSearch(replace: true)
             },
             EditorCommand(id: "history.show", title: "Show Local History", group: "Local History") { [weak self] in self?.showLocalHistory() },
-            EditorCommand(id: "history.recent", title: "Recent Changes", group: "Local History") { [weak self] in
+            EditorCommand(id: "history.recent", title: "Recent Changes", group: "Local History", menu: .recentChanges) { [weak self] in
                 self?.showLocalHistory(project: true)
             },
             EditorCommand(id: "history.label", title: "Put Label on This Version…", group: "Local History") { [weak self] in
@@ -271,30 +275,31 @@ extension IDEWorkspace: IDEPaletteHost {
                 self?.agentEntry.askAboutActiveSelection()
             },
             EditorCommand(id: "agent.runMarkdownFile", title: "Run Markdown with Agent", group: "Agent",
-                          shortcutDisplay: "⌃⌘↩") { [weak self] in self?.agentEntry.runActiveMarkdown() },
+                          menu: .runMarkdownWithAgent) { [weak self] in self?.agentEntry.runActiveMarkdown() },
             EditorCommand(id: "agent.newConversation", title: "New Agent Chat", group: "Agent",
                           shortcutDisplay: "⌥⌘T") { [weak self] in self?.agentEntry.newChat() },
             EditorCommand(id: "agent.nextChat", title: "Next Agent Chat", group: "Agent",
                           shortcutDisplay: "⌥⌘]") { [weak self] in self?.agentEntry.selectChat(1) },
             EditorCommand(id: "agent.previousChat", title: "Previous Agent Chat", group: "Agent",
                           shortcutDisplay: "⌥⌘[") { [weak self] in self?.agentEntry.selectChat(-1) },
-            EditorCommand(id: "agent.clear", title: "Agent: Clear", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.clear) },
-            EditorCommand(id: "agent.resume", title: "Agent: Resume", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.resume) },
-            EditorCommand(id: "agent.rewind", title: "Agent: Rewind", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.rewind) },
-            EditorCommand(id: "agent.fork", title: "Agent: Fork", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.fork) },
-            EditorCommand(id: "agent.compact", title: "Agent: Compact", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.compact) },
-            EditorCommand(id: "agent.plan", title: "Agent: Plan", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.plan) },
-            EditorCommand(id: "agent.mode", title: "Agent: Mode", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.mode) },
-            EditorCommand(id: "agent.permissions", title: "Agent: Permissions", group: "Agent") { [weak self] in
+            EditorCommand(id: "agent.clear", title: "Agent: Clear Chat", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.clear) },
+            EditorCommand(id: "agent.resume", title: "Agent: Resume Earlier Chat…", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.resume) },
+            EditorCommand(id: "agent.rewind", title: "Agent: Rewind Chat…", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.rewind) },
+            EditorCommand(id: "agent.fork", title: "Agent: Fork Chat", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.fork) },
+            EditorCommand(id: "agent.compact", title: "Agent: Summarize Earlier Conversation", group: "Agent",
+                          aliases: ["Agent: Compact"]) { [weak self] in self?.agentEntry.runCommand(.compact) },
+            EditorCommand(id: "agent.plan", title: "Agent: Switch to Plan Mode", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.plan) },
+            EditorCommand(id: "agent.mode", title: "Agent: Change Permission Mode…", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.mode) },
+            EditorCommand(id: "agent.permissions", title: "Agent: Open Permission Rules", group: "Agent") { [weak self] in
                 self?.agentEntry.runCommand(.permissions)
             },
-            EditorCommand(id: "agent.model", title: "Agent: Model", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.model) },
-            EditorCommand(id: "agent.export", title: "Agent: Export", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.export) },
-            EditorCommand(id: "agent.init", title: "Agent: Init", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.initialize) },
-            EditorCommand(id: "agent.cost", title: "Agent: Cost", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.cost) },
-            EditorCommand(id: "agent.rename", title: "Agent: Rename", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.rename) },
-            EditorCommand(id: "agent.help", title: "Agent: Help", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.help) },
-            EditorCommand(id: "agent.history", title: "Agent: History", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.history) }
+            EditorCommand(id: "agent.model", title: "Agent: Choose Model…", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.model) },
+            EditorCommand(id: "agent.export", title: "Agent: Export Chat…", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.export) },
+            EditorCommand(id: "agent.init", title: "Agent: Write AGENTS.md for This Project", group: "Agent",
+                          aliases: ["Agent: Init"]) { [weak self] in self?.agentEntry.runCommand(.initialize) },
+            EditorCommand(id: "agent.cost", title: "Agent: Show Token Use and Cost", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.cost) },
+            EditorCommand(id: "agent.rename", title: "Agent: Rename Chat…", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.rename) },
+            EditorCommand(id: "agent.help", title: "Agent: List Chat Commands", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.help) }
         ]
     }
 
@@ -302,10 +307,9 @@ extension IDEWorkspace: IDEPaletteHost {
     /// minimap, wrapping, focus and distraction modes, notifications, terminal).
     func paletteViewTerminalCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.revealActiveFile", title: "Reveal Active File in Explorer", group: "View") { [weak self] in
+            EditorCommand(id: "app.revealActiveFile", title: "Reveal Active File in Explorer", group: "View", menu: .revealActiveFile) { [weak self] in
                 self?.revealActiveFileInExplorer()
             },
-            EditorCommand(id: "app.toggleInlayHints", title: "Toggle Inlay Hints", group: "View") { [weak self] in self?.toggleInlayHints() },
             EditorCommand(id: "app.configureInlayHints", title: "Configure Inlay Hints…", group: "View") { [weak self] in
                 self?.showInlayHintSettings()
             },
@@ -316,18 +320,19 @@ extension IDEWorkspace: IDEPaletteHost {
             EditorCommand(id: "app.toggleTypewriter", title: "Toggle Typewriter Scrolling", group: "View") { [weak self] in
                 self?.toggleTypewriterScrolling()
             },
-            EditorCommand(id: "app.toggleDistractionFree", title: "Toggle Distraction Free", group: "View") { [weak self] in
+            EditorCommand(id: "app.toggleDistractionFree", title: "Toggle Distraction-Free Mode", group: "View") { [weak self] in
                 self?.toggleDistractionFreeMode()
             },
             EditorCommand(id: "app.toggleFocusMode", title: "Toggle Focus Mode", group: "View") { [weak self] in self?.toggleFocusMode() },
-            EditorCommand(id: "app.toggleFocusModeToolbarFade", title: "Toggle Focus Mode Toolbar Fade", group: "View") { [weak self] in
+            EditorCommand(id: "app.toggleFocusModeToolbarFade", title: "Toggle Fading Toolbars in Focus Mode", group: "View") { [weak self] in
                 self?.toggleFocusModeToolbarFade()
             },
             EditorCommand(id: "app.showNotifications", title: "Show Notifications", group: "View") { [weak self] in self?.showNotifications() },
-            EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View") { [weak self] in self?.terminal.toggleTerminal() },
+            EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View", menu: .toggleTerminal) { [weak self] in self?.terminal.toggleTerminal() },
             EditorCommand(id: "app.showDocker", title: "Show Docker", group: "View") { [weak self] in self?.bottomTabs.show(.docker) },
-            EditorCommand(id: "app.toggleProblems", title: "Toggle Problems", group: "View") { [weak self] in self?.toggleProblems() },
-            EditorCommand(id: "app.toggleSourceControl", title: "Toggle Source Control", group: "View") { [weak self] in
+            EditorCommand(id: "app.toggleProblems", title: "Toggle Problems", group: "View", menu: .toggleProblems) { [weak self] in self?.toggleProblems() },
+            EditorCommand(id: "app.toggleSourceControl", title: "Toggle Changes", group: "View",
+                          menu: .toggleSourceControl, aliases: ["Toggle Source Control"]) { [weak self] in
                 self?.toggleSourceControl()
             }
         ]
@@ -336,22 +341,30 @@ extension IDEWorkspace: IDEPaletteHost {
     /// Palette commands for terminal tabs, splits, layouts, and zoom.
     func paletteTerminalCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.newTerminalTab", title: "New Terminal Tab", group: "View") { [weak self] in self?.terminal.addTerminalTab() },
+            EditorCommand(id: "app.newTerminalTab", title: "New Terminal Tab", group: "View", menu: .newTerminalTab) { [weak self] in
+                self?.terminal.addTerminalTab()
+            },
             EditorCommand(id: "app.closeTerminalTab", title: "Close Terminal Tab", group: "View") { [weak self] in
                               guard let self, let id = self.bottomPanel.selectedTabID else {
                                   return
                               }
                               self.terminal.closeTerminalTab(id)
                           },
-            EditorCommand(id: "app.nextTerminalTab", title: "Next Terminal Tab", group: "View") { [weak self] in self?.terminal.selectNextTerminalTab() },
-            EditorCommand(id: "app.previousTerminalTab", title: "Previous Terminal Tab", group: "View") { [weak self] in
+            EditorCommand(id: "app.nextTerminalTab", title: "Next Terminal Tab", group: "View", menu: .nextTerminalTab) { [weak self] in
+                self?.terminal.selectNextTerminalTab()
+            },
+            EditorCommand(id: "app.previousTerminalTab", title: "Previous Terminal Tab", group: "View", menu: .previousTerminalTab) { [weak self] in
                 self?.terminal.selectPreviousTerminalTab()
             },
-            EditorCommand(id: "app.splitTerminalRight", title: "Split Terminal Right", group: "View") { [weak self] in
+            EditorCommand(id: "app.splitTerminalRight", title: "Split Terminal Right", group: "View", menu: .splitTerminalRight) { [weak self] in
                 self?.terminal.splitTerminal(.trailing)
             },
-            EditorCommand(id: "app.splitTerminalDown", title: "Split Terminal Down", group: "View") { [weak self] in self?.terminal.splitTerminal(.bottom) },
-            EditorCommand(id: "app.zoomTerminalPane", title: "Zoom Terminal Pane", group: "View") { [weak self] in self?.terminal.toggleTerminalPaneZoom() }
+            EditorCommand(id: "app.splitTerminalDown", title: "Split Terminal Down", group: "View", menu: .splitTerminalDown) { [weak self] in
+                self?.terminal.splitTerminal(.bottom)
+            },
+            EditorCommand(id: "app.zoomTerminalPane", title: "Zoom Terminal Pane", group: "View", menu: .zoomTerminalPane) { [weak self] in
+                self?.terminal.toggleTerminalPaneZoom()
+            }
         ] + IDETerminalTiling.Preset.allCases.map { preset in
             EditorCommand(id: "app.terminalLayout.\(preset)", title: "Terminal Layout: \(preset.title)", group: "View") { [weak self] in
                 self?.terminal.applyTerminalLayout(preset)
@@ -362,7 +375,7 @@ extension IDEWorkspace: IDEPaletteHost {
     /// Palette commands: Replace in Files, GitHub, pull/push, history for file, and the Run/Evaluate entry points.
     func paletteGitHubRunCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.replaceInFiles", title: "Replace in Files…", group: "Edit") { [weak self] in self?.showReplaceInFiles() },
+            EditorCommand(id: "app.replaceInFiles", title: "Replace in Files…", group: "Edit", menu: .replaceInFiles) { [weak self] in self?.showReplaceInFiles() },
             EditorCommand(id: "app.github.settings", title: "GitHub: Manage Accounts…", group: "Git") { [weak self] in self?.showGitHubSettings() },
             EditorCommand(id: "app.github.clone", title: "GitHub: Browse and Clone…", group: "Git") { [weak self] in self?.browseGitHub() },
             EditorCommand(id: "app.github.publish", title: "GitHub: Publish Repository…", group: "Git") { [weak self] in self?.publishToGitHub() },
@@ -372,17 +385,21 @@ extension IDEWorkspace: IDEPaletteHost {
                               }
                               self.sidebar.showAndFocusSidebarTab(.github)
                           },
-            EditorCommand(id: "app.git.pull", title: "Git: Update Project (Pull)", group: "Git") { [weak self] in self?.pullProject() },
-            EditorCommand(id: "app.git.push", title: "Git: Push", group: "Git") { [weak self] in self?.pushProject() },
-            EditorCommand(id: "app.git.fileHistory", title: "Git: Show History for File", group: "Git") { [weak self] in self?.showFileHistory() },
-            EditorCommand(id: "app.run.inContext", title: "Run: Run in Context", group: "Run") { [weak self] in self?.run.runInContext(debug: false) },
-            EditorCommand(id: "app.run.debugInContext", title: "Run: Debug in Context", group: "Run") { [weak self] in
+            EditorCommand(id: "app.git.pull", title: "Git: Update Project (Pull)…", group: "Git", menu: .gitPull) { [weak self] in self?.pullProject() },
+            EditorCommand(id: "app.git.push", title: "Git: Push…", group: "Git", menu: .gitPush) { [weak self] in self?.pushProject() },
+            EditorCommand(id: "app.git.fileHistory", title: "Git: Show History for File", group: "Git", menu: .gitFileHistory) { [weak self] in
+                self?.showFileHistory()
+            },
+            EditorCommand(id: "app.run.inContext", title: "Run in Context", group: "Run", menu: .runInContext,
+                          aliases: ["Run Program or Test at Caret"]) { [weak self] in self?.run.runInContext(debug: false) },
+            EditorCommand(id: "app.run.debugInContext", title: "Debug in Context", group: "Run", menu: .debugInContext,
+                          aliases: ["Debug Program or Test at Caret"]) { [weak self] in
                 self?.run.runInContext(debug: true)
             },
-            EditorCommand(id: "app.debug.evaluate", title: "Run: Evaluate Expression…", group: "Run") { [weak self] in
+            EditorCommand(id: "app.debug.evaluate", title: "Debug: Evaluate Expression…", group: "Run", menu: .evaluateExpression) { [weak self] in
                 self?.debugger.showEvaluateExpression()
             },
-            EditorCommand(id: "app.debug.quickEvaluate", title: "Run: Quick Evaluate Expression", group: "Run") { [weak self] in
+            EditorCommand(id: "app.debug.quickEvaluate", title: "Debug: Quick Evaluate Expression", group: "Run", menu: .quickEvaluate) { [weak self] in
                 self?.debugger.quickEvaluate()
             }
         ]
@@ -391,7 +408,7 @@ extension IDEWorkspace: IDEPaletteHost {
     /// Palette commands: Blame, declaration history, staging, commits, and change/conflict navigation.
     func paletteGitChangeCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.git.blame", title: "Git: Annotate with Git Blame (Toggle)", group: "Git") { [weak self] in
+            EditorCommand(id: "app.git.blame", title: "Git: Toggle Blame Annotations", group: "Git") { [weak self] in
                 self?.toggleGitBlame()
             },
             EditorCommand(id: "app.git.historyMethod", title: "Git: Show History for Method", group: "Git") { [weak self] in
@@ -400,48 +417,48 @@ extension IDEWorkspace: IDEPaletteHost {
             EditorCommand(id: "app.git.historyClass", title: "Git: Show History for Class", group: "Git") { [weak self] in
                 self?.showDeclarationHistory(.type)
             },
-            EditorCommand(id: "app.git.revert", title: "Git: Discard Changes in File…", group: "Git") { [weak self] in self?.revertActiveFile() },
-            EditorCommand(id: "app.git.stage", title: "Git: Stage", group: "Git") { [weak self] in self?.stageSelectedChanges() },
-            EditorCommand(id: "app.git.unstage", title: "Git: Unstage", group: "Git") { [weak self] in self?.unstageSelectedChanges() },
-            EditorCommand(id: "app.git.openDiff", title: "Git: Show Diff", group: "Git") { [weak self] in self?.showSelectedChangeDiff() },
+            EditorCommand(id: "app.git.revert", title: "Git: Discard Changes in File…", group: "Git", menu: .gitRevert) { [weak self] in self?.revertActiveFile() },
+            EditorCommand(id: "app.git.stage", title: "Git: Stage Selected Files", group: "Git") { [weak self] in self?.stageSelectedChanges() },
+            EditorCommand(id: "app.git.unstage", title: "Git: Unstage Selected Files", group: "Git") { [weak self] in self?.unstageSelectedChanges() },
+            EditorCommand(id: "app.git.openDiff", title: "Git: Show Diff of Selected File", group: "Git") { [weak self] in self?.showSelectedChangeDiff() },
             EditorCommand(id: "app.git.focusCommit", title: "Git: Focus Commit Message", group: "Git") { [weak self] in self?.focusCommitMessage() },
-            EditorCommand(id: "app.git.commit", title: "Git: Commit Staged", group: "Git") { [weak self] in self?.commitStagedChanges() },
+            EditorCommand(id: "app.git.commit", title: "Git: Commit Staged Files", group: "Git") { [weak self] in self?.commitStagedChanges() },
             EditorCommand(id: "app.git.nextChange", title: "Git: Next Change", group: "Git") { [weak self] in
                 self?.performEditorAction(.nextChange)
             },
             EditorCommand(id: "app.git.previousChange", title: "Git: Previous Change", group: "Git") { [weak self] in
                 self?.performEditorAction(.previousChange)
             },
-            EditorCommand(id: "app.git.nextConflict", title: "Git: Next Conflict", group: "Git") { [weak self] in self?.openNextConflict() }
+            EditorCommand(id: "app.git.nextConflict", title: "Git: Go to Next Conflict", group: "Git") { [weak self] in self?.openNextConflict() }
         ]
     }
 
     /// Palette commands: Tabs, splits, zoom, terminal clear, and the debugger stepping commands.
     func paletteViewDebugCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.view.nextTab", title: "View: Next Tab", group: "View") { [weak self] in self?.tabs.selectAdjacentTab(forward: true) },
-            EditorCommand(id: "app.view.previousTab", title: "View: Previous Tab", group: "View") { [weak self] in
+            EditorCommand(id: "app.view.nextTab", title: "Next Tab", group: "View", menu: .nextTab) { [weak self] in self?.tabs.selectAdjacentTab(forward: true) },
+            EditorCommand(id: "app.view.previousTab", title: "Previous Tab", group: "View", menu: .previousTab) { [weak self] in
                 self?.tabs.selectAdjacentTab(forward: false)
             },
-            EditorCommand(id: "app.view.nextSplit", title: "View: Next Editor Group", group: "View") { [weak self] in
+            EditorCommand(id: "app.view.nextSplit", title: "Next Editor Group", group: "View", menu: .nextSplit) { [weak self] in
                 self?.tabs.focusAdjacentPane(forward: true)
             },
-            EditorCommand(id: "app.view.previousSplit", title: "View: Previous Editor Group", group: "View") { [weak self] in
+            EditorCommand(id: "app.view.previousSplit", title: "Previous Editor Group", group: "View", menu: .previousSplit) { [weak self] in
                 self?.tabs.focusAdjacentPane(forward: false)
             },
-            EditorCommand(id: "app.view.hideAllToolWindows", title: "View: Hide All Tool Windows", group: "View") { [weak self] in
+            EditorCommand(id: "app.view.hideAllToolWindows", title: "Hide All Tool Windows", group: "View", menu: .hideAllToolWindows) { [weak self] in
                 self?.sidebar.toggleAllToolWindows()
             },
-            EditorCommand(id: "app.view.zoomIn", title: "View: Zoom In", group: "View") { [weak self] in self?.zoomIn() },
-            EditorCommand(id: "app.view.zoomOut", title: "View: Zoom Out", group: "View") { [weak self] in self?.zoomOut() },
-            EditorCommand(id: "app.view.resetZoom", title: "View: Actual Size", group: "View") { [weak self] in self?.resetZoom() },
-            EditorCommand(id: "app.terminal.clear", title: "Terminal: Clear", group: "View") { [weak self] in self?.terminal.clearTerminal() },
-            EditorCommand(id: "app.debug.resume", title: "Debug: Resume", group: "Run") { [weak self] in self?.debugger.resume() },
-            EditorCommand(id: "app.debug.pause", title: "Debug: Pause", group: "Run") { [weak self] in self?.debugger.pause() },
-            EditorCommand(id: "app.debug.stepOver", title: "Debug: Step Over", group: "Run") { [weak self] in self?.debugger.stepOver() },
-            EditorCommand(id: "app.debug.stepInto", title: "Debug: Step Into", group: "Run") { [weak self] in self?.debugger.stepInto() },
-            EditorCommand(id: "app.debug.stepOut", title: "Debug: Step Out", group: "Run") { [weak self] in self?.debugger.stepOut() },
-            EditorCommand(id: "app.debug.stop", title: "Debug: Stop", group: "Run") { [weak self] in self?.debugger.stop() }
+            EditorCommand(id: "app.view.zoomIn", title: "Zoom In", group: "View", menu: .zoomIn) { [weak self] in self?.zoomIn() },
+            EditorCommand(id: "app.view.zoomOut", title: "Zoom Out", group: "View", menu: .zoomOut) { [weak self] in self?.zoomOut() },
+            EditorCommand(id: "app.view.resetZoom", title: "Actual Size", group: "View", menu: .resetZoom) { [weak self] in self?.resetZoom() },
+            EditorCommand(id: "app.terminal.clear", title: "Clear Terminal", group: "View") { [weak self] in self?.terminal.clearTerminal() },
+            EditorCommand(id: "app.debug.resume", title: "Debug: Resume", group: "Run", menu: .debugResume) { [weak self] in self?.debugger.resume() },
+            EditorCommand(id: "app.debug.pause", title: "Debug: Pause", group: "Run", menu: .debugPause) { [weak self] in self?.debugger.pause() },
+            EditorCommand(id: "app.debug.stepOver", title: "Debug: Step Over", group: "Run", menu: .debugStepOver) { [weak self] in self?.debugger.stepOver() },
+            EditorCommand(id: "app.debug.stepInto", title: "Debug: Step Into", group: "Run", menu: .debugStepInto) { [weak self] in self?.debugger.stepInto() },
+            EditorCommand(id: "app.debug.stepOut", title: "Debug: Step Out", group: "Run", menu: .debugStepOut) { [weak self] in self?.debugger.stepOut() },
+            EditorCommand(id: "app.debug.stop", title: "Debug: Stop", group: "Run", menu: .debugStop) { [weak self] in self?.debugger.stop() }
         ]
     }
 

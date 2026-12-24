@@ -2420,9 +2420,21 @@ enum KeymapPreset: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .sublime: "Sublime Text"
-        case .default_: "Default"
+        // Sublime Text's is the default, so this one cannot be called that.
+        case .default_: "Umbra Classic"
         case .intelliJ: "IntelliJ IDEA"
         case .vsCode: "Visual Studio Code"
+        }
+    }
+
+    /// One line for the tour and Settings: the keys that set this keymap apart. Go to File is not
+    /// among them, because its key is a setting of its own.
+    var summary: String {
+        switch self {
+        case .sublime: "The default. ⌘D selects the next occurrence, ⌘R goes to a symbol, F12 to a definition."
+        case .default_: "Umbra's first keymap. ⌘D duplicates the line, ⇧⌘D selects the next occurrence."
+        case .intelliJ: "⇧⌘A finds an action, ⌥↑ extends the selection, ⌘1 shows the sidebar."
+        case .vsCode: "⇧⌘P opens the Command Palette, ⌘T goes to a symbol, F2 renames."
         }
     }
 

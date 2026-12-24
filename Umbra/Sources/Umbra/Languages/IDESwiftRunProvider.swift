@@ -382,7 +382,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             id: configurationID, title: name, providerID: id, payload: name, allowsMultipleInstances: false,
             prepare: { session in
                 guard let swift = IDESwiftPMProjectSystem.resolveSwift(environment: environment) else {
-                    session.fail("No swift found on PATH.")
+                    session.fail(IDEMissingTool.swift)
                     return
                 }
                 let settings = self.launchSettings(for: name)
@@ -443,7 +443,7 @@ final class IDESwiftRunProvider: IDERunProvider {
                 ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
             Task {
                 guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-                    workspace.debugger.dap.noteFailure("lldb-dap was not found.")
+                    workspace.debugger.dap.noteFailure(IDEMissingTool.lldb)
                     return
                 }
                 await workspace.debugger.dap.launch(

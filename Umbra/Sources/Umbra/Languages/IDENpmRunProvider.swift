@@ -79,8 +79,12 @@ final class IDENpmRunProvider: IDERunProvider {
         workspace.bottomTabs.show(.debug)
         let userPath = UserDefaults.standard.string(forKey: "umbra.jsDebugPath")
             ?? ProcessInfo.processInfo.environment["UMBRA_JS_DEBUG_PATH"]
-        guard let script = JSDebugDiscovery.serverScript(userPath: userPath), let node = JSDebugDiscovery.node() else {
-            workspace.debugger.dap.noteFailure("js-debug was not found. Set umbra.jsDebugPath to dapDebugServer.js.")
+        guard let node = JSDebugDiscovery.node() else {
+            workspace.debugger.dap.noteFailure(IDEMissingTool.node)
+            return
+        }
+        guard let script = JSDebugDiscovery.serverScript(userPath: userPath) else {
+            workspace.debugger.dap.noteFailure(IDEMissingTool.javaScriptDebugger)
             return
         }
         let lines = workspace.debugger.enabledLineBreakpointsByPath()

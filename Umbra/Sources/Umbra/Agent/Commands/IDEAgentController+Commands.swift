@@ -145,7 +145,7 @@ extension IDEAgentController {
         }
         if host?.agentSelection() != nil { special("selection", "text.cursor", "The selected code, with its file and lines") }
         if host?.agentProblems().isEmpty == false { special("problems", "exclamationmark.triangle", "The errors and warnings in the Problems panel") }
-        special("changes", "plusminus", "What git says changed")
+        special("changes", "plusminus", "What changed in Git")
         if host?.agentOpenFilePaths().isEmpty == false { special("open", "doc.on.doc", "The names of the open files") }
         special("terminal", "terminal", "The last lines of the terminal")
         if host?.agentBrowserTab?.browserNotes().isEmpty == false {

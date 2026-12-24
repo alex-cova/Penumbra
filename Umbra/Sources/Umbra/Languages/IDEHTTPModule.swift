@@ -10,7 +10,7 @@ struct IDEHTTPModule: IDELanguageModule {
 
     func commands(for workspace: IDEWorkspace) -> [EditorCommand] {
         [
-            EditorCommand(id: "app.http.sendRequest", title: "HTTP: Send Request", group: "HTTP",
+            EditorCommand(id: "app.http.sendRequest", title: "HTTP: Send Request", group: "HTTP", menu: .sendHTTPRequest,
                           action: { [weak workspace] in workspace?.sendActiveHTTPRequest() }),
             EditorCommand(id: "app.http.repeatRequests", title: "HTTP: Repeated Requests", group: "HTTP",
                           action: { [weak workspace] in workspace?.presentActiveHTTPLoadSheet(.repeated) }),

@@ -125,7 +125,7 @@ extension IDEWorkspace {
             guard interactive else { return .conflict }
             var alert = IDEAlert.confirm(
                 "\(document.displayName) changed on disk",
-                detail: "The file's size or modification time changed since it was opened.", confirm: "Overwrite")
+                detail: "Another program changed the file since you opened it. Overwriting replaces its version with yours.", confirm: "Overwrite")
             guard alertPresenter.confirms(&alert) else { return .clean }
             return await saveHex(document, interactive: true, overwriteChanged: true)
         } catch {
@@ -327,7 +327,7 @@ extension IDEWorkspace {
     func confirmMakeHexEditable(_ session: IDEHexSession) {
         var alert = IDEAlert.confirm(
             "Make this file editable?",
-            detail: "A save rewrites the whole file. This file is larger than the editing threshold.",
+            detail: "This file is large, and every save rewrites all of it, which can take a while.",
             confirm: "Make Editable")
         guard alertPresenter.confirms(&alert) else { return }
         session.makeEditable(confirmed: true)

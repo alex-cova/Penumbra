@@ -31,7 +31,7 @@ struct PhotoLoupeOverlay: View {
         }
         .shadow(radius: 8, y: 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Colour sample \(pixel.hex), RGB \(pixel.rgbText)")
+        .accessibilityLabel("Color sample \(pixel.hex), RGB \(pixel.rgbText)")
     }
 
     private var loupe: some View {

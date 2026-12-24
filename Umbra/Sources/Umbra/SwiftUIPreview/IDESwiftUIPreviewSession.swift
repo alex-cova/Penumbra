@@ -694,12 +694,12 @@ final class IDESwiftUIPreviewSession {
             return fail(token, "This file is not in a SwiftPM target. Previews need a package.")
         }
         guard let toolchain = context.toolchain() else {
-            return fail(token, "No swift toolchain was found on PATH.")
+            return fail(token, IDEMissingTool.swift)
         }
         phase = .building("Waiting for trust…")
         guard await context.ensureTrusted(package) else {
             guard isCurrent(token) else { return }
-            return fail(token, "Building a preview runs the package's code. Trust the folder to continue.")
+            return fail(token, "Not built: this folder is not trusted. Building a preview runs the package's code. Refresh to be asked again.")
         }
         guard isCurrent(token) else { return }
 
@@ -1442,7 +1442,7 @@ final class IDESwiftUIPreviewSession {
                 try plan.thunkSource(generation: token, mode: mode)
                     .write(toFile: plan.thunkSourcePath(generation: token), atomically: true, encoding: .utf8)
             } catch {
-                return IDESwiftUIPreviewRunResult(status: 1, output: "Could not write the thunk: \(error)", cancelled: false)
+                return IDESwiftUIPreviewRunResult(status: 1, output: "Could not save the updated preview: \(error)", cancelled: false)
             }
             last = await execute(
                 plan.thunkCommand(binPath: binPath, generation: token, modulePaths: modulePaths), toolchain: toolchain, directory: directory,

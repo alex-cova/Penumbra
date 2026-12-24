@@ -169,17 +169,17 @@ struct IDEGradleSidebarPanel: View {
         case .awaitingTrust:
             IDEGradleSidebarPlaceholder(
                 systemImage: "lock.shield",
-                title: "Trust Required",
-                message: "Trust this project to resolve Gradle modules and dependencies.",
+                title: "Trust This Project?",
+                message: "Umbra runs the project's Gradle scripts to find its modules and dependencies. Trust it only if you trust its contents.",
                 actionTitle: "Trust & Sync…",
                 action: workspace.reloadProject
             )
         case .untrusted:
             IDEGradleSidebarPlaceholder(
                 systemImage: "lock.slash",
-                title: "Project Untrusted",
-                message: "Gradle build scripts were not approved for this project.",
-                actionTitle: "Reload…",
+                title: "Project Not Trusted",
+                message: "Nothing was run, so its modules and dependencies are unknown. You can still edit its files.",
+                actionTitle: "Trust & Sync…",
                 action: workspace.reloadProject
             )
         case .failed(let summary):

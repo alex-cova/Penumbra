@@ -1,7 +1,10 @@
 import SwiftUI
 
 /// First-launch overlay that teaches the keyboard-first workflow. Auto-shows until dismissed,
-/// and can be reopened from Help → Welcome to Umbra.
+/// and can be reopened from Help ▸ Welcome Tour.
+///
+/// The keymap comes before the pages that teach keys, so they show the keys of the chosen one.
+/// Opening a folder is last because it closes the tour.
 struct IDEFirstRunGuideOverlay: View {
     @Environment(IDEWorkspace.self) private var workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -77,10 +80,10 @@ struct IDEFirstRunGuideOverlay: View {
 
 private enum IDEFirstRunGuidePage: Int, CaseIterable, Identifiable {
     case mode
-    case getStarted
+    case keymap
     case findAnything
     case edit
-    case keymap
+    case getStarted
 
     var id: Int { rawValue }
 
@@ -89,7 +92,7 @@ private enum IDEFirstRunGuidePage: Int, CaseIterable, Identifiable {
     var railTitle: String {
         switch self {
         case .mode: "Mode"
-        case .getStarted: "Get started"
+        case .getStarted: "Open a folder"
         case .findAnything: "Find anything"
         case .edit: "Edit faster"
         case .keymap: "Keymap"
@@ -98,11 +101,11 @@ private enum IDEFirstRunGuidePage: Int, CaseIterable, Identifiable {
 
     var heading: String {
         switch self {
-        case .mode: "How should Umbra open?"
+        case .mode: "How should new windows open?"
         case .getStarted: "Open a folder"
         case .findAnything: "Jump without hunting"
         case .edit: "Split, search, extra carets"
-        case .keymap: "Choose how keys behave"
+        case .keymap: "Which shortcuts do you know?"
         }
     }
 
@@ -305,7 +308,7 @@ private struct IDEFirstRunModePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
-            Text("Choose what a new window shows. You can switch at any time from the View menu, and change this later in Settings (⌘,) ▸ General.")
+            Text("Choose what a new window shows. You can switch modes at any time from the View menu, and change this choice in Settings (⌘,) ▸ General.")
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -368,18 +371,19 @@ private struct IDEFirstRunGetStartedPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.lg) {
-            Text("Umbra edits a project folder, not a pile of loose windows. Open a folder and the sidebar lists every file. Next launch, tabs and caret come back as you left them.")
+            Text("Open the folder that holds your project. The sidebar lists its files, and Umbra finds the build, run and Git tools the project uses. Your tabs come back the next time you open it.")
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)
 
             Button("Open Folder…", systemImage: "folder", action: onOpenFolder)
                 .buttonStyle(IDEFirstRunPrimaryButtonStyle())
-                .accessibilityHint("Keyboard shortcut Command Shift O")
+                .accessibilityHint(IDEMenuShortcuts.displayString(for: .openFolder).map { "Keyboard shortcut \($0)" } ?? "")
 
-            Text("Stay on the keyboard after that. The next steps cover the shortcuts that matter.")
+            Text("You can also open a single file, clone a repository or create a project from the welcome page. This tour stays under Help ▸ Welcome Tour.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -388,23 +392,23 @@ private struct IDEFirstRunFindAnythingPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
             IDEFirstRunShortcutRow(
-                keys: "⌘P",
+                command: .goToFile,
                 title: "Go to File",
-                detail: "Open any file in the folder by name."
+                detail: "Open any file in the project by name."
             )
             IDEFirstRunShortcutRow(
-                keys: "⌘⇧P",
+                command: .commandPalette,
                 title: "Command Palette",
-                detail: "Run any action by typing its name."
+                detail: "Find an action by name and run it. Its shortcut is shown beside it."
             )
             IDEFirstRunShortcutRow(
-                keys: "⌘R",
+                command: .goToSymbol,
                 title: "Go to Symbol",
-                detail: "Jump to a function or type in the current file."
+                detail: "Jump to a type or function anywhere in the project."
             )
 
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-                Text("Narrow the palette as you type")
+                Text("Start with one of these to narrow the search")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
 
@@ -424,22 +428,36 @@ private struct IDEFirstRunFindAnythingPage: View {
 }
 
 private struct IDEFirstRunEditPage: View {
+    /// Joins the sentences whose command has a key in the chosen keymap, so a keymap without one
+    /// says nothing about it instead of naming another keymap's.
+    private func sentences(_ parts: [(key: String?, text: String)]) -> String {
+        parts.compactMap { part in part.key.map { "\($0) \(part.text)" } }.joined(separator: " ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
             IDEFirstRunLessonRow(
                 systemImage: "rectangle.split.2x1",
                 title: "Split the editor",
-                detail: "⌘\\ opens a pane to the right. ⌘⇧\\ opens one below."
+                detail: sentences([
+                    (IDEMenuShortcuts.displayString(for: .splitRight), "opens a pane to the right."),
+                    (IDEMenuShortcuts.displayString(for: .splitDown), "opens one below.")
+                ])
             )
             IDEFirstRunLessonRow(
                 systemImage: "cursorarrow.rays",
-                title: "Stack carets",
-                detail: "Option-click adds another caret. ⌘D selects the next occurrence."
+                title: "Edit in several places",
+                detail: "Option-click adds another caret. " + sentences([
+                    (IDEPreferences.shared.displayString(for: .selectNextOccurrence), "selects the next occurrence.")
+                ])
             )
             IDEFirstRunLessonRow(
                 systemImage: "magnifyingglass",
                 title: "Search the project",
-                detail: "⌘F finds in the file. ⌘⇧F searches the whole folder."
+                detail: sentences([
+                    (IDEMenuShortcuts.displayString(for: .find), "finds in the file."),
+                    (IDEMenuShortcuts.displayString(for: .findInFiles), "searches the whole project.")
+                ])
             )
         }
     }
@@ -451,7 +469,7 @@ private struct IDEFirstRunKeymapPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
-            Text("Umbra ships with Sublime Text shortcuts. Switch now if your hands already know another set. You can change this later in Settings (⌘,).")
+            Text("Umbra starts with Sublime Text's shortcuts. Pick the set you already know. You can change it later in Settings (⌘,) ▸ Editor.")
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -512,20 +530,16 @@ private struct IDEFirstRunKeymapChoiceRow: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var caption: String {
-        switch preset {
-        case .sublime: "Default. Go to File is ⌘P or double ⇧."
-        case .default_: "Penumbra's original shortcut set."
-        case .intelliJ: "Search Everywhere, expand selection, Go to Definition."
-        case .vsCode: "Quick Open ⌘P, Command Palette ⇧⌘P, Rename F2, folding with ⌥⌘[ and ⌘K chords."
-        }
-    }
+    private var caption: String { preset.summary }
 }
 
 private struct IDEFirstRunShortcutRow: View {
-    let keys: String
+    let command: IDEMenuCommand
     let title: String
     let detail: String
+
+    /// A command without a key in the chosen keymap is still worth knowing, so its row stays.
+    private var keys: String { IDEMenuShortcuts.displayString(for: command) ?? "–" }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: IDEAppearance.Spacing.md) {
@@ -644,7 +658,7 @@ private struct IDEFirstRunGuideFooter: View {
     private var finishTitle: String {
         switch startupMode {
         case .terminal: "Open Terminal"
-        case .agentic: "Start Agent"
+        case .agentic: "Open AI Mode"
         case .ide: "Start Editing"
         }
     }

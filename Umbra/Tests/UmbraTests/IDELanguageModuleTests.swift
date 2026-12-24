@@ -36,7 +36,10 @@ final class IDELanguageModuleTests: XCTestCase {
             "app.java.showMavenModuleDiagram", "app.java.showMavenDependencyDiagram"
         ])
         XCTAssertEqual(Set(commands.map(\.group)), ["Java"])
-        XCTAssertEqual(commands.first?.title, "Java: Build Project")
+        // What works in every project says nothing about Java; the old name still finds it.
+        XCTAssertEqual(commands.first?.title, "Build Project")
+        XCTAssertEqual(commands.first?.aliases, ["Java: Build Project"])
+        XCTAssertEqual(commands.first { $0.id == "app.java.runTests" }?.title, "Java: Run Tests")
         XCTAssertEqual(commands.first { $0.id == "app.java.showGradleModuleDiagram" }?.title, "Gradle: Show Module Diagram")
     }
 

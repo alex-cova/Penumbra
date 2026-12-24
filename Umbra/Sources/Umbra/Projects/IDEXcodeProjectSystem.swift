@@ -397,7 +397,7 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
                 guard answer else {
                     self.console.reset()
                     self.console.appendNote("Project: \(root.path)")
-                    self.console.appendNote("Not run: the project is not trusted")
+                    self.console.appendNote("Not run: the project is not trusted. Run it again to be asked.")
                     self.console.markFinished()
                     self.onActivity?()
                     return
@@ -412,7 +412,7 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
             self.console.appendNote("Project: \(root.path)")
             self.onActivity?()
             guard let executable = Self.resolveXcodebuild(environment: environment) else {
-                self.console.appendNote("No xcodebuild found. Install Xcode and run xcode-select.")
+                self.console.appendNote(IDEMissingTool.xcodebuild)
                 self.console.markFinished()
                 return
             }
@@ -543,7 +543,7 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     func toolbarItems(for _: IDEWorkspace) -> [IDEToolbarItem] {
         guard isActive else { return [] }
         return [.button(
-            id: "xcode.build", order: IDEToolbarItem.Order.build + 25, systemImage: "hammer", help: "xcodebuild",
+            id: "xcode.build", order: IDEToolbarItem.Order.build + 25, systemImage: "hammer", help: "Build Project (xcodebuild)",
             action: { [weak self] in self?.build() }
         )]
     }
@@ -611,7 +611,7 @@ struct IDEXcodeSidebarPanel: View {
                 pinned("No Xcode project")
             }
             if case .untrusted = system.syncState {
-                Text("This folder is not trusted.")
+                Text("This folder is not trusted, so nothing was run. Run a task to be asked again.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .padding(.horizontal, IDEAppearance.Spacing.lg)

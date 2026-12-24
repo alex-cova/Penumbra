@@ -663,9 +663,9 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         case GradleProjectModelExtractionError.decodingFailed:
             "Couldn't read Gradle's model"
         case GradleCommandError.untrusted:
-            "Project isn't trusted"
+            "The project is not trusted. Reload it to be asked again."
         case GradleCommandError.executableNotFound:
-            "No gradle found (checked ./gradlew and PATH)"
+            IDEMissingTool.gradle
         case GradleCommandError.timedOut:
             "Gradle sync timed out"
         case GradleCommandError.cancelled:
@@ -802,7 +802,7 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 let gate = IDEProjectTrustGate(store: trustStore, prompt: environment.requestTrust)
                 guard await gate.confirmTrust(for: root) else {
                     if generation == projectGeneration {
-                        console.appendNote("Not run: the project is not trusted")
+                        console.appendNote("Not run: the project is not trusted. Run it again to be asked.")
                         console.markFinished()
                     }
                     let refused = IDEGradleRunOutcome.notStarted("The project is not trusted, so its Gradle build scripts were not run.")

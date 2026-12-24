@@ -142,7 +142,7 @@ final class IDEXcodeIndexDatabaseTests: XCTestCase, @unchecked Sendable {
         let none = directory.appendingPathComponent("no-tools", isDirectory: true)
         try FileManager.default.createDirectory(at: none, withIntermediateDirectories: true)
         let missing = await IDEXcodeIndexDatabase.generate(root: root, caches: caches, environment: ["PATH": none.path])
-        XCTAssertEqual(missing, .unavailable("xcodebuild was not found."))
+        XCTAssertEqual(missing, .unavailable(IDEMissingTool.xcodebuild))
     }
 
     /// The whole chain on a real Xcode project: the template writes it, `xcodebuild` is asked for its index

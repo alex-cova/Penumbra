@@ -11,7 +11,7 @@ extension JavaDebugProcessError: LocalizedError {
     /// Without it the panel shows "The operation couldn't be completed. (…error 0.)".
     var errorDescription: String? {
         switch self {
-        case .adapterNotFound: "The Java debug adapter was not found."
+        case .adapterNotFound: "Umbra's Java debugger is missing from the app. Reinstall Umbra to restore it."
         case .launchFailed(let message): message
         case .disconnected: "The debug adapter disconnected."
         }

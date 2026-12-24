@@ -1088,7 +1088,7 @@ final class IDEGitStatusModel {
                 return Self.diffContent(of: data, flagsLossyText: true)
             }.value
         case .revision(let revision, let path):
-            guard let rootURL else { return .failed("This folder is not a git repository.") }
+            guard let rootURL else { return .failed("This folder is not a Git repository.") }
             return await Self.loadRevision(root: rootURL, existing: repository, revision: revision, path: path)
         }
     }
@@ -1105,7 +1105,7 @@ final class IDEGitStatusModel {
     /// Stages one hunk (or, with `reverse`, unstages it) and refreshes. Returns git's complaint, or nil.
     /// Refuses when the index blob is no longer the one the diff was built from.
     func applyHunk(_ request: GitHunkApply) async -> String? {
-        guard let rootURL else { return "This folder is not a git repository." }
+        guard let rootURL else { return "This folder is not a Git repository." }
         do {
             let repo = try await IDEGitSupport.repository(for: rootURL, existing: repository, runner: gitRunner)
             let gitDirectory = repo.gitDirectory
@@ -1300,7 +1300,7 @@ final class IDEGitStatusModel {
         invalidateForMutation()
     }
 
-    static let untrustedMessage = "Not done: this repository was not trusted to run its hooks and configured programs."
+    static let untrustedMessage = "Nothing was done: you chose not to trust this repository. Try again to be asked."
 
     /// True when `repo` may be changed: it names no program to run, or the user trusted it (now, or
     /// before). Staging runs clean filters and committing runs hooks, so a repository that came from

@@ -144,7 +144,7 @@ extension IDEJavaRunProvider {
             }
             guard jdk.jfr != nil else {
                 return .failure(IDEInstrumentationFailure(
-                    message: "This JDK has no `jfr` tool, which reads recordings. Choose a full JDK under Java ▸ Project JDK."
+                    message: "This JDK has no `jfr` tool, which reads recordings. Choose a full JDK in File ▸ Project JDK."
                 ))
             }
             guard let run = try? Self.artifacts.allocate(kind: .profile, projectHash: hash) else {

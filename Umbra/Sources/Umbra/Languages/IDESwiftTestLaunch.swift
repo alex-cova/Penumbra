@@ -119,7 +119,7 @@ extension DAPDebugSession {
         workingDirectory: URL, lineBreakpoints: [String: [DAPLineBreakpoint]], userPath: String?, swift: String?
     ) async {
         guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-            noteFailure("lldb-dap was not found.")
+            noteFailure(IDEMissingTool.lldb)
             return
         }
         if framework == .swiftTesting {
@@ -133,10 +133,10 @@ extension DAPDebugSession {
                         platformPath: platform, productsDirectory: productsDirectory))
                 return
             }
-            console.appendNote("swiftpm-testing-helper was not found; a Swift Testing test will not stop under xctest.")
+            console.appendNote("Breakpoints in Swift Testing tests will not stop: swiftpm-testing-helper is missing. Update Xcode to get it.")
         }
         guard let xctest = await IDESwiftRunProvider.resolveXCTest() else {
-            noteFailure("xctest was not found.")
+            noteFailure(IDEMissingTool.xctest)
             return
         }
         await launch(

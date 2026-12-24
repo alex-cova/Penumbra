@@ -31,7 +31,8 @@ struct IDERunPanel: View {
                     .allowsHitTesting(isSelected)
                 }
                 if runs.sessions.isEmpty {
-                    Text("Nothing has run yet")
+                    Text("Nothing has run yet. Use the run button beside a main method or a test, or choose Run ▸ Edit Configurations…")
+                        .multilineTextAlignment(.center)
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
@@ -110,7 +111,7 @@ private struct IDERunInputBar: View {
             Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            TextField("Input for the program — Return sends, ⌃D ends input", text: $text)
+            TextField("Type input for the program. Return sends it, ⌃D ends input.", text: $text)
                 .textFieldStyle(.plain)
                 .font(IDEAppearance.Typography.monoSmall)
                 .focused($isFocused)

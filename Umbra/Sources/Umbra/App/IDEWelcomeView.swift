@@ -226,10 +226,10 @@ private struct IDEWelcomeProjectContent: View {
                     IDEWelcomeProjectHeader(url: rootURL, branch: workspace.gitStatus.currentBranch)
                 }
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                    IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", shortcut: "⌘P", action: workspace.palette.showQuickOpen)
-                    IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
-                    IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: workspace.newFile)
-                    IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", shortcut: nil, action: workspace.terminal.showTerminal)
+                    IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", menu: .goToFile, action: workspace.palette.showQuickOpen)
+                    IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", menu: .findInFiles, action: workspace.showFindInFiles)
+                    IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", menu: .newFile, action: workspace.newFile)
+                    IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", menu: .toggleTerminal, action: workspace.terminal.showTerminal)
                     IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: { workspace.mode.showAIMode(tab: .code) })
                 }
                 if !projectFiles.isEmpty {
@@ -306,13 +306,13 @@ private struct IDEWelcomeActionList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
+            IDEWelcomeActionRow(title: "Open Folder…", systemImage: "folder", menu: .openFolder, action: openFolder)
+            IDEWelcomeActionRow(title: "Open File…", systemImage: "doc", menu: .openFile, action: openFile)
+            IDEWelcomeActionRow(title: "Clone Repository…", systemImage: "arrow.down.circle", action: cloneRepository)
+            IDEWelcomeActionRow(title: "Clone from GitHub…", systemImage: "arrow.down.circle.dotted", action: cloneFromGitHub)
+            IDEWelcomeActionRow(title: "New Project…", systemImage: "shippingbox", action: newProject)
+            IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", menu: .newFile, action: newFile)
             IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: openAIMode)
-            IDEWelcomeActionRow(title: "New Project…", systemImage: "shippingbox", shortcut: nil, action: newProject)
-            IDEWelcomeActionRow(title: "Open File…", systemImage: "doc", shortcut: "⌘O", action: openFile)
-            IDEWelcomeActionRow(title: "Open Folder…", systemImage: "folder", shortcut: "⌘⇧O", action: openFolder)
-            IDEWelcomeActionRow(title: "Clone Repository…", systemImage: "arrow.down.circle", shortcut: nil, action: cloneRepository)
-            IDEWelcomeActionRow(title: "Clone from GitHub…", systemImage: "arrow.down.circle.dotted", shortcut: nil, action: cloneFromGitHub)
-            IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: newFile)
         }
     }
 }
@@ -320,10 +320,25 @@ private struct IDEWelcomeActionList: View {
 private struct IDEWelcomeActionRow: View {
     let title: String
     let systemImage: String
-    let shortcut: String?
+    var shortcut: String?
     let action: () -> Void
 
     @State private var isHovering = false
+
+    init(title: String, systemImage: String, shortcut: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.shortcut = shortcut
+        self.action = action
+    }
+
+    /// A row that is also a menu item shows the key that item has in the current keymap.
+    init(title: String, systemImage: String, menu command: IDEMenuCommand, action: @escaping () -> Void) {
+        self.init(
+            title: title, systemImage: systemImage,
+            shortcut: IDEMenuShortcuts.displayString(for: command), action: action
+        )
+    }
 
     /// Translucent so the welcome backdrop shows through, tinted with the foreground color so it
     /// stays visible on any scheme.
@@ -391,7 +406,7 @@ private struct IDEWelcomeRecentFilesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-            Text("Recent")
+            Text("Recent Files")
                 .font(IDEAppearance.Typography.sectionHeader)
                 .foregroundStyle(IDEWelcomePalette.muted)
                 .textCase(.uppercase)
@@ -463,30 +478,34 @@ private struct IDEWelcomeShortcutsGrid: View {
                 alignment: .leading,
                 spacing: IDEAppearance.Spacing.xs
             ) {
-                IDEWelcomeShortcutCell(keys: "⌘P", action: "Go to File")
-                IDEWelcomeShortcutCell(keys: "⌘⇧P", action: "Command Palette")
-                IDEWelcomeShortcutCell(keys: "⌘L", action: "Go to Line")
-                IDEWelcomeShortcutCell(keys: "⌘R", action: "Go to Symbol")
-                IDEWelcomeShortcutCell(keys: "⌘F", action: "Find")
-                IDEWelcomeShortcutCell(keys: "⌘⇧F", action: "Find in Files")
+                IDEWelcomeShortcutCell(command: .goToFile, action: "Go to File")
+                IDEWelcomeShortcutCell(command: .commandPalette, action: "Command Palette")
+                IDEWelcomeShortcutCell(command: .goToLine, action: "Go to Line")
+                IDEWelcomeShortcutCell(command: .goToSymbol, action: "Go to Symbol")
+                IDEWelcomeShortcutCell(command: .find, action: "Find")
+                IDEWelcomeShortcutCell(command: .findInFiles, action: "Find in Files")
             }
         }
     }
 }
 
+/// One line of the shortcut list. A command with no key in this keymap is left out.
 private struct IDEWelcomeShortcutCell: View {
-    let keys: String
+    let command: IDEMenuCommand
     let action: String
 
     var body: some View {
-        HStack(spacing: IDEAppearance.Spacing.sm) {
-            Text(keys)
-                .font(IDEAppearance.Typography.monoCaption)
-                .foregroundStyle(IDEWelcomePalette.muted)
-                .frame(width: 56, alignment: .trailing)
-            Text(action)
-                .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(IDEWelcomePalette.muted)
+        if let keys = IDEMenuShortcuts.displayString(for: command) {
+            HStack(spacing: IDEAppearance.Spacing.sm) {
+                Text(keys)
+                    .font(IDEAppearance.Typography.monoCaption)
+                    .foregroundStyle(IDEWelcomePalette.muted)
+                    .frame(width: 56, alignment: .trailing)
+                Text(action)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEWelcomePalette.muted)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 }

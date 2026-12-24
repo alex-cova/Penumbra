@@ -94,22 +94,22 @@ private struct IDEOpenRecentMenu: View {
         if !appState.recentProjects.isEmpty || !appState.recentFiles.isEmpty {
             Menu("Open Recent") {
                 if !appState.recentProjects.isEmpty {
-                    ForEach(appState.recentProjects, id: \.path) { url in
-                        Button(url.lastPathComponent, systemImage: "folder") {
-                            IDEWindowRegistry.shared.open(urls: [url], origin: origin)
+                    ForEach(IDERecentTitle.entries(for: appState.recentProjects)) { recent in
+                        Button(recent.title, systemImage: "folder") {
+                            IDEWindowRegistry.shared.open(urls: [recent.url], origin: origin)
                         }
                     }
                     if !appState.recentFiles.isEmpty {
                         Divider()
                     }
                 }
-                ForEach(appState.recentFiles, id: \.path) { url in
-                    Button(url.lastPathComponent, systemImage: "doc") {
+                ForEach(IDERecentTitle.entries(for: appState.recentFiles)) { recent in
+                    Button(recent.title, systemImage: "doc") {
                         if case .window(let id) = origin,
                            let target = IDEWindowRegistry.shared.workspace(withID: id) {
-                            target.recents.openFile(url)
+                            target.recents.openFile(recent.url)
                         } else {
-                            IDEWindowRegistry.shared.open(urls: [url])
+                            IDEWindowRegistry.shared.open(urls: [recent.url])
                         }
                     }
                 }

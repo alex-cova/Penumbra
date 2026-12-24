@@ -282,7 +282,8 @@ struct IDETestResultsPanel: View {
                     if store.isRunning {
                         ProgressView().controlSize(.small)
                     }
-                    Text(store.summaryMessage ?? (store.isRunning ? "Running tests…" : "No test results"))
+                    Text(store.summaryMessage ?? (store.isRunning ? "Running tests…" : "No tests have run yet. Use the run button beside a test, or Run ▸ Run in Context."))
+                        .multilineTextAlignment(.center)
                         .font(IDEAppearance.Typography.body)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
