@@ -118,6 +118,8 @@ public final class IDEWorkspace {
     let previews = IDEPreviewController()
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
+    @ObservationIgnored private var focusBeforeNotifications: KeyboardFocusBookmark?
+    @ObservationIgnored private var modeBeforeNotifications: IDEWindowMode?
     private(set) var agentContext: IDEAgentProjectContext
     var agent: IDEAgentController { agentContext.agent }
     var agentBridge: IDEAgentBridge { agentContext.bridge }
@@ -984,15 +986,15 @@ public final class IDEWorkspace {
         notifications.dismissToast()
         switch notification.action {
         case .showGradleOutput:
-            showGradleOutput()
+            bottomTabs.showAndFocus(.gradle)
         case .showMavenOutput:
-            showMavenOutput()
+            bottomTabs.showAndFocus(.maven)
         case .showSourceControl:
-            showSourceControl()
+            sidebar.showAndFocusSidebarTab(.changes)
         case .showProblems:
-            showProblems()
+            bottomTabs.showAndFocus(.problems)
         case .showCoverage:
-            showCoverageTab()
+            bottomTabs.showAndFocus(.coverage)
         case .showAgentChat(let id):
             agent.select(id)
             agent.showPanel()
@@ -1010,6 +1012,18 @@ public final class IDEWorkspace {
 
     func showNotifications() {
         notifications.setPanelPresented(true)
+    }
+
+    /// The bell's list takes the keyboard when it opens; closing it gives the keyboard back to the view
+    /// that had it. A change of window mode closes the list too, and places the keyboard itself.
+    func notificationPanelChanged(isPresented: Bool) {
+        if isPresented {
+            focusBeforeNotifications = KeyboardFocusBookmark(window: window)
+            modeBeforeNotifications = mode.current
+        } else {
+            if mode.current == modeBeforeNotifications { focusBeforeNotifications?.restore() }
+            focusBeforeNotifications = nil
+        }
     }
 
     func notifyMavenSync(_ outcome: IDEProjectSyncOutcome) {

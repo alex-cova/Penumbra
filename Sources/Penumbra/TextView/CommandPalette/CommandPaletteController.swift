@@ -122,6 +122,8 @@ public final class CommandPaletteController {
     /// The editor that presented the palette; dismiss restores focus here, not to whichever
     /// pane last attached to this shared controller.
     private weak var presentingTextView: TextView?
+    /// What had the keyboard when the palette opened: the editor, or a sidebar or a terminal.
+    private var focusBeforePresenting: KeyboardFocusBookmark?
     private weak var overlayContainer: NSView?
     let paletteView = CommandPaletteView()
     private let backdrop = PaletteBackdropView()
@@ -395,7 +397,18 @@ public final class CommandPaletteController {
         paletteView.update(sections: currentSections, selectedItemIndex: 0)
     }
 
+    /// Closes the palette with the keyboard in the editor, where a chosen row goes on.
     public func dismiss() {
+        close(returningFocus: false)
+    }
+
+    /// Closes the palette without choosing (Escape, a click outside): the keyboard goes back to the
+    /// view that had it, which need not be the editor.
+    func cancel() {
+        close(returningFocus: true)
+    }
+
+    private func close(returningFocus: Bool) {
         guard paletteModel.isPresented else {
             return
         }
@@ -410,8 +423,11 @@ public final class CommandPaletteController {
         pendingActivation = nil
         paletteModel.hide()
         backdrop.isHidden = true
-        _ = (presentingTextView ?? textView)?.focusTextInput()
+        if !returningFocus || focusBeforePresenting?.restore() != true {
+            _ = (presentingTextView ?? textView)?.focusTextInput()
+        }
         presentingTextView = nil
+        focusBeforePresenting = nil
     }
 
     // MARK: - Wiring
@@ -548,7 +564,10 @@ public final class CommandPaletteController {
     }
 
     private func showOverlay() {
-        if backdrop.isHidden { presentingTextView = textView }
+        if backdrop.isHidden {
+            presentingTextView = textView
+            focusBeforePresenting = KeyboardFocusBookmark(window: (backdrop.superview ?? overlayContainer ?? textView)?.window)
+        }
         if backdrop.superview == nil, let container = overlayContainer {
             installOverlay(in: container)
         }
@@ -1114,7 +1133,7 @@ public final class CommandPaletteController {
             self.onIncludeNonProjectItemsChanged?(isOn)
             self.runQuery(self.paletteModel.query)
         }
-        paletteView.onCancel = { [weak self] in self?.dismiss() }
+        paletteView.onCancel = { [weak self] in self?.cancel() }
         paletteView.onActivateItemAtIndex = { [weak self] index in
             guard let self, self.flatItems.indices.contains(index) else {
                 return
@@ -1122,7 +1141,7 @@ public final class CommandPaletteController {
             self.paletteModel.selectedIndex = index
             self.activateSelection()
         }
-        backdrop.onClickOutsidePalette = { [weak self] in self?.dismiss() }
+        backdrop.onClickOutsidePalette = { [weak self] in self?.cancel() }
         backdrop.onLayout = { [weak self, weak backdrop] in
             guard let self, let backdrop, !backdrop.isHidden, let container = backdrop.superview else {
                 return

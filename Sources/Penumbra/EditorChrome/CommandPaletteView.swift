@@ -199,7 +199,8 @@ public final class CommandPaletteView: NSView {
     public func focusQueryField() {
         // Defer so a menu shortcut or host handler that runs after presenting cannot steal focus.
         DispatchQueue.main.async { [weak self] in
-            guard let self else {
+            // Escape may have closed the palette before this ran; a hidden field must not take the keyboard.
+            guard let self, !self.isHiddenOrHasHiddenAncestor else {
                 return
             }
             self.window?.makeFirstResponder(self.queryField)

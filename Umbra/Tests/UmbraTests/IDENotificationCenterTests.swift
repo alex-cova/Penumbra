@@ -233,4 +233,16 @@ final class IDENotificationCenterTests: XCTestCase, @unchecked Sendable {
         for index in 0..<(IDENotificationCenter.capacity + 5) { center.post("n\(index)") }
         XCTAssertEqual(center.unseenCount, IDENotificationCenter.capacity)
     }
+
+    func testThePanelReportsOnlyRealChanges() {
+        let center = makeCenter()
+        var changes: [Bool] = []
+        center.onPanelPresentedChange = { changes.append($0) }
+        center.setPanelPresented(false)
+        center.togglePanel()
+        center.setPanelPresented(true)
+        center.setPanelPresented(false)
+        center.setPanelPresented(false)
+        XCTAssertEqual(changes, [true, false])
+    }
 }

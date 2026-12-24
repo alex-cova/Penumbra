@@ -90,6 +90,8 @@ final class IDENotificationCenter {
     /// `toastDuration`.
     private(set) var toast: IDENotification?
     private(set) var isPanelPresented = false
+    /// Told when the panel opens or closes, so the window can hand the keyboard over and take it back.
+    @ObservationIgnored var onPanelPresentedChange: ((Bool) -> Void)?
     /// Entries posted while the panel was closed and not yet seen. Opening the panel sees them all.
     private var unseenIDs: Set<IDENotification.ID> = []
 
@@ -213,7 +215,9 @@ final class IDENotificationCenter {
     }
 
     func setPanelPresented(_ presented: Bool) {
+        let changed = isPanelPresented != presented
         isPanelPresented = presented
+        if changed { onPanelPresentedChange?(presented) }
         if presented {
             unseenIDs.removeAll()
             dismissToast()
