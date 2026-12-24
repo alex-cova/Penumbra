@@ -74,7 +74,13 @@ struct IDEFileOperations {
             // Case-only rename on a case-insensitive volume: hop through a temporary name.
             let temporary = url.deletingLastPathComponent().appendingPathComponent(".umbra-rename-\(UUID().uuidString)")
             try FileManager.default.moveItem(at: url, to: temporary)
-            try FileManager.default.moveItem(at: temporary, to: destination)
+            do {
+                try FileManager.default.moveItem(at: temporary, to: destination)
+            } catch {
+                // Not left behind under a hidden name nobody would look for.
+                try? FileManager.default.moveItem(at: temporary, to: url)
+                throw error
+            }
         } else {
             try FileManager.default.moveItem(at: url, to: destination)
         }
@@ -127,11 +133,38 @@ struct IDEFileOperations {
         try requireWritableDirectory(directory)
         let destination = directory.appendingPathComponent(valid)
         if FileManager.default.fileExists(atPath: destination.path) {
-            // A case-only rename of the item itself "exists" on a case-insensitive volume.
-            let isSelf = existing.map { $0.path.lowercased() == destination.path.lowercased() } ?? false
+            // A case-only rename of the item itself "exists" on a case-insensitive volume. On a
+            // case-sensitive one the other spelling can be another file.
+            let isSelf = existing.map {
+                $0.path.lowercased() == destination.path.lowercased() && Self.isSameItem($0, destination)
+            } ?? false
             if !isSelf { throw Failure.nameExists(valid) }
         }
         return destination
+    }
+
+    private static func isSameItem(_ first: URL, _ second: URL) -> Bool {
+        func identity(_ url: URL) -> [NSNumber]? {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let volume = attributes[.systemNumber] as? NSNumber,
+                  let file = attributes[.systemFileNumber] as? NSNumber else { return nil }
+            return [volume, file]
+        }
+        guard let first = identity(first) else { return false }
+        return first == identity(second)
+    }
+
+    /// Removes an item the Explorer just created, unless something has been put in it since: that is
+    /// no longer a placeholder.
+    func discardPlaceholder(_ url: URL) throws {
+        try requireInsideProject(url)
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        if attributes[.type] as? FileAttributeType == .typeDirectory {
+            guard try FileManager.default.contentsOfDirectory(atPath: url.path).isEmpty else { return }
+        } else {
+            guard (attributes[.size] as? NSNumber)?.uint64Value == 0 else { return }
+        }
+        try FileManager.default.removeItem(at: url)
     }
 
     /// An item to act on: the folder holding it must be in the project. The item is not resolved, so

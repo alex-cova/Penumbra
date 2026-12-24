@@ -234,14 +234,21 @@ extension IDEWorkspace {
         }
 
         if let currentURL = document.url {
-            let destination = currentURL.deletingLastPathComponent().appendingPathComponent(newName)
+            // As in the Explorer: a name with a slash is refused instead of moving the file, a change of
+            // case works, and every other tab, the tree and the recent lists follow the file.
+            let directory = currentURL.deletingLastPathComponent()
             do {
-                try FileManager.default.moveItem(at: currentURL, to: destination)
+                let result = try IDEFileOperations(rootURL: directory).rename(currentURL, to: newName)
+                finishFileRename(from: currentURL, to: result)
             } catch {
                 presentError(error)
                 return
             }
-            document.url = destination
+            Task {
+                await project.refresh(directories: [directory.path])
+                gitStatus.refresh()
+            }
+            return
         }
         document.displayName = newName
         refreshPresentation()

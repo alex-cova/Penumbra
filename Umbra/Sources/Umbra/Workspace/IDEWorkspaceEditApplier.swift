@@ -177,6 +177,8 @@ struct IDEWorkspaceEditApplier {
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         guard path.hasPrefix(rootPath + "/") else { throw Failure.outsideProject }
 
+        // The file itself, not a link to it: an atomic write replaces what it is given.
+        let url = url.resolvingSymlinksInPath()
         let data = try Data(contentsOf: url)
         guard let text = String(data: data, encoding: .utf8) else { throw Failure.notUTF8 }
         let updated = try WorkspaceEdit.apply(edits, to: text)
@@ -246,10 +248,11 @@ extension IDEWorkspace: IDEWorkspaceEditHost {
     func deleteFile(at url: URL) throws {
         guard let operations = fileOperations else { throw IDEWorkspaceEditApplier.Failure.noProject }
         let affected = openDocuments(at: url)
+        // First, so a file that cannot be trashed keeps its tabs and what is unsaved in them.
+        try operations.trash(url)
         for (pane, document) in affected { closeDocument(document.id, in: pane) }
         if project.selectedPath == url.path { project.selectedPath = nil }
         project.removeExpanded(under: url.path)
-        try operations.trash(url)
         Task {
             await project.refresh(directories: [url.deletingLastPathComponent().path])
             gitStatus.refresh()

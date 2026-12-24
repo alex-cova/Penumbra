@@ -215,7 +215,7 @@ extension IDEWorkspace {
     }
 
     private func discardPlaceholder(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
+        try? fileOperations?.discardPlaceholder(url)
         Task {
             await project.refresh(directories: [url.deletingLastPathComponent().path])
             gitStatus.refresh()
