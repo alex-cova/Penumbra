@@ -46,7 +46,7 @@ public enum JavaCompletionContextClassifier {
     private static let controlKeywords: Set<String> = ["if", "for", "while", "switch", "synchronized", "try"]
 
     public static func classify(bytes: [UInt8], tree: JavaSyntaxTree, prefixStart: Int) -> JavaCompletionSite {
-        if isInsideStringOrComment(tree: tree, bytes: bytes, offset: prefixStart) {
+        if isInsideStringOrComment(tree: tree, offset: prefixStart) {
             return .stringOrComment
         }
         let before = skipWhitespace(backwardFrom: prefixStart, in: bytes)
@@ -81,7 +81,7 @@ public enum JavaCompletionContextClassifier {
         case "extends", "implements", "throws", "instanceof":
             return .typeOnly(keyword: previousWord!)
         case "case":
-            if let selector = switchSelector(tree: tree, bytes: bytes, offset: prefixStart) {
+            if let selector = switchSelector(tree: tree, offset: prefixStart) {
                 return .caseLabel(selectorText: selector)
             }
         default:
@@ -181,7 +181,7 @@ public enum JavaCompletionContextClassifier {
         return depth
     }
 
-    private static func isInsideStringOrComment(tree: JavaSyntaxTree, bytes: [UInt8], offset: Int) -> Bool {
+    private static func isInsideStringOrComment(tree: JavaSyntaxTree, offset: Int) -> Bool {
         guard offset > 0 else { return false }
         var current: SyntaxNode? = tree.node(atByteOffset: offset)
         while let node = current {
@@ -202,7 +202,7 @@ public enum JavaCompletionContextClassifier {
         return false
     }
 
-    private static func switchSelector(tree: JavaSyntaxTree, bytes: [UInt8], offset: Int) -> String? {
+    private static func switchSelector(tree: JavaSyntaxTree, offset: Int) -> String? {
         var current: SyntaxNode? = tree.node(atByteOffset: offset)
         while let node = current {
             if node.type == "switch_expression" || node.type == "switch_statement",

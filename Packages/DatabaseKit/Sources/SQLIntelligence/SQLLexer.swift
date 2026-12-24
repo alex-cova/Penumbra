@@ -76,7 +76,7 @@ public struct SQLLexer: Sendable {
                 index += delimiter.count
                 continue
             }
-            let token = next(at: index, delimiter: delimiter)
+            let token = next(at: index)
             tokens.append(token)
             index = max(token.end, index + 1)
         }
@@ -85,7 +85,7 @@ public struct SQLLexer: Sendable {
 
     // MARK: Scanning one token
 
-    private func next(at start: Int, delimiter: [UInt16]) -> SQLToken {
+    private func next(at start: Int) -> SQLToken {
         let unit = units[start]
         let following = start + 1 < units.count ? units[start + 1] : 0
         switch unit {

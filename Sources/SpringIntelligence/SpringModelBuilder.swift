@@ -456,7 +456,7 @@ struct SpringModelBuilder {
                 if kinds.contains(.springBootApplication) {
                     applications.append(SpringApplicationEntry(typeName: type.qualifiedName, location: bean.location))
                 }
-                points += classInjectionPoints(type, ctx: ctx, owner: id, location: bean.location)
+                points += classInjectionPoints(type, ctx: ctx, owner: id)
 
                 do {  // @Bean methods also work in plain components ("lite" mode)
                     for m in type.methods where !m.isConstructor {
@@ -705,7 +705,7 @@ struct SpringModelBuilder {
     // MARK: Injection points
 
     private mutating func classInjectionPoints(
-        _ type: JavaAnnotatedType, ctx: Context, owner: SpringBeanID, location: SpringSourceLocation
+        _ type: JavaAnnotatedType, ctx: Context, owner: SpringBeanID
     ) -> [SpringInjectionPoint] {
         var points: [SpringInjectionPoint] = []
         let ctors = type.methods.filter(\.isConstructor)

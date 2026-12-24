@@ -55,11 +55,11 @@ public struct SwiftCompletionProvider: CompletionProvider {
         case .implicitMember(let at):
             return await implicitItems(at: at, parsed: parsed, resolver: resolver, context: context)
         case .type:
-            return await typeItems(parsed: parsed, resolver: resolver, context: context)
+            return await typeItems(parsed: parsed, context: context)
         case .importedModule:
             return await moduleItems(context: context)
         case .value:
-            return await scopedItems(parsed: parsed, resolver: resolver, context: context, byte: byte)
+            return await scopedItems(parsed: parsed, context: context, byte: byte)
         }
     }
 
@@ -135,7 +135,7 @@ public struct SwiftCompletionProvider: CompletionProvider {
     // MARK: Scope
 
     private func scopedItems(
-        parsed: SwiftParsed, resolver: SwiftResolver, context: CompletionContext, byte: Int
+        parsed: SwiftParsed, context: CompletionContext, byte: Int
     ) async -> [CompletionItem] {
         var items: [CompletionItem] = []
         var seen = Set<String>()
@@ -212,7 +212,7 @@ public struct SwiftCompletionProvider: CompletionProvider {
         return items
     }
 
-    private func typeItems(parsed: SwiftParsed, resolver: SwiftResolver, context: CompletionContext) async -> [CompletionItem] {
+    private func typeItems(parsed: SwiftParsed, context: CompletionContext) async -> [CompletionItem] {
         var items: [CompletionItem] = []
         var seen = Set<String>()
         let byte = parsed.text.byteOffset(utf16: context.cursor.position.utf16Offset)

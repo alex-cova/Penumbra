@@ -32,7 +32,7 @@ struct JavaTolerantSource {
         "enum_constant", "annotation_type_element_declaration",
     ]
 
-    static func make(source: String, tree: JavaSyntaxTree) -> JavaTolerantSource? {
+    static func make(tree: JavaSyntaxTree) -> JavaTolerantSource? {
         // Every error and missing token, outermost first (a subtree without an error is not entered).
         var errors: [SyntaxNode] = []
         var stack = [tree.rootNode]

@@ -223,7 +223,7 @@ struct JavaCompletionItemFactory {
     }
 
     /// An `@Override` stub for a supertype method, inserted as a snippet with the caret in its body.
-    func overrideItem(_ method: JavaMethodStub, declaringClass: String, isInterfaceMethod: Bool, indentation: String) -> CompletionItem {
+    func overrideItem(_ method: JavaMethodStub, isInterfaceMethod: Bool, indentation: String) -> CompletionItem {
         let visibility = method.modifiers.contains(.publicFlag) || isInterfaceMethod ? "public " : method.modifiers.contains(.protectedFlag) ? "protected " : ""
         var parameterNames: [String] = []
         let parameters = method.parameters.enumerated().map { position, parameter -> String in

@@ -32,7 +32,6 @@ struct JavaInspectionContext {
     /// cannot see is recorded in `errorRanges`, so the pipeline can suppress findings that
     /// touch broken regions. Rules that need complete tables (unused-style, unresolved,
     /// typed) stay gated by the caller: silence from a skipped subtree reads as absence.
-    let hasError: Bool
     /// Byte ranges of the outermost `ERROR` and `MISSING` nodes: positions no finding may
     /// cover, because the text there is not what the user wrote yet.
     let errorRanges: [Range<Int>]
@@ -51,7 +50,6 @@ struct JavaInspectionContext {
         self.languageLevel = languageLevel
         self.walker = JavaSemanticWalker(tree: tree, source: source)
         _ = self.walker.run()
-        self.hasError = tree.rootNode.hasError
         self.errorRanges = Self.errorRanges(in: tree)
         tree.declarationCache.flowFacts.packageDefault = packageDefaults[self.file.packageName]
     }

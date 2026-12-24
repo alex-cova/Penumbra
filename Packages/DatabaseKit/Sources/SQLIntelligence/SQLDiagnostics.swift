@@ -187,7 +187,7 @@ public enum SQLDiagnosticsEngine {
         let aliases = selectAliases(model, segment)
         for index in segment.start..<min(segment.end, model.tokens.count) {
             guard model.tokens[index].kind == .word || model.tokens[index].kind == .quotedIdentifier, let name = model.name(index) else { continue }
-            if !isInsideOwnBlock(model, index, blockID, segment) { continue }
+            if !isInsideOwnBlock(model, index, blockID) { continue }
             let nextIsParenthesis = model.isSymbol(index + 1, "(")
             if nextIsParenthesis { continue }
             // Qualified: `q.col`
@@ -202,7 +202,7 @@ public enum SQLDiagnosticsEngine {
             }
             guard model.tokens[index].kind == .quotedIdentifier || !isKeywordOrSpecial(model, index), isColumnPosition(model, index, segment) else { continue }
             if model.isSymbol(index + 1, ".") { continue }  // a qualifier, not a column
-            if aliases.contains(name.lowercased()), inAliasVisibleClause(model, index, segment) { continue }
+            if aliases.contains(name.lowercased()), inAliasVisibleClause(index, segment) { continue }
             // The innermost scope that has the name decides; ambiguity is only among that scope's sources.
             var owners: [SQLResolvedSource] = []
             for scope in scopes {
@@ -244,13 +244,13 @@ public enum SQLDiagnosticsEngine {
         return aliases
     }
 
-    private static func inAliasVisibleClause(_ model: SQLModel, _ index: Int, _ segment: SQLModel.Segment) -> Bool {
+    private static func inAliasVisibleClause(_ index: Int, _ segment: SQLModel.Segment) -> Bool {
         guard let clause = segment.clauses.last(where: { $0.keyword < index }) else { return false }
         return ["ORDER BY", "GROUP BY", "HAVING"].contains(clause.name)
     }
 
     /// Words inside a subquery belong to that subquery's own segments, which are checked on their own.
-    private static func isInsideOwnBlock(_ model: SQLModel, _ index: Int, _ blockID: Int, _ segment: SQLModel.Segment) -> Bool {
+    private static func isInsideOwnBlock(_ model: SQLModel, _ index: Int, _ blockID: Int) -> Bool {
         model.blocks.dropFirst().allSatisfy { other in
             other.id == blockID || !(other.start <= index && index < other.end) || other.open < model.blocks[blockID].open
         }

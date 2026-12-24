@@ -5,7 +5,6 @@ import Foundation
 enum JavaEncapsulateField {
     struct FieldContext: @unchecked Sendable {
         let symbolID: JavaSymbolID
-        let declaringClass: String
         let fieldName: String
         let typeText: String
         let isStatic: Bool
@@ -13,9 +12,6 @@ enum JavaEncapsulateField {
         let isPrivate: Bool
         let declaringTypeDecl: SyntaxNode
         let fieldDeclaration: SyntaxNode
-        let declarator: SyntaxNode
-        let tree: JavaSyntaxTree
-        let fileStubs: JavaSourceFileStubs
         let declarationURL: URL
         let declarationSource: String
     }
@@ -42,11 +38,10 @@ enum JavaEncapsulateField {
         guard located.typeKind != .interfaceKind, located.typeKind != .annotationKind, located.typeKind != .recordKind else {
             return nil
         }
-        if isEnumConstant(located: located, declaringClass: declaringClass) { return nil }
+        if isEnumConstant(located: located) { return nil }
 
         return FieldContext(
             symbolID: id,
-            declaringClass: declaringClass,
             fieldName: fieldName,
             typeText: located.typeText,
             isStatic: located.isStatic,
@@ -54,16 +49,9 @@ enum JavaEncapsulateField {
             isPrivate: located.isPrivate,
             declaringTypeDecl: located.typeDecl,
             fieldDeclaration: located.fieldDeclaration,
-            declarator: located.declarator,
-            tree: declarationTree,
-            fileStubs: JavaSourceStubBuilder.build(tree: declarationTree, url: declarationURL),
             declarationURL: declarationURL,
             declarationSource: declarationSource
         )
-    }
-
-    static func canEncapsulate(_ field: FieldContext) -> Bool {
-        true
     }
 
     static func canGenerateAccessors(_ field: FieldContext) -> Bool {
@@ -222,7 +210,7 @@ enum JavaEncapsulateField {
         return nil
     }
 
-    private static func isEnumConstant(located: LocatedField, declaringClass: String) -> Bool {
+    private static func isEnumConstant(located: LocatedField) -> Bool {
         guard located.typeKind == .enumKind else { return false }
         return located.fieldDeclaration.parent?.type == "enum_body_declarations"
             || located.declarator.parent?.parent?.type == "enum_constant"

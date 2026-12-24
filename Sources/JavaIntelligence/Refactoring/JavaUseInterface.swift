@@ -20,7 +20,6 @@ enum JavaUseInterface {
         let selectedCalls: Set<String>
         /// Every method the class declares, `name` to its arities, whether or not it is in the interface.
         let classMethodNames: [String: Set<Int>]
-        let selectedMethodNames: Set<String>
         /// Start bytes (in the class's file) of the declarations that became interface methods.
         let extractedDeclarations: Set<Int>
         let classFile: URL
@@ -48,8 +47,7 @@ enum JavaUseInterface {
     ]
 
     static func entries(
-        context: Context, files: [URL], classImport: JavaImportInserter.Decision,
-        index: JavaIndex, environment: JavaReferenceEnvironment, isReadOnly: @Sendable (URL) -> Bool
+        context: Context, files: [URL], index: JavaIndex, environment: JavaReferenceEnvironment, isReadOnly: @Sendable (URL) -> Bool
     ) async -> Result {
         var result = Result()
         for file in files {
@@ -87,7 +85,7 @@ enum JavaUseInterface {
             }
             guard !fileEntries.isEmpty else { continue }
             if case .addImport(let edit) = importDecision {
-                fileEntries.append(JavaExtractInterface.importEntry(edit, url: file, text: text, name: context.interfaceQualifiedName))
+                fileEntries.append(JavaExtractInterface.importEntry(edit, url: file, name: context.interfaceQualifiedName))
             }
             result.entries += fileEntries
         }

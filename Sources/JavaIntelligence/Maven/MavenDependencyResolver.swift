@@ -59,8 +59,8 @@ enum MavenDependencyResolver {
             management: module.dependencyManagement, reactor: reactor, repository: repository,
             store: store, order: &order, stack: []
         )
-        let mediated = mediate(tree, management: module.dependencyManagement, repository: repository, reactor: reactor)
-        return classpaths(mediated, module: module, repository: repository, reactor: reactor)
+        let mediated = mediate(tree, management: module.dependencyManagement, repository: repository)
+        return classpaths(mediated, module: module, repository: repository)
     }
 
     private static func walk(
@@ -224,8 +224,7 @@ enum MavenDependencyResolver {
     private static func mediate(
         _ nodes: [MavenResolvedNode],
         management: [MavenDependency],
-        repository: URL,
-        reactor: [String: MavenEffectiveModule]
+        repository: URL
     ) -> [MavenResolvedNode] {
         var best: [String: (depth: Int, order: Int)] = [:]
         func consider(_ node: MavenResolvedNode) {
@@ -265,8 +264,7 @@ enum MavenDependencyResolver {
     private static func classpaths(
         _ nodes: [MavenResolvedNode],
         module: MavenEffectiveModule,
-        repository: URL,
-        reactor: [String: MavenEffectiveModule]
+        repository: URL
     ) -> MavenResolution {
         var compileJars: [URL] = []
         var runtimeJars: [URL] = []

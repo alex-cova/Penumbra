@@ -86,8 +86,8 @@ public enum DatabaseValue: Equatable, Sendable, Codable {
             return text
         case .text(let text):
             return Self.singleLine(text, limit: limit)
-        case .bytes(let count, let prefix):
-            return Self.bytesSummary(count: count, prefix: prefix)
+        case .bytes(let count, _):
+            return Self.bytesSummary(count: count)
         case .temporal(let text, _):
             return text
         case .json(let text), .geometry(let text):
@@ -118,7 +118,7 @@ public enum DatabaseValue: Equatable, Sendable, Codable {
             return text
         case .temporal(let text, _): return text
         case .bytes(let count, let prefix):
-            return prefix.count == count ? "\\x" + Self.hex(prefix) : Self.bytesSummary(count: count, prefix: prefix)
+            return prefix.count == count ? "\\x" + Self.hex(prefix) : Self.bytesSummary(count: count)
         case .array(let items):
             return "{" + items.map { $0.rawText ?? "NULL" }.joined(separator: ",") + "}"
         case .bson(_, let json): return json
@@ -200,7 +200,7 @@ public enum DatabaseValue: Equatable, Sendable, Codable {
         return result
     }
 
-    private static func bytesSummary(count: Int, prefix: [UInt8]) -> String {
+    private static func bytesSummary(count: Int) -> String {
         let size = ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .binary)
         return "‹\(size)›"
     }

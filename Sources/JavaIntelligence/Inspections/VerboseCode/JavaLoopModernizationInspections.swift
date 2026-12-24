@@ -47,15 +47,15 @@ enum JavaForCanBeForeachInspection: JavaNodeInspection {
             // Exactly one update expression: the token before ')' is the update itself.
             guard let close = node.children.last(where: { $0.type == ")" && $0.endByte <= body.startByte }),
                   let before = node.children.last(where: { $0.endByte <= close.startByte }), before.byteRange == update.byteRange else { return nil }
-            return indexLoop(node, body: body, variable: variable, value: value, condition: condition, update: update, table: table, context: context)
+            return indexLoop(body: body, variable: variable, value: value, condition: condition, update: update, table: table, context: context)
         }
-        return iteratorLoop(node, body: body, variable: variable, value: value, condition: condition, initializer: initializer, table: table)
+        return iteratorLoop(body: body, variable: variable, value: value, condition: condition, table: table)
     }
 
     // MARK: Index loops
 
     private static func indexLoop(
-        _ node: SyntaxNode, body: SyntaxNode, variable: SyntaxNode, value: SyntaxNode, condition: SyntaxNode, update: SyntaxNode,
+        body: SyntaxNode, variable: SyntaxNode, value: SyntaxNode, condition: SyntaxNode, update: SyntaxNode,
         table: JavaFileSymbolTable, context: JavaInspectionContext
     ) -> Conversion? {
         guard value.type == "decimal_integer_literal", value.text == "0",
@@ -175,8 +175,8 @@ enum JavaForCanBeForeachInspection: JavaNodeInspection {
     // MARK: Iterator loops
 
     private static func iteratorLoop(
-        _ node: SyntaxNode, body: SyntaxNode, variable: SyntaxNode, value: SyntaxNode, condition: SyntaxNode,
-        initializer: SyntaxNode, table: JavaFileSymbolTable
+        body: SyntaxNode, variable: SyntaxNode, value: SyntaxNode, condition: SyntaxNode,
+        table: JavaFileSymbolTable
     ) -> Conversion? {
         guard value.type == "method_invocation", value.child(byFieldName: "name")?.text == "iterator",
               JavaSyntaxLists.count(value.child(byFieldName: "arguments")) == 0, let source = value.child(byFieldName: "object"),

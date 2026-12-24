@@ -133,13 +133,9 @@ public struct GrepTool: AgentTool {
     public static let maxResults = 100
     static let maxLineLength = 300
     private let extraSecretPatterns: [GlobPattern]
-    /// Prefix every line with its number. The edit tools match on content, so the numbers are only
-    /// there for the model to cite; the `[path: lines a–b of n]` header pages either way.
-    private let lineNumbers: Bool
 
-    public init(extraSecretPatterns: [GlobPattern] = [], lineNumbers: Bool = true) {
+    public init(extraSecretPatterns: [GlobPattern] = []) {
         self.extraSecretPatterns = extraSecretPatterns
-        self.lineNumbers = lineNumbers
     }
     public var risk: ToolRisk { .read }
     public var definition: ToolDefinition {

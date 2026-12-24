@@ -128,7 +128,6 @@ public enum HeapDumpCensus {
     }
 
     struct StackTrace: Sendable {
-        let threadSerial: UInt32
         let frameIDs: [UInt64]
     }
 
@@ -167,7 +166,6 @@ public enum HeapDumpCensus {
                 result.stackTraceCount += 1
                 let q = try reader.take(12)
                 let serial = HprofByteReader.u4(q, 0)
-                let thread = HprofByteReader.u4(q, 4)
                 let count = Int(min(Int64(HprofByteReader.u4(q, 8)), (length - 12) / Int64(idSize)))
                 var ids: [UInt64] = []
                 ids.reserveCapacity(count)
@@ -175,7 +173,7 @@ public enum HeapDumpCensus {
                     let f = try reader.take(count * idSize)
                     for index in 0..<count { ids.append(HprofByteReader.id(f, index * idSize, size: idSize)) }
                 }
-                result.traces[serial] = StackTrace(threadSerial: thread, frameIDs: ids)
+                result.traces[serial] = StackTrace(frameIDs: ids)
             case .stackFrame where length >= 4 * Int64(idSize) + 8:
                 result.stackFrameCount += 1
                 let q = try reader.take(4 * idSize + 8)

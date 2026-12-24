@@ -240,7 +240,7 @@ public enum SwiftStructuralSearch {
                 lastEnd = match.byteRange.upperBound
                 guard newText != match.matchedText else { continue }
                 plan.entries.append(SwiftRefactoringProvider.entry(
-                    for: SwiftTextEdit(bytes: match.byteRange, replacement: newText), text: source, map: map, url: url,
+                    for: SwiftTextEdit(bytes: match.byteRange, replacement: newText), map: map, url: url,
                     description: "structural replace", ambiguous: false))
             }
             if skipped > 0 {

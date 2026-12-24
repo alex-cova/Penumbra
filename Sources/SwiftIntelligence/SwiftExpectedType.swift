@@ -69,7 +69,7 @@ public enum SwiftExpectedType {
                 }
                 return nil
             case "value_argument":
-                return await argumentType(current, parsed: parsed, resolver: resolver)
+                return await argumentType(current, resolver: resolver)
             case "control_transfer_statement":
                 guard let function = parsed.model.enclosingMember(at: byte), function.kind == .function
                 else { return nil }
@@ -116,7 +116,7 @@ public enum SwiftExpectedType {
     }
 
     /// The parameter of the called function that `argument` is passed to.
-    private static func argumentType(_ argument: SyntaxNode, parsed: SwiftParsed, resolver: SwiftResolver) async -> String? {
+    private static func argumentType(_ argument: SyntaxNode, resolver: SwiftResolver) async -> String? {
         var parent = argument.parent
         while let candidate = parent, candidate.type != "call_expression" { parent = candidate.parent }
         guard let call = parent, let callee = call.namedChild(at: 0) else { return nil }

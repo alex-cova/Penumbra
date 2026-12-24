@@ -469,11 +469,11 @@ private struct ScopeBuilder {
         let name = isConstructor ? nil : executableName(of: node)
         if node.type == "method_declaration", name == nil { return nil }
         let kind: JavaScopeTree.Scope.Kind = isConstructor ? .constructor : .method(name: name ?? "")
-        return buildExecutableBody(node, parameters: executableParameters(of: node, owner: owner, isConstructor: isConstructor),
+        return buildExecutableBody(node, parameters: executableParameters(of: node),
                                    methodName: name, isConstructor: isConstructor, owner: owner, kind: kind)
     }
 
-    func executableParameters(of node: SyntaxNode, owner: String, isConstructor: Bool) -> [JavaScopeTree.Declaration] {
+    func executableParameters(of node: SyntaxNode) -> [JavaScopeTree.Declaration] {
         guard let parameters = node.child(byFieldName: "parameters") else { return [] }
         let scopeEnd = node.byteRange.upperBound
         return parameters.namedChildren.compactMap { parameterDeclaration(from: $0, scopeEnd: scopeEnd) }
@@ -599,7 +599,7 @@ private struct ScopeBuilder {
         case "if_statement":
             buildIf(statement, scopeEnd: scopeEnd, declarations: &declarations, children: &children)
         case "while_statement":
-            buildWhile(statement, declarations: &declarations, children: &children)
+            buildWhile(statement, children: &children)
         case "do_statement":
             if let body = statement.namedChildren.first(where: { $0.type == "block" }) {
                 children.append(buildBlock(body))
@@ -784,7 +784,7 @@ private struct ScopeBuilder {
         return nil
     }
 
-    func buildWhile(_ node: SyntaxNode, declarations: inout [JavaScopeTree.Declaration], children: inout [JavaScopeTree.Scope]) {
+    func buildWhile(_ node: SyntaxNode, children: inout [JavaScopeTree.Scope]) {
         guard let condition = node.child(byFieldName: "condition"),
               let body = node.child(byFieldName: "body") else {
             children += expressionScopes(in: node)

@@ -8,7 +8,7 @@ enum JavaUnusedImportInspection {
     static func inspect(source: String, tree: JavaSyntaxTree? = nil, toleratingErrors: Bool = false) -> [JavaInspection] {
         let analysis: JavaUnusedImports.Analysis?
         if let tree, toleratingErrors {
-            analysis = JavaUnusedImports.analyzeToleratingErrors(source: source, tree: tree)
+            analysis = JavaUnusedImports.analyzeToleratingErrors(tree: tree)
         } else if let tree {
             analysis = JavaUnusedImports.analyze(source: source, tree: tree)
         } else {

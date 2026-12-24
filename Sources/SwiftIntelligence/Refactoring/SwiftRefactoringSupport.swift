@@ -27,11 +27,9 @@ public typealias SwiftRefactoringResult = Result<[SwiftTextEdit], SwiftRefactori
 /// `a + b * c` is a node only once precedence is applied), the unfolded document the scope lookup runs on,
 /// and the byte view of the text.
 struct SwiftRefactoringFile {
-    let text: String
     let utf8: [UInt8]
     let document: SwiftSyntaxDocument
     let tree: SourceFileSyntax
-    let map: SourceTextMap
     private let memo = Memo()
 
     /// Every bare identifier reference and where it resolves, computed once per file for all the refactorings
@@ -56,12 +54,10 @@ struct SwiftRefactoringFile {
         let document = SwiftSyntaxParseCache.shared.document(for: text)
         // A file the parser had to repair is not one to rewrite: the tree may not say what the text says.
         guard !document.hasSyntaxErrors else { return nil }
-        self.text = text
         self.utf8 = Array(text.utf8)
         self.document = document
         self.tree = OperatorTable.standardOperators.foldAll(document.tree, errorHandler: { _ in })
             .as(SourceFileSyntax.self) ?? document.tree
-        self.map = SourceTextMap(text)
     }
 
     /// The file for `text`, parsed and folded once for the refactorings that ask about the same text in turn

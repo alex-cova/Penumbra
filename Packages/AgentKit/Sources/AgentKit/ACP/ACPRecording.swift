@@ -74,14 +74,13 @@ public final class ACPRecordingTransport: ACPTransport, @unchecked Sendable {
     public let incoming: AsyncStream<Data>
     private let inner: any ACPTransport
     private let record: @Sendable (ACPRecording.Entry) -> Void
-    private let forwarding: Task<Void, Never>
 
     public init(wrapping inner: any ACPTransport, record: @escaping @Sendable (ACPRecording.Entry) -> Void) {
         self.inner = inner
         self.record = record
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         incoming = stream
-        forwarding = Task {
+        Task {
             var buffer = Data()
             for await chunk in inner.incoming {
                 buffer.append(chunk)

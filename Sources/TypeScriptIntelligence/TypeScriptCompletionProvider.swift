@@ -29,7 +29,7 @@ public struct TypeScriptCompletionProvider: CompletionProvider {
         case .member(let node):
             return await memberItems(node, parsed: parsed, context: context, byte: byte)
         case .importExports(let specifier):
-            return await importItems(specifier, parsed: parsed, context: context)
+            return await importItems(specifier, context: context)
         case .type:
             return await scopedItems(parsed: parsed, context: context, byte: byte, typesOnly: true)
         case .value:
@@ -79,7 +79,7 @@ public struct TypeScriptCompletionProvider: CompletionProvider {
         return []
     }
 
-    private func importItems(_ specifier: String, parsed: TypeScriptParsed, context: CompletionContext) async -> [CompletionItem] {
+    private func importItems(_ specifier: String, context: CompletionContext) async -> [CompletionItem] {
         guard let file = context.document.url else { return [] }
         return await moduleExports(specifier: specifier, from: file, context: context)
     }

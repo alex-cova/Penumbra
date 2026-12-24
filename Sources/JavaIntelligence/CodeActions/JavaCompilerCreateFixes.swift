@@ -128,7 +128,7 @@ enum JavaCompilerCreateFixes {
 
     private static let lossy = try! NSRegularExpression(pattern: #"possible lossy conversion from (\w+) to (\w+)"#)
 
-    static func castLossyConversion(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> [CodeAction] {
+    static func castLossyConversion(_ diagnostic: Diagnostic, in text: String) -> [CodeAction] {
         let message = diagnostic.message
         guard let match = lossy.firstMatch(in: message, range: NSRange(location: 0, length: (message as NSString).length)) else { return [] }
         let target = (message as NSString).substring(with: match.range(at: 2))

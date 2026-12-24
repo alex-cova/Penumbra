@@ -102,7 +102,7 @@ public enum SwiftConditionalConversion {
         if !body.isEmpty {
             let bodyRange = file.trimmedBytes(ifExpr.body.statements.position.utf8Offset ..< ifExpr.body.statements.endPosition.utf8Offset)
             let unit = unitIndent(forBlockAt: bodyRange.lowerBound, parentIndent: indent, file: file)
-            text += "\n" + dedent(file.string(bodyRange), by: unit, firstLineIndent: indent, file: file)
+            text += "\n" + dedent(file.string(bodyRange), by: unit, firstLineIndent: indent)
         }
         return .success([SwiftTextEdit(bytes: itemRange, replacement: text)])
     }
@@ -152,7 +152,7 @@ public enum SwiftConditionalConversion {
         }
         let restRange = SwiftRefactoringFile.trimmed(first).lowerBound ..< SwiftRefactoringFile.trimmed(last).upperBound
         let unit = unitIndent(forBlockAt: SwiftRefactoringFile.trimmed(only).lowerBound, parentIndent: indent, file: file)
-        let body = indentText(file.string(restRange), by: unit, firstLineIndent: indent, file: file, bytes: restRange)
+        let body = indentText(file.string(restRange), by: unit, firstLineIndent: indent)
         let replacement = "if \(conditions) {\n" + body + "\n\(indent)}"
         return .success([SwiftTextEdit(bytes: itemRange.lowerBound ..< restRange.upperBound, replacement: replacement)])
     }
@@ -187,7 +187,7 @@ public enum SwiftConditionalConversion {
     }
 
     /// `text` with one `unit` removed from each line after the first; the first line starts at `firstLineIndent`.
-    private static func dedent(_ text: String, by unit: String, firstLineIndent: String, file: SwiftRefactoringFile) -> String {
+    private static func dedent(_ text: String, by unit: String, firstLineIndent: String) -> String {
         var lines = text.components(separatedBy: "\n")
         for index in lines.indices.dropFirst() where lines[index].hasPrefix(unit) { lines[index].removeFirst(unit.count) }
         guard !lines.isEmpty else { return text }
@@ -196,7 +196,7 @@ public enum SwiftConditionalConversion {
     }
 
     /// `text` with one `unit` added to every non-empty line; the first line also gets the parent's indent first.
-    private static func indentText(_ text: String, by unit: String, firstLineIndent: String, file: SwiftRefactoringFile, bytes: Range<Int>) -> String {
+    private static func indentText(_ text: String, by unit: String, firstLineIndent: String) -> String {
         var lines = text.components(separatedBy: "\n")
         for index in lines.indices where !lines[index].isEmpty {
             lines[index] = (index == 0 ? firstLineIndent + unit : unit) + lines[index]

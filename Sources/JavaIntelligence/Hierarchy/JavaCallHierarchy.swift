@@ -81,7 +81,7 @@ public actor JavaCallHierarchyProvider {
         }
         switch id {
         case .method, .field:
-            return await self.makeNode(for: id, path: [Self.pathKey(for: id)], file: fileURL)
+            return await self.makeNode(for: id, path: [Self.pathKey(for: id)])
         default:
             return nil
         }
@@ -115,10 +115,10 @@ public actor JavaCallHierarchyProvider {
             for usage in usages where isField ? (usage.kind == .read || usage.kind == .write)
                 : (usage.kind == .call || usage.kind == .methodReference) {
                 guard JavaHierarchyScope.contains(usage.url, scope: scope, model: classpathModel) else { continue }
-                guard let enclosing = await enclosingMethod(at: usage, environment: environment) else { continue }
+                guard let enclosing = await enclosingMethod(at: usage) else { continue }
                 let key = Self.pathKey(for: enclosing)
                 guard seen.insert(key).inserted else { continue }
-                if let child = await self.makeNode(for: enclosing, path: node.path + [key], file: file) {
+                if let child = await self.makeNode(for: enclosing, path: node.path + [key]) {
                     result.append(child)
                 }
             }
@@ -149,7 +149,7 @@ public actor JavaCallHierarchyProvider {
                 for hit in hits {
                     let key = Self.pathKey(for: hit.id)
                     guard seen.insert(key).inserted else { continue }
-                    if let child = await self.makeNode(for: hit.id, path: node.path + [key], file: file, origin: hit.origin) {
+                    if let child = await self.makeNode(for: hit.id, path: node.path + [key], origin: hit.origin) {
                         result.append(child)
                     }
                 }
@@ -222,7 +222,6 @@ public actor JavaCallHierarchyProvider {
     private func makeNode(
         for id: JavaSymbolID,
         path: [String],
-        file: URL?,
         origin: JavaCallHierarchyNode.Origin? = nil
     ) async -> JavaCallHierarchyNode? {
         switch id {
@@ -263,7 +262,7 @@ public actor JavaCallHierarchyProvider {
         }
     }
 
-    private func enclosingMethod(at usage: JavaUsage, environment: JavaReferenceEnvironment) async -> JavaSymbolID? {
+    private func enclosingMethod(at usage: JavaUsage) async -> JavaSymbolID? {
         let source: String
         if let buffer = await openBuffer?(usage.url) {
             source = buffer

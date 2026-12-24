@@ -209,7 +209,7 @@ public struct SwiftRefactoringProvider: RefactoringProviding {
                         ambiguous.contains("\(fileURL.path):\(entry.range.start.utf16Offset)")
                             && fileMap.byteOffset(utf16: entry.range.start.utf16Offset) <= edit.bytes.upperBound
                     }
-                    entries.append(Self.entry(for: edit, text: fileText, map: fileMap, url: fileURL, description: "change parameters", ambiguous: wasAmbiguous && fileURL.path != url.standardizedFileURL.path))
+                    entries.append(Self.entry(for: edit, map: fileMap, url: fileURL, description: "change parameters", ambiguous: wasAmbiguous && fileURL.path != url.standardizedFileURL.path))
                 }
                 for skipped in outcome.skipped {
                     let position = fileMap.position(atByte: skipped.lowerBound)
@@ -363,12 +363,12 @@ public struct SwiftRefactoringProvider: RefactoringProviding {
             return WorkspaceEditPlan(blockingError: failure.message, title: title)
         case .success(let edits):
             let map = SourceTextMap(text)
-            return WorkspaceEditPlan(entries: edits.map { entry(for: $0, text: text, map: map, url: url, description: nil, ambiguous: false) }, title: title)
+            return WorkspaceEditPlan(entries: edits.map { entry(for: $0, map: map, url: url, description: nil, ambiguous: false) }, title: title)
         }
     }
 
     static func entry(
-        for edit: SwiftTextEdit, text: String, map: SourceTextMap, url: URL, description: String?, ambiguous: Bool
+        for edit: SwiftTextEdit, map: SourceTextMap, url: URL, description: String?, ambiguous: Bool
     ) -> WorkspaceEditPlanEntry {
         let range = map.range(bytes: edit.bytes)
         return WorkspaceEditPlanEntry(

@@ -179,7 +179,7 @@ enum JavaExtractInterface {
             let fileStubs = JavaSourceStubBuilder.build(tree: loaded.tree, url: loaded.url)
             classImport = JavaImportInserter(text: loaded.text, bytes: loaded.bytes, tree: loaded.tree, fileStubs: fileStubs).decision(for: interfaceStub)
             if case .addImport(let edit) = classImport {
-                append(importEntry(edit, url: loaded.url, text: loaded.text, name: interfaceQualified))
+                append(importEntry(edit, url: loaded.url, name: interfaceQualified))
             }
         }
 
@@ -190,7 +190,6 @@ enum JavaExtractInterface {
                 interfaceName: request.interfaceName, interfaceQualifiedName: interfaceQualified, interfaceStub: interfaceStub,
                 selectedCalls: Set(selected.map { "\($0.0)/\($0.1)" }),
                 classMethodNames: Dictionary(grouping: all, by: \.name).mapValues { Set($0.map(\.arity)) },
-                selectedMethodNames: Set(selected.map(\.0)),
                 extractedDeclarations: Set(chosen.map(\.node.startByte)), classFile: loaded.url
             )
             let searchRoots = roots.isEmpty ? [loaded.url] : roots
@@ -198,8 +197,7 @@ enum JavaExtractInterface {
             files.insert(loaded.url.standardizedFileURL)
             files.insert(url.standardizedFileURL)
             let result = await JavaUseInterface.entries(
-                context: context, files: files.sorted { $0.path < $1.path }, classImport: classImport,
-                index: index, environment: environment, isReadOnly: isReadOnly
+                context: context, files: files.sorted { $0.path < $1.path }, index: index, environment: environment, isReadOnly: isReadOnly
             )
             for entry in result.entries { append(entry) }
             if result.converted > 0 || result.kept > 0 {
@@ -343,7 +341,7 @@ enum JavaExtractInterface {
         )
     }
 
-    static func importEntry(_ edit: TextEdit, url: URL, text: String, name: String) -> WorkspaceEditPlanEntry {
+    static func importEntry(_ edit: TextEdit, url: URL, name: String) -> WorkspaceEditPlanEntry {
         WorkspaceEditPlanEntry(
             url: url.standardizedFileURL, range: edit.range, oldText: "", newText: edit.replacement, lineText: "",
             description: "import \(name)"

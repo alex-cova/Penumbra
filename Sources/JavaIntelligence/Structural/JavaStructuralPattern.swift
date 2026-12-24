@@ -21,14 +21,12 @@ final class JavaStructuralParsedPattern {
     }
 
     let context: Context
-    let tree: JavaSyntaxTree
     /// The pattern's top-level nodes: one expression, a run of statements or members, a declaration, a type.
     let items: [SyntaxNode]
     let variables: [String]
 
-    private init(context: Context, tree: JavaSyntaxTree, items: [SyntaxNode]) {
+    private init(context: Context, items: [SyntaxNode]) {
         self.context = context
-        self.tree = tree
         self.items = items
         var seen = Set<String>()
         var names: [String] = []
@@ -129,7 +127,7 @@ final class JavaStructuralParsedPattern {
             items = [type]
         }
         guard !items.isEmpty else { return nil }
-        return JavaStructuralParsedPattern(context: context, tree: tree, items: items)
+        return JavaStructuralParsedPattern(context: context, items: items)
     }
 
     private static func firstNode(ofType type: String, in root: SyntaxNode) -> SyntaxNode? {

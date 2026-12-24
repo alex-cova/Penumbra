@@ -97,7 +97,7 @@ enum JavaMoveClass {
         if !rewritesReferences {
             // Same package under another root: the file moves, nothing it says or that says it changes.
         } else if let packageEntry = packageDeclarationEntry(
-            in: source, url: declaringURL, oldPackage: oldPackage, newPackage: normalizedTarget
+            in: source, url: declaringURL, newPackage: normalizedTarget
         ) {
             plan.entries.append(packageEntry)
         } else {
@@ -153,7 +153,7 @@ enum JavaMoveClass {
                 }
             }
             for usage in moveJavadocUsages(
-                stub: stub, oldQualifiedName: oldQualified, newQualifiedName: newQualified, in: text, url: file
+                stub: stub, oldQualifiedName: oldQualified, in: text, url: file
             ) {
                 if let entry = referenceEntry(
                     usage: usage, source: text, url: file,
@@ -301,7 +301,7 @@ enum JavaMoveClass {
     }
 
     private static func packageDeclarationEntry(
-        in source: String, url: URL, oldPackage: String, newPackage: String
+        in source: String, url: URL, newPackage: String
     ) -> WorkspaceEditPlanEntry? {
         let ns = source as NSString
         if newPackage.isEmpty {
@@ -423,7 +423,7 @@ enum JavaMoveClass {
     }
 
     private static func moveJavadocUsages(
-        stub: JavaClassStub, oldQualifiedName: String, newQualifiedName: String, in text: String, url: URL
+        stub: JavaClassStub, oldQualifiedName: String, in text: String, url: URL
     ) -> [JavaUsage] {
         let escapedOld = NSRegularExpression.escapedPattern(for: oldQualifiedName)
         let escapedSimple = NSRegularExpression.escapedPattern(for: stub.simpleName)

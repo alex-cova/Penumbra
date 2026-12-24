@@ -69,7 +69,6 @@ enum JavaEnhancedSwitchInspection: JavaNodeInspection {
     private struct Group {
         let labels: [String]
         let body: [SyntaxNode]
-        let endsWithBreak: Bool
         let start: Int
         let end: Int
     }
@@ -106,7 +105,7 @@ enum JavaEnhancedSwitchInspection: JavaNodeInspection {
             }
             body.forEach(scan)
             guard !bad, !body.isEmpty || endsWithBreak else { return nil }
-            result.append(Group(labels: labels, body: body, endsWithBreak: endsWithBreak, start: start!, end: group.endByte))
+            result.append(Group(labels: labels, body: body, start: start!, end: group.endByte))
             labels = []
             start = nil
         }

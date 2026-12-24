@@ -70,7 +70,7 @@ struct ClassTable: Sendable {
 
     static func make(
         records: [HprofClassDumpRecord], offsets: [Int64], fd: Int32, fileSize: Int64,
-        topLevel: HeapDumpCensus.TopLevel, idSize: Int
+        topLevel: HeapDumpCensus.TopLevel
     ) throws -> ClassTable {
         var nameIDs = Set<UInt64>()
         for record in records {

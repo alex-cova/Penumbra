@@ -246,7 +246,7 @@ enum JavaChangeSignature {
         }
 
         let usages = await collectUsages(
-            targets, oldName: oldName, declaringFiles: declaringFiles, documentURL: url,
+            targets, declaringFiles: declaringFiles, documentURL: url,
             candidates: candidates, roots: roots, environment: environment
         )
 
@@ -514,7 +514,7 @@ enum JavaChangeSignature {
             let isStatic = members.contains { $0.method.modifiers.contains(.staticFlag) }
             if isStatic {
                 for file in await staticImportFiles(
-                    owners: members.map(\.declaringClass), member: oldName, declaringFiles: declaringFiles,
+                    member: oldName, declaringFiles: declaringFiles,
                     candidates: candidates, roots: roots, environment: environment
                 ) {
                     guard let text = await environment.text(of: file) else { continue }
@@ -568,12 +568,12 @@ enum JavaChangeSignature {
         guard id.simpleName == name else { return nil }
         if let tree = JavaSyntaxParser().parse(source) {
             let byte = JavaNavigationText.utf8ByteOffset(forUTF16Offset: caretOffset, in: source)
-            if isAnnotationElement(tree.node(atByteOffset: byte), in: tree) { return nil }
+            if isAnnotationElement(tree.node(atByteOffset: byte)) { return nil }
         }
         return ResolvedMethod(id: id, oldName: name)
     }
 
-    private static func isAnnotationElement(_ node: SyntaxNode, in tree: JavaSyntaxTree) -> Bool {
+    private static func isAnnotationElement(_ node: SyntaxNode) -> Bool {
         var current: SyntaxNode? = node
         while let next = current {
             if next.type == "annotation_type_element_declaration" { return true }
@@ -586,7 +586,7 @@ enum JavaChangeSignature {
     // MARK: - Usages
 
     private static func collectUsages(
-        _ targets: [JavaSymbolID], oldName: String, declaringFiles: [URL], documentURL: URL,
+        _ targets: [JavaSymbolID], declaringFiles: [URL], documentURL: URL,
         candidates: any JavaUsageCandidateSource, roots: [URL], environment: JavaReferenceEnvironment
     ) async -> [JavaUsage] {
         let extra = declaringFiles + [documentURL.standardizedFileURL]
@@ -614,7 +614,7 @@ enum JavaChangeSignature {
     }
 
     private static func staticImportFiles(
-        owners: [String], member: String, declaringFiles: [URL],
+        member: String, declaringFiles: [URL],
         candidates: any JavaUsageCandidateSource, roots: [URL], environment: JavaReferenceEnvironment
     ) async -> [URL] {
         let searchRoots = roots.isEmpty ? declaringFiles : roots

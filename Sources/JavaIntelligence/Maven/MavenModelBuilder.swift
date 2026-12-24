@@ -30,10 +30,8 @@ public struct MavenReadOptions: Sendable {
 struct MavenEffectiveModule: Sendable {
     var path: String
     var directory: URL
-    var pomFile: URL
     var gav: MavenGAV
     var packaging: String
-    var properties: [String: String]
     var dependencies: [MavenDependency]
     var dependencyManagement: [MavenDependency]
     var repositories: [MavenRepository]
@@ -53,7 +51,6 @@ struct MavenEffectiveModule: Sendable {
     var profiles: [(id: String, active: Bool)]
     var usesJacocoPrepareAgent: Bool
     var surefireArgLine: String?
-    var isAggregator: Bool
     /// Parents and imported BOMs that are not in the local repository yet.
     var missingPOMs: [MavenDependency]
 }
@@ -79,14 +76,12 @@ enum MavenModelBuilder {
             activated, directory: pomFile.deletingLastPathComponent(), projectRoot: projectRoot, options: options, config: config
         )
         let withBOMs = try importBOMs(interpolated, repository: repository, store: store, seen: [])
-        return makeModule(withBOMs, pomFile: pomFile, projectRoot: projectRoot, modulePath: modulePath)
+        return makeModule(withBOMs, pomFile: pomFile, modulePath: modulePath)
     }
 
     // MARK: Inheritance
 
     private struct Inherited {
-        var pomFile: URL
-        var directory: URL
         var gav: MavenGAV
         var parentGAV: MavenGAV?
         var packaging: String
@@ -130,15 +125,12 @@ enum MavenModelBuilder {
                     )
                 } else {
                     missingParent = missingParentDependency(
-                        declared, relativePath: pom.parentRelativePath, directory: directory, repository: repository,
-                        config: config, pomProperties: pom.properties
+                        declared, directory: directory, config: config, pomProperties: pom.properties
                     )
                 }
             }
         }
         var result = Inherited(
-            pomFile: pom.file,
-            directory: directory,
             gav: MavenGAV(
                 groupId: firstNonEmpty(pom.gav.groupId, parent?.gav.groupId),
                 artifactId: pom.gav.artifactId,
@@ -204,9 +196,7 @@ enum MavenModelBuilder {
     /// A parent GAV that is fully known and present neither beside the POM nor in the local repository.
     private static func missingParentDependency(
         _ gav: MavenGAV,
-        relativePath: String?,
         directory: URL,
-        repository: URL,
         config: MavenConfigFile,
         pomProperties: [String: String]
     ) -> MavenDependency? {
@@ -472,7 +462,7 @@ enum MavenModelBuilder {
     // MARK: Module
 
     private static func makeModule(
-        _ model: Inherited, pomFile: URL, projectRoot: URL, modulePath: String
+        _ model: Inherited, pomFile: URL, modulePath: String
     ) -> MavenEffectiveModule {
         let directory = pomFile.deletingLastPathComponent()
         let sources = sourceList(model.sourceDirectory, base: directory)
@@ -500,10 +490,8 @@ enum MavenModelBuilder {
         return MavenEffectiveModule(
             path: modulePath,
             directory: directory,
-            pomFile: pomFile,
             gav: model.gav,
             packaging: model.packaging,
-            properties: model.properties,
             dependencies: model.dependencies.filter { $0.scope != "import" },
             dependencyManagement: model.dependencyManagement,
             repositories: model.repositories,
@@ -522,7 +510,6 @@ enum MavenModelBuilder {
             profiles: model.profiles.map { ($0.id, active.contains($0.id)) },
             usesJacocoPrepareAgent: jacoco,
             surefireArgLine: argLine.flatMap { $0.isEmpty ? nil : $0 },
-            isAggregator: model.packaging == "pom" || !model.modules.isEmpty,
             missingPOMs: model.missingPOMs
         )
     }

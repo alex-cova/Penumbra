@@ -166,7 +166,7 @@ enum JavaFieldHidesSuperclassFieldInspection: JavaTypedInspection {
             if let known = inherited[owner.byteRange] {
                 names = known
             } else {
-                names = await inheritedFields(of: owner, node: node, context: context)
+                names = await inheritedFields(of: owner, context: context)
                 inherited[owner.byteRange] = names
             }
             for declarator in node.namedChildren(ofType: "variable_declarator") {
@@ -181,7 +181,7 @@ enum JavaFieldHidesSuperclassFieldInspection: JavaTypedInspection {
 
     /// Accessible fields of every superclass, by name, with the class that declares each. The
     /// superclass is read from the `extends` clause: the class being edited is rarely in the index.
-    private static func inheritedFields(of owner: SyntaxNode, node: SyntaxNode, context: JavaInspectionContext) async -> [String: String] {
+    private static func inheritedFields(of owner: SyntaxNode, context: JavaInspectionContext) async -> [String: String] {
         guard let clause = owner.child(byFieldName: "superclass"), let named = clause.namedChild(at: 0) else { return [:] }
         let type = named.type == "generic_type" ? (named.namedChild(at: 0) ?? named) : named
         let session = JavaInspectionSupport.session(for: context, at: owner.startByte)

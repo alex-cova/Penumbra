@@ -36,7 +36,7 @@ public struct TypeScriptNavigationProvider: NavigationProvider {
         guard let parsed = await TypeScriptAnalysis.parse(document: context.document, cache: cache) else { return nil }
         let byte = parsed.text.byteOffset(utf16: context.cursor.position.utf16Offset)
         guard let node = TypeScriptNames.name(atByte: byte, in: parsed.tree) else { return nil }
-        if let imported = importedNameTarget(node, model: parsed.model), let file = context.document.url,
+        if let imported = importedNameTarget(node), let file = context.document.url,
            let target = await index.resolve(specifier: imported.specifier, from: file),
            let resolved = await index.resolvedExport(named: imported.name, in: target),
            let source = await index.source(for: resolved.url) {
@@ -95,7 +95,7 @@ public struct TypeScriptNavigationProvider: NavigationProvider {
     }
 
     /// `foo` in `import { foo as bar }` — the local binding is `bar`.
-    private func importedNameTarget(_ node: SyntaxNode, model: TypeScriptFileModel) -> (name: String, specifier: String)? {
+    private func importedNameTarget(_ node: SyntaxNode) -> (name: String, specifier: String)? {
         guard let parent = node.parent, parent.type == "import_specifier" || parent.type == "export_specifier" else { return nil }
         guard parent.child(byFieldName: "name")?.byteRange == node.byteRange else { return nil }
         guard parent.child(byFieldName: "alias") != nil else { return nil }

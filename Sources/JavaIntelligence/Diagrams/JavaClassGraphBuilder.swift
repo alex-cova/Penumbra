@@ -75,7 +75,7 @@ public struct JavaClassGraphBuilder: Sendable {
         // Supertypes and subtypes are part of what a class *is*, so they are always drawn; the neighbour depth
         // only adds the types reached through fields, parameters and the like.
         for (name, stub) in project {
-            relations[name] = await analyzer.relations(of: stub, project: project)
+            relations[name] = await analyzer.relations(of: stub)
         }
         var included = hierarchy(of: rootNames, relations: relations, project: project)
         if options.neighbourDepth > 0 {
@@ -295,7 +295,7 @@ private struct RelationAnalyzer {
         }
     }
 
-    func relations(of stub: JavaClassStub, project: [String: JavaClassStub]) async -> [ClassRelation] {
+    func relations(of stub: JavaClassStub) async -> [ClassRelation] {
         let base = await fileContext(of: stub)
         let context = base.entering(type: stub)
         var result: [ClassRelation] = []

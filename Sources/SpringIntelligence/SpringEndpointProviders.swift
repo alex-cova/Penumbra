@@ -135,7 +135,7 @@ public struct SpringEndpointNavigationProvider: NavigationProvider {
             guard caret <= ns.length else { return nil }
             let line = ns.substring(with: ns.lineRange(for: NSRange(location: caret, length: 0))).trimmingCharacters(in: .newlines)
             guard let request = SpringEndpointReferences.httpRequest(in: line) else { return nil }
-            return await handlers(path: request.path, method: request.method, document: doc, text: text)
+            return await handlers(path: request.path, method: request.method)
         case ("java", .definition), ("java", .implementation):
             guard let url = doc.url?.standardizedFileURL, await indexer.contains(url) else { return nil }
             let ns = text as NSString
@@ -148,7 +148,7 @@ public struct SpringEndpointNavigationProvider: NavigationProvider {
             let byte = SpringNavigationProvider.byteOffset(utf16: caret, in: text)
             // A route inside a mapping annotation is the declaration itself, not a call to it.
             for index in await indexer.store.endpointIndexes() where !index.endpoints(in: url, atByte: byte).isEmpty { return nil }
-            return await handlers(path: literal.path, method: literal.method, document: doc, text: text)
+            return await handlers(path: literal.path, method: literal.method)
         case ("java", .references):
             guard let url = doc.url?.standardizedFileURL, await indexer.contains(url) else { return nil }
             await indexer.ingest(url: url, text: text)
@@ -167,7 +167,7 @@ public struct SpringEndpointNavigationProvider: NavigationProvider {
         }
     }
 
-    private func handlers(path: String, method: String?, document: Document, text: String) async -> NavigationResult? {
+    private func handlers(path: String, method: String?) async -> NavigationResult? {
         var found: [SpringEndpoint] = []
         for index in await indexer.store.endpointIndexes() { found += index.endpoints(matchingPath: path, method: method) }
         var seen = Set<String>()

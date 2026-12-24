@@ -169,13 +169,13 @@ public struct SpringConfigModel: Sendable {
             default:
                 break
             }
-            if let v = e.value, !e.isOpaqueValue { out += placeholderDiagnostics(v, entry: e, url: url, valueStart: e.valueRange?.lowerBound ?? e.keyRange.lowerBound) }
+            if let v = e.value, !e.isOpaqueValue { out += placeholderDiagnostics(v, url: url, valueStart: e.valueRange?.lowerBound ?? e.keyRange.lowerBound) }
             if e.key == "spring.config.import", let v = e.value { out += importDiagnostics(v, entry: e, file: file) }
         }
         return out
     }
 
-    private func placeholderDiagnostics(_ value: String, entry e: SpringConfigEntry, url: URL, valueStart: Int) -> [SpringDiagnostic] {
+    private func placeholderDiagnostics(_ value: String, url: URL, valueStart: Int) -> [SpringDiagnostic] {
         var out: [SpringDiagnostic] = []
         for p in SpringPlaceholder.scan(value) where !p.hasDefault && p.key.contains(".") {
             if definesKey(p.key) { continue }

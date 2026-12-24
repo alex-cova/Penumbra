@@ -90,7 +90,6 @@ public actor ACPClientSession {
     public private(set) var currentRunID: RunID?
 
     private var activeContinuation: AsyncStream<AgentEvent>.Continuation?
-    private var activeRunTask: Task<Void, Never>?
     private var isRunning = false
     private var runEndedSent = false
     private var stopRequested = false
@@ -521,7 +520,6 @@ public actor ACPClientSession {
             }
             await self.runPrompt(blocks: blocks, continuation: continuation)
         }
-        activeRunTask = task
         continuation.onTermination = { _ in task.cancel() }
         return stream
     }
@@ -604,7 +602,6 @@ public actor ACPClientSession {
         }
         runEndedSent = true
         isRunning = false
-        activeRunTask = nil
         if activeContinuation != nil { activeContinuation = nil }
         continuation.yield(.stateChanged(.idle))
         continuation.yield(.runEnded(ending))

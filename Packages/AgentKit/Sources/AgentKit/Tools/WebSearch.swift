@@ -238,7 +238,6 @@ final class SearchRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Se
 
 struct PinnedHostTransport: LLMTransport, @unchecked Sendable {
     let session: URLSession
-    private let redirectGuard: SearchRedirectGuard
 
     init(configuration: URLSessionConfiguration = .ephemeral) {
         let copied = (configuration.copy() as? URLSessionConfiguration) ?? URLSessionConfiguration.ephemeral
@@ -247,7 +246,6 @@ struct PinnedHostTransport: LLMTransport, @unchecked Sendable {
         copied.requestCachePolicy = .reloadIgnoringLocalCacheData
         copied.urlCache = nil
         let redirectGuard = SearchRedirectGuard(allowedHost: BraveWebSearchClient.host)
-        self.redirectGuard = redirectGuard
         self.session = URLSession(configuration: copied, delegate: redirectGuard, delegateQueue: nil)
     }
 

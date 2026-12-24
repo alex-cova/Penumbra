@@ -52,7 +52,6 @@ public struct SourceFileIndex<Model: Sendable> {
     public let configuration: Configuration
     public private(set) var openBuffer: (@Sendable (URL) async -> String?)?
 
-    private var root: URL?
     private var generation = 0
     private var buildingToken: Int?
     private var pendingEdits: [URL: Model?] = [:]
@@ -78,16 +77,14 @@ public struct SourceFileIndex<Model: Sendable> {
         files[url.standardizedFileURL]
     }
 
-    /// Bumps `generation`, clears pending edits, and stores `root`. A newer walk
-    /// makes `isCurrent` false for every earlier token.
+    /// Bumps `generation` and clears pending edits. A newer walk makes `isCurrent`
+    /// false for every earlier token.
     public mutating func beginWalk(root: URL?) -> Walk {
         generation += 1
         let token = generation
         buildingToken = token
         pendingEdits = [:]
-        let standardized = root?.standardizedFileURL
-        self.root = standardized
-        return Walk(token: token, root: standardized)
+        return Walk(token: token, root: root?.standardizedFileURL)
     }
 
     public func isCurrent(_ token: Int) -> Bool {

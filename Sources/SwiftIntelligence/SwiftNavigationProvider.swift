@@ -95,7 +95,7 @@ public struct SwiftNavigationProvider: NavigationProvider {
         var locations: [Location] = []
         for file in files {
             for range in file.ranges {
-                let isDeclaration = isDeclarationName(range, file: file, parsed: parsed, url: context.document.url, target: found.target)
+                let isDeclaration = isDeclarationName(range, file: file, url: context.document.url, target: found.target)
                 locations.append(SourceLocations.make(
                     bytes: range, text: file.text, document: context.document, file: file.url,
                     name: name, kind: isDeclaration ? "declaration" : "reference"
@@ -106,7 +106,7 @@ public struct SwiftNavigationProvider: NavigationProvider {
     }
 
     private func isDeclarationName(
-        _ range: Range<Int>, file: SwiftReferenceFinder.FileReferences, parsed: SwiftParsed, url: URL?,
+        _ range: Range<Int>, file: SwiftReferenceFinder.FileReferences, url: URL?,
         target: SwiftResolver.Target
     ) -> Bool {
         switch target {
