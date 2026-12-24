@@ -190,6 +190,8 @@ extension IDEWorkspace {
         guard document.contentKind == .text else {
             return
         }
+        // Edits typed after the question was skipped or answered are not the ones it was about.
+        let discardingEdits = document.isDirty
         if document.isDirty {
             var alert = IDEAlert.confirm(
                 encoding.map { "Reopen \(document.displayName) as \($0.displayName)?" } ?? "Reload \(document.displayName) from disk?",
@@ -201,7 +203,7 @@ extension IDEWorkspace {
         }
         Task {
             do {
-                try await reloadDocumentFromDisk(document, encoding: encoding)
+                try await reloadDocumentFromDisk(document, encoding: encoding, discardingEdits: discardingEdits)
             } catch DocumentLoadError.invalidEncoding where encoding != nil {
                 presentError(IDEEncodingError.cannotDecode(document.displayName, encoding?.displayName ?? ""))
             } catch {
@@ -369,14 +371,10 @@ extension IDEWorkspace {
         if !asHex, interceptOpen(url) {
             return
         }
-        // Already open and loaded: focus the live buffer (keeping unsaved edits) instead of
-        // reloading from disk. A restored session placeholder (not file-backed yet) falls
-        // through and is materialised by the load below. Reload paths (Reopen with Encoding,
-        // Reload from Disk, external changes) use their own entry points and are unaffected.
-        if !asHex, !inRightSplit, newSplitEdge == nil,
-           let (_, openDocument) = paneAndDocument(matching: url.standardizedFileURL),
-           openDocument.isFileBacked,
-           focusOpenDocument(url.standardizedFileURL, selecting: range) {
+        // Already open and loaded: show the live buffer (keeping unsaved edits) instead of
+        // reloading from disk. Reload paths (Reopen with Encoding, Reload from Disk, external
+        // changes) use their own entry points and are unaffected.
+        if !asHex, await showOpenBuffer(of: url, selecting: range, inRightSplit: inRightSplit, newSplitEdge: newSplitEdge) {
             return
         }
         do {
@@ -384,6 +382,10 @@ extension IDEWorkspace {
             // The window may have closed while the file was read: opening it now would build
             // editors, a layout and index work for a window that is gone (F12).
             guard !isTornDown else {
+                return
+            }
+            // The same file asked for twice: the other open finished while this one was reading.
+            if !asHex, await showOpenBuffer(of: url, selecting: range, inRightSplit: inRightSplit, newSplitEdge: newSplitEdge) {
                 return
             }
             if inRightSplit {
@@ -420,6 +422,58 @@ extension IDEWorkspace {
             }
             presentError(error)
         }
+    }
+
+    /// Shows the text buffer that already holds `url`, in its own tab or, for a split, in the new pane
+    /// too. One file has one buffer: a second one, loaded from disk beside the first, would not have
+    /// its unsaved edits, and saving the two in turn would drop one's text without a word. False when
+    /// the file has no loaded buffer (a restored tab still waiting for its text, a hex or image tab
+    /// asked for in a split) and has to be read.
+    private func showOpenBuffer(
+        of url: URL,
+        selecting range: NSRange?,
+        inRightSplit: Bool,
+        newSplitEdge: EditorSplitEdge?
+    ) async -> Bool {
+        guard let (_, document) = paneAndDocument(matching: url), holdsItsText(document) else { return false }
+        if document.isContentUnavailable, !document.isDirty {
+            // It could not be read when the session was restored. Opening it again is the retry.
+            guard (try? await reloadDocumentFromDisk(document, discardingEdits: false)) != nil, !isTornDown else { return false }
+        }
+        guard inRightSplit || newSplitEdge != nil else {
+            return focusOpenDocument(url.standardizedFileURL, selecting: range)
+        }
+        guard document.contentKind == .text else { return false }
+        // The new pane starts from the live text, as Split Right does.
+        if let live = livePane(for: document) {
+            syncTextViewToDocument(live.host.textView, document: document, from: live.host)
+        }
+        if inRightSplit {
+            activatePaneToTheRight()
+        } else if let newSplitEdge {
+            activateNewSplit(edge: newSplitEdge)
+        }
+        workbench.openDocument(document)
+        agent.dismissPage()
+        mode.leaveTerminalModeForEditor()
+        mode.leaveGitModeForEditor()
+        if let range { document.selectedRange = range }
+        showsWelcome = false
+        rebuildLayoutHosts()
+        activatePane(workbench.activePaneID)
+        if let range { reveal(range, of: document.id, in: host(for: workbench.activePaneID)) }
+        refreshPresentation()
+        syncWorkbenchToServices()
+        return true
+    }
+
+    /// Whether a tab's buffer is loaded, as opposed to a restored tab whose file is still to be read.
+    /// A file saved from an untitled tab, or brought back by recovery, is not file-backed but is just
+    /// as loaded.
+    private func holdsItsText(_ document: WorkbenchDocument) -> Bool {
+        if document.isFileBacked || document.isDirty { return true }
+        guard !isRestoringFileBackedDocuments else { return false }
+        return !document.text.isEmpty || livePane(for: document) != nil
     }
 
     /// Opens a class's file with its name selected. The index reports the name as UTF-8 byte

@@ -21,12 +21,20 @@ struct DiskSnapshot: Equatable, Sendable, Codable {
         return size <= Self.fullHashLimit || modificationDate == other.modificationDate
     }
 
+    /// The bytes of `other` moved or copied into place: a copy above ``fullHashLimit`` gets a new
+    /// modification date, which ``sameContent(as:)`` would take for a change.
+    func looksLikeCopy(of other: DiskSnapshot) -> Bool {
+        size == other.size && contentHash == other.contentHash
+    }
+
     /// Reads `url` off the main actor. Nil when there is no regular file there (deleted, or a folder).
     static func capture(url: URL) async -> DiskSnapshot? {
         await Task.detached(priority: .utility) { captureNow(url: url) }.value
     }
 
+    /// A symbolic link is read through, as the editor reads and saves it.
     static func captureNow(url: URL) -> DiskSnapshot? {
+        let url = url.resolvingSymlinksInPath()
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               attributes[.type] as? FileAttributeType == .typeRegular,
               let handle = try? FileHandle(forReadingFrom: url) else { return nil }
@@ -47,5 +55,27 @@ struct DiskSnapshot: Equatable, Sendable, Codable {
             }
         }
         return DiskSnapshot(size: size, modificationDate: modified, contentHash: Data(hasher.finalize()))
+    }
+}
+
+/// A file's size and modification date, cheap enough to read on the main actor just before a load:
+/// a baseline read after the load can then tell whether the file changed in between.
+struct DiskStamp: Equatable, Sendable {
+    var size: UInt64
+    var modificationDate: Date
+
+    init?(url: URL) {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path) else { return nil }
+        size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+        modificationDate = attributes[.modificationDate] as? Date ?? .distantPast
+    }
+
+    func matches(_ snapshot: DiskSnapshot) -> Bool {
+        size == snapshot.size && modificationDate == snapshot.modificationDate
+    }
+
+    /// Stands for bytes nobody hashed: equal to nothing the disk can hold.
+    var unknownContent: DiskSnapshot {
+        DiskSnapshot(size: size, modificationDate: modificationDate, contentHash: Data())
     }
 }

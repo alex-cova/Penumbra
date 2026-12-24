@@ -18,7 +18,10 @@ extension IDEWorkspace {
         largeFileState.lift(path)
         Task {
             do {
-                try await reloadDocumentFromDisk(document)
+                guard try await reloadDocumentFromDisk(document, discardingEdits: false) else {
+                    largeFileState.unlift(path)
+                    return
+                }
                 guard !isTornDown else { return }
                 // The index and the language services only learn of a document through the bridge.
                 await workspaceBridge.syncWorkbench(workbench)

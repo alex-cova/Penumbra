@@ -140,6 +140,9 @@ extension IDEWorkspace: IDESessionHost {
                     databaseSupport.bindConsole(workbenchID: document.id, documentID: document.documentID, binding: binding)
                 }
             }
+            for case let url? in workbench.allDocuments().map(\.url) {
+                diskSync.noteLoading(path: url.standardizedFileURL.path)
+            }
             isRestoringFileBackedDocuments = true
             sessionRestoreTask = Task {
                 try? await workbench.reloadFileBackedDocuments(

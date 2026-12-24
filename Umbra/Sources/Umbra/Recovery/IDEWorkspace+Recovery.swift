@@ -249,6 +249,9 @@ extension IDEWorkspace {
             document.text = recovered.text
         }
         document.encoding = encoding
+        // The edits are here even when the file was not readable; the baseline adopted for them
+        // decides whether a save asks first.
+        document.isContentUnavailable = false
         document.isDirty = true
         Self.applySelection(of: manifest, to: document)
         document.contentGeneration &+= 1

@@ -64,7 +64,17 @@ final class IDEOpenDocumentDiskSync {
         var needsAnotherPass = false
     }
 
+    /// What the disk must still be when a baseline is read, or the buffer is already behind it.
+    private enum Expectation: Sendable {
+        /// The file as it was just before the buffer was loaded from it.
+        case loaded(DiskStamp)
+        /// The bytes Umbra wrote.
+        case written(DiskSnapshot)
+    }
+
     @ObservationIgnored private var entries: [String: Entry] = [:]
+    /// Files being loaded, or loaded and not registered yet, as they were just before.
+    @ObservationIgnored private var loadStamps: [String: DiskStamp] = [:]
 
     var openPaths: Set<String> { Set(entries.keys) }
 
@@ -85,23 +95,35 @@ final class IDEOpenDocumentDiskSync {
         }
         for path in paths where entries[path] == nil {
             entries[path] = Entry()
-            refreshBaseline(path)
+            refreshBaseline(path, expecting: loadStamps.removeValue(forKey: path).map(Expectation.loaded))
         }
     }
 
-    /// Umbra wrote the file: what is on disk now is what the buffer holds.
-    func noteSaved(path: String) {
+    /// A buffer is about to be loaded from `path`. A change that lands between that read and the
+    /// baseline's is then seen as a change, not taken for what the buffer holds.
+    func noteLoading(path: String) {
+        loadStamps[path] = DiskStamp(url: URL(fileURLWithPath: path))
+    }
+
+    /// Umbra wrote the file. `wrote` is what it wrote (``IDESaveCommitCheck/written``); when the disk
+    /// already holds something else, that is an external change. Without it, what is on disk now is
+    /// taken for what the buffer holds.
+    func noteSaved(path: String, wrote: DiskSnapshot? = nil) {
+        matchDisk(path, expecting: wrote.map(Expectation.written))
+    }
+
+    /// The buffer was replaced with the disk's text.
+    func noteReloaded(path: String) {
+        matchDisk(path, expecting: loadStamps.removeValue(forKey: path).map(Expectation.loaded))
+    }
+
+    private func matchDisk(_ path: String, expecting expectation: Expectation?) {
         guard entries[path] != nil else { return }
         entries[path]?.pendingDismissal?.cancel()
         entries[path]?.pendingDismissal = nil
         entries[path]?.dismissed = nil
         states[path] = nil
-        refreshBaseline(path)
-    }
-
-    /// The buffer was replaced with the disk's text.
-    func noteReloaded(path: String) {
-        noteSaved(path: path)
+        refreshBaseline(path, expecting: expectation)
     }
 
     /// Keep Mine: the buffer stays, and these disk bytes raise nothing again. The next save still
@@ -190,23 +212,48 @@ final class IDEOpenDocumentDiskSync {
     /// `honoringKeepMine: false` also counts bytes the user already kept their buffer over: an
     /// explicit Reload All from Disk answers to the disk, not to an earlier dismissal.
     func diskChangedSinceLoad(path: String, honoringKeepMine: Bool = true) async -> Bool {
-        guard let entry = entries[path] else { return false }
-        let baseline = await entry.pendingBaseline?.value ?? entry.baseline
-        guard let current = await DiskSnapshot.capture(url: URL(fileURLWithPath: path)) else { return false }
-        if honoringKeepMine, let dismissed = await dismissedSnapshot(path), dismissed.sameContent(as: current) { return false }
-        guard let baseline else { return true }
-        return !baseline.sameContent(as: current)
+        await saveCheck(path: path, honoringKeepMine: honoringKeepMine).changed
     }
 
-    private func refreshBaseline(_ path: String) {
+    /// ``diskChangedSinceLoad(path:honoringKeepMine:)`` with the disk it judged, so the write can
+    /// make sure it replaces those bytes and no others (``IDESaveCommitCheck``).
+    func saveCheck(path: String, honoringKeepMine: Bool = true) async -> (changed: Bool, disk: DiskSnapshot?) {
+        let entry = entries[path]
+        let baseline = await entry?.pendingBaseline?.value ?? entry?.baseline
+        guard let current = await DiskSnapshot.capture(url: URL(fileURLWithPath: path)) else { return (false, nil) }
+        guard entry != nil else { return (false, current) }
+        if honoringKeepMine, let dismissed = await dismissedSnapshot(path), dismissed.sameContent(as: current) {
+            return (false, current)
+        }
+        guard let baseline else { return (true, current) }
+        return (!baseline.sameContent(as: current), current)
+    }
+
+    private func refreshBaseline(_ path: String, expecting expectation: Expectation? = nil) {
         entries[path]?.pendingBaseline?.cancel()
-        let task = Task.detached(priority: .utility) { DiskSnapshot.captureNow(url: URL(fileURLWithPath: path)) }
+        let task = Task.detached(priority: .utility) {
+            Self.baseline(DiskSnapshot.captureNow(url: URL(fileURLWithPath: path)), expecting: expectation)
+        }
         entries[path]?.pendingBaseline = task
         Task {
             let snapshot = await task.value
             guard entries[path]?.pendingBaseline == task else { return }
             entries[path]?.baseline = snapshot
             entries[path]?.pendingBaseline = nil
+            // The file may have changed before this read, and its event may have come and gone.
+            if expectation != nil { reconcile(path) }
+        }
+    }
+
+    /// What the buffer matches: the disk as it is now, unless that is not what was loaded or written.
+    nonisolated private static func baseline(_ current: DiskSnapshot?, expecting expectation: Expectation?) -> DiskSnapshot? {
+        switch expectation {
+        case nil:
+            current
+        case .loaded(let stamp):
+            current.map(stamp.matches) == true ? current : stamp.unknownContent
+        case .written(let written):
+            current?.looksLikeCopy(of: written) == true ? current : written
         }
     }
 

@@ -17,7 +17,13 @@ extension IDEWorkspace {
         diskSync.isDirty = { [weak self] path in self?.openTextDocument(atPath: path)?.isDirty }
         diskSync.reload = { [weak self] path in
             guard let self, let document = self.openTextDocument(atPath: path) else { return }
-            try? await self.reloadDocumentFromDisk(document)
+            do {
+                try await self.reloadDocumentFromDisk(document, discardingEdits: false)
+            } catch {
+                // Unreadable now, or no longer text: the tab is behind its file, so it says so.
+                guard FileManager.default.fileExists(atPath: path) else { return }
+                self.diskSync.noteConflict(path: path)
+            }
         }
         diskSync.notify = { [weak self] path, deleted in
             let name = (path as NSString).lastPathComponent
@@ -52,26 +58,46 @@ extension IDEWorkspace {
 
     /// Replaces a text document's buffer with its file, in every pane showing it, keeping each
     /// pane's caret and scroll position. Every reload goes through here: an external change, git,
-    /// Reload from Disk and Reopen with Encoding.
-    func reloadDocumentFromDisk(_ document: WorkbenchDocument, encoding: TextFileEncoding? = nil) async throws {
-        guard document.contentKind == .text, let url = document.url else { return }
-        let showing = workbench.panes.filter { $0.selectedDocument === document }
+    /// Reload from Disk and Reopen with Encoding. Returns whether the buffer was replaced.
+    ///
+    /// `discardingEdits: false` is for a reload nobody asked for. The file takes a moment to read, and
+    /// what was typed meanwhile must not go with the old buffer: the banner asks instead. A file that
+    /// is no longer text throws and leaves the buffer alone, since an emptied tab saved over it
+    /// would destroy it.
+    @discardableResult
+    func reloadDocumentFromDisk(
+        _ document: WorkbenchDocument,
+        encoding: TextFileEncoding? = nil,
+        discardingEdits: Bool = true
+    ) async throws -> Bool {
+        guard document.contentKind == .text, let url = document.url else { return false }
+        func showing() -> [EditorPane] { workbench.panes.filter { $0.selectedDocument === document } }
         // A file-backed buffer's state is consumed by the pane that applies it, so each showing
-        // pane gets its own load. Generation is bumped once so splits agree.
-        var bumped = false
-        for pane in showing.isEmpty ? [nil] : showing.map(Optional.some) {
+        // pane gets its own load. Everything is read before anything is replaced: nothing can be
+        // typed between the check below and the last pane's new buffer.
+        var copies: [WorkbenchDocument] = []
+        while copies.count < max(1, showing().count) {
             let loaded = try await loadDocument(from: url, encoding: encoding, preferring: document.encoding)
-            guard isOpen(document) else { return }
+            guard loaded.contentKind == .text else { throw DocumentLoadError.invalidEncoding }
+            copies.append(loaded)
+        }
+        guard isOpen(document), document.url == url else { return false }
+        if !discardingEdits, document.isDirty {
+            let path = url.standardizedFileURL.path
+            if await diskSync.diskChangedSinceLoad(path: path) { diskSync.noteConflict(path: path) }
+            return false
+        }
+        document.contentGeneration &+= 1
+        let panes = showing()
+        for (index, loaded) in copies.enumerated() {
             installReloaded(loaded, onto: document)
-            if !bumped {
-                document.contentGeneration &+= 1
-                bumped = true
-            }
-            if let pane { showDocument(in: pane, host: host(for: pane.id)) }
+            guard index < panes.count else { break }
+            showDocument(in: panes[index], host: host(for: panes[index].id))
         }
         if workbench.activePane.selectedDocument === document { statusEncoding = document.encoding }
         diskSync.noteReloaded(path: url.standardizedFileURL.path)
         refreshPresentation()
+        return true
     }
 
     private func isOpen(_ document: WorkbenchDocument) -> Bool {
@@ -151,25 +177,32 @@ extension IDEWorkspace {
 
     // MARK: Save conflict
 
+    enum OverwriteCheck {
+        /// Go ahead, over what the disk held when this was answered (``IDESaveCommitCheck``).
+        case allowed(IDESaveCommitCheck?)
+        case refused
+    }
+
     /// Whether a save of `document` to its own file may go ahead. When the file changed on disk
     /// since the buffer was loaded, asks: Overwrite, Cancel or Compare. `interactive: false` (the
     /// agent's saves) never asks: it refuses and raises the banner instead.
-    func confirmOverwriteIfDiskChanged(_ document: WorkbenchDocument, interactive: Bool = true) async -> Bool {
-        guard document.contentKind == .text, let url = document.url else { return true }
+    func overwriteCheck(_ document: WorkbenchDocument, interactive: Bool) async -> OverwriteCheck {
+        guard document.contentKind == .text, let url = document.url else { return .allowed(nil) }
         let path = url.standardizedFileURL.path
-        guard await diskSync.diskChangedSinceLoad(path: path) else { return true }
+        let (changed, disk) = await diskSync.saveCheck(path: path)
+        guard changed else { return .allowed(IDESaveCommitCheck(expected: disk)) }
         guard interactive else {
             diskSync.noteConflict(path: path)
-            return false
+            return .refused
         }
         switch saveConflictResolver(document) {
         case .overwrite:
-            return true
+            return .allowed(IDESaveCommitCheck(expected: disk))
         case .cancel:
-            return false
+            return .refused
         case .compare:
             compareWithDisk(document)
-            return false
+            return .refused
         }
     }
 
