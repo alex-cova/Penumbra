@@ -53,4 +53,31 @@ final class SelectionRestorationScenarioTests: XCTestCase {
             $0.selectNextOccurrence()
         }
     }
+
+    // MARK: - Navigation history
+
+    func testGoingBackAfterEditingAboveReturnsToTheSameText() {
+        let textView = makeFocusedTextView(text: (0 ..< 60).map { "line \($0)" }.joined(separator: "\n"))
+        func lineAtCaret() -> String {
+            let text = textView.text as NSString
+            return text.substring(with: text.lineRange(for: textView.selectedRange)).trimmingCharacters(in: .newlines)
+        }
+        textView.selectedRange = (textView.text as NSString).range(of: "line 40")
+        textView.recordNavigationCheckpoint()
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        textView.insertText("\n")
+        textView.insertText("\n")
+        XCTAssertTrue(textView.navigateBack())
+        XCTAssertEqual(lineAtCaret(), "line 40")
+    }
+
+    func testGoingBackToALineThatIsGoneGoesToTheClosestPlace() {
+        let textView = makeFocusedTextView(text: (0 ..< 60).map { "line \($0)" }.joined(separator: "\n"))
+        textView.selectedRange = (textView.text as NSString).range(of: "line 40")
+        textView.recordNavigationCheckpoint()
+        textView.text = "a\nb\nc"
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        XCTAssertTrue(textView.navigateBack())
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 0))
+    }
 }
