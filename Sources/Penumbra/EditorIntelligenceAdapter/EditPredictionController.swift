@@ -100,10 +100,6 @@ final class EditPredictionController {
         current != nil
     }
 
-    var recentEdits: [EditHistoryEvent] {
-        recorder.events
-    }
-
     // MARK: - History
 
     /// Records a content change for the prompt's "recent edits" and drops a prediction the change

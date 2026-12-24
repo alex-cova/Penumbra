@@ -51,14 +51,6 @@ extension TreeSitterSyntaxHighlightToken {
             fontTraits: fontTraits, decoration: decoration
         )
     }
-
-    static func locationSort(_ lhs: TreeSitterSyntaxHighlightToken, _ rhs: TreeSitterSyntaxHighlightToken) -> Bool {
-        if lhs.range.location != rhs.range.location {
-            return lhs.range.location < rhs.range.location
-        } else {
-            return lhs.range.length < rhs.range.length
-        }
-    }
 }
 
 extension TreeSitterSyntaxHighlightToken: CustomDebugStringConvertible {

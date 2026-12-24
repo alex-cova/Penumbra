@@ -93,10 +93,6 @@ struct HTTPTSyntaxNode {
 }
 
 enum HTTPRequestParser {
-    static func canParseRequest(in text: String, caretUTF16Offset: Int, fileURL: URL?) -> Bool {
-        (try? parse(text: text, caretUTF16Offset: caretUTF16Offset, fileURL: fileURL)) != nil
-    }
-
     static func parse(
         text: String,
         caretUTF16Offset: Int,

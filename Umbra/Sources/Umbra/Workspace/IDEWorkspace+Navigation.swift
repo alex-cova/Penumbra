@@ -306,18 +306,6 @@ extension IDEWorkspace {
         return NSRange(location: location, length: 0)
     }
 
-    func openTestResult(_ result: IDETestCaseResult) {
-        guard let file = result.sourceFile else {
-            return
-        }
-        Task {
-            await openDocument(from: file)
-            if let line = result.line {
-                host(for: workbench.activePaneID).textView.goToLine(line - 1, select: .beginning)
-            }
-        }
-    }
-
     /// A project-level Problems row was clicked: the test summary shows the results, a message
     /// with a file opens it at its line.
     func openBuildMessage(_ message: GradleProblem) {

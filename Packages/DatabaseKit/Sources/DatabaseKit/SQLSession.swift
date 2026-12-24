@@ -757,14 +757,6 @@ public final class SQLSession: SQLExecuting, @unchecked Sendable {
             notices: summary.notices
         )
     }
-
-    static func decodePostgresCell(_ cell: PostgresCell) -> DatabaseValue {
-        PostgresValueDecoder.decode(
-            oid: cell.dataType.rawValue,
-            isBinary: cell.format == .binary,
-            bytes: cell.bytes.map { Array($0.readableBytesView) }
-        )
-    }
 }
 
 public enum SQLSchemaMapping {

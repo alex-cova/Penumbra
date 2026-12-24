@@ -15,8 +15,6 @@ protocol IDEGitWorkspaceHost: IDEProjectRoot {
     func openTerminalForGitWorkspace(at url: URL)
     /// Opens (or copies the link of) a commit on the hosting site.
     func openCommitOnWebForGitWorkspace(_ hash: String, copy: Bool)
-    /// Back to the editor with the Changes tab showing.
-    func showChangesForGitWorkspace()
 }
 
 /// One window's Git workspace: the destination the sidebar shows, the graph's selection and filters,
@@ -145,10 +143,6 @@ final class IDEGitWorkspaceController {
             self.scrollToken &+= 1
             self.scrollRequest = IDEGitGraphScrollRequest(id: hash, centered: true, token: self.scrollToken)
         }
-    }
-
-    func showChangesInEditor() {
-        host?.showChangesForGitWorkspace()
     }
 
     func openCommitOnWeb(_ hash: String, copy: Bool) {

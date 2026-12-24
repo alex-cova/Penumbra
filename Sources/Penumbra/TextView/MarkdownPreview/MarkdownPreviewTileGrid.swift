@@ -87,9 +87,4 @@ struct MarkdownPreviewTileGrid: Equatable {
         let height = Int((rect.height * scale).rounded(.up))
         return (pixelWidth, max(0, height))
     }
-
-    /// This tile's vertical offset from the top of the full content, in device pixels.
-    func pixelOriginY(for index: Int) -> Int {
-        index * tilePixelHeight
-    }
 }

@@ -101,11 +101,6 @@ struct JavaBreakpoint: Codable, Equatable, Identifiable, Sendable {
         return expression
     }
 
-    /// Anything beyond a plain stop: shown with a badge in the gutter and the list.
-    var hasProperties: Bool {
-        activeCondition != nil || suspendPolicy == .none || logMessage || activeLogExpression != nil || removeOnceHit || passCount != nil
-    }
-
     /// The row title in the Breakpoints tab.
     var title: String {
         switch kind {

@@ -500,13 +500,6 @@ public final class MarkdownPreviewController: NSObject {
         scheduleParse()
     }
 
-    fileprivate func languageDidChange() {
-        closeIfNotPreviewable()
-        if isPreviewVisible {
-            scheduleParse(immediate: true)
-        }
-    }
-
     /// The preview document for a buffer: markdown parses its prose; a mermaid file is one
     /// diagram holding the whole buffer, so the play button renders `.mmd`/`.mermaid` files.
     nonisolated static func documentForPreview(source: String, languageIdentifier: String?, cache: MarkdownPreviewParseCache?) -> MarkdownPreviewDocument {

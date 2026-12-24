@@ -133,10 +133,6 @@ extension TreeSitterLanguageLayer {
         materializeManualLayers(manuals)
     }
 
-    func restoreTree(_ tree: TreeSitterTree?) {
-        self.tree = tree
-    }
-
     /// Converts a UTF-16 window to the line/column text range the parser needs. Reads
     /// `LineManager`, so call it on the main thread only; `nil` means the whole document.
     func rootIncludedTextRange(for range: NSRange?, stringLength: Int) -> TreeSitterTextRange? {
@@ -752,45 +748,6 @@ extension TreeSitterLanguageLayer: TreeSitterInjectedLanguageMapperDelegate {
         let byteRange = ByteRange(from: textRange.startByte, to: textRange.endByte)
         let range = NSRange(byteRange)
         return stringView.substring(in: range)
-    }
-}
-
-// MARK: - Debugging Language Layers
-extension TreeSitterLanguageLayer {
-    func languageHierarchyStringRepresentation() -> String {
-        var str = ""
-        if let rootNode = tree?.rootNode {
-            str += "● [\(rootNode.byteRange.lowerBound) - \(rootNode.byteRange.upperBound)]"
-        } else {
-            str += "●"
-        }
-        if !childLanguageLayerStore.isEmpty {
-            str += "\n"
-            str += childLanguageHierarchy(indent: 1)
-        }
-        return str
-    }
-
-    private func childLanguageHierarchy(indent: Int) -> String {
-        var str = ""
-        let languageIDs = childLanguageLayerStore.allIDs
-        for (idx, languageID) in languageIDs.enumerated() {
-            let indentStr = String(repeating: "  ", count: indent)
-            let childLanguageLayer = childLanguageLayerStore.layer(forKey: languageID)!
-            if let rootNode = childLanguageLayer.tree?.rootNode {
-                str += indentStr + "\(languageID) [\(rootNode.byteRange.lowerBound) - \(rootNode.byteRange.upperBound)]"
-            } else {
-                str += indentStr + "\(languageID)"
-            }
-            if !childLanguageLayer.childLanguageLayerStore.isEmpty {
-                str += "\n"
-                str += childLanguageLayer.childLanguageHierarchy(indent: indent + 1)
-            }
-            if idx < languageIDs.count - 1 {
-                str += indentStr + "\n"
-            }
-        }
-        return str
     }
 }
 

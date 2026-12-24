@@ -113,36 +113,6 @@ final class FoldingModel {
         collapsedRegionByHiddenLineID[lineID]
     }
 
-    func deepestFold(atRow row: Int) -> FoldRegion? {
-        var best: FoldRegion?
-        for region in regions where region.lineRange.contains(row) {
-            if best == nil {
-                best = region
-            } else if region.isCollapsed != best!.isCollapsed {
-                if region.isCollapsed {
-                    best = region
-                }
-            } else if region.depth > best!.depth {
-                best = region
-            }
-        }
-        return best
-    }
-
-    func foldRegion(atOffset offset: Int) -> FoldRegion? {
-        guard let row = lineManager.row(containingCharacterAt: max(0, offset)) else {
-            return nil
-        }
-        return deepestFold(atRow: row)
-    }
-
-    func collapsedRegion(atOffset offset: Int) -> FoldRegion? {
-        guard let region = foldRegion(atOffset: offset), region.isCollapsed else {
-            return nil
-        }
-        return region
-    }
-
     func toggleCollapse(_ region: FoldRegion) {
         guard let index = regions.firstIndex(where: { $0.id == region.id }) else {
             return

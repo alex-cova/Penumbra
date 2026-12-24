@@ -15,9 +15,4 @@ extension IDEWorkspace: IDEGitWorkspaceHost {
     func openCommitOnWebForGitWorkspace(_ hash: String, copy: Bool) {
         openCommitOnWeb(hash, copy: copy)
     }
-
-    func showChangesForGitWorkspace() {
-        mode.leaveGitModeForEditor()
-        sidebar.showSidebarTab(.changes)
-    }
 }

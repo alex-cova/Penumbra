@@ -100,13 +100,6 @@ nonisolated struct PhotoViewport: Equatable, Sendable {
 
     // MARK: - Transforms
 
-    func panned(by delta: CGSize) -> PhotoViewport {
-        PhotoViewport(
-            zoom: zoom,
-            offset: CGSize(width: offset.width + delta.width, height: offset.height + delta.height)
-        )
-    }
-
     /// Set zoom while keeping the image pixel currently under `viewPoint` pinned to `viewPoint`.
     func zoomed(
         to newZoom: CGFloat,
@@ -133,15 +126,6 @@ nonisolated struct PhotoViewport: Equatable, Sendable {
                 height: newOriginY + newSize.height / 2 - center.y
             )
         )
-    }
-
-    func zoomedIn(
-        toward viewPoint: CGPoint,
-        imagePixelSize: CGSize,
-        in canvasSize: CGSize,
-        step: CGFloat = zoomStep
-    ) -> PhotoViewport {
-        zoomed(to: zoom * step, toward: viewPoint, imagePixelSize: imagePixelSize, in: canvasSize)
     }
 
     func zoomedOut(

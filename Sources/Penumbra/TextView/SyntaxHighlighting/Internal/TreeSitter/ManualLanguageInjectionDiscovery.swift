@@ -324,10 +324,6 @@ private extension ManualLanguageInjectionDiscovery {
         }
         return result.filter { !$0.isEmpty }
     }
-
-    static func subtractRange(_ range: ByteRange, from pieces: [ByteRange]) -> [ByteRange] {
-        subtract(range, from: pieces)
-    }
 }
 
 // MARK: - Shared range splitting

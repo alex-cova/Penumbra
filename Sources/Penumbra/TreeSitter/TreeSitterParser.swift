@@ -23,9 +23,6 @@ final class TreeSitterParser {
             ts_parser_set_language(pointer, language)
         }
     }
-    var canParse: Bool {
-        language != nil
-    }
 
     private var pointer: OpaquePointer
 

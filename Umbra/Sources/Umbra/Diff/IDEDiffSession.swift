@@ -450,8 +450,4 @@ final class IDEDiffSession {
         }
         return line + delta
     }
-
-    func clearMessage() {
-        message = nil
-    }
 }

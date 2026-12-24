@@ -3,8 +3,6 @@ import Foundation
 
 extension NSColor {
     static var label: NSColor { .labelColor }
-    static var secondaryLabel: NSColor { .secondaryLabelColor }
-    static var tertiaryLabel: NSColor { .tertiaryLabelColor }
     static var systemFill: NSColor { .controlBackgroundColor }
     static var systemBackground: NSColor { .windowBackgroundColor }
 

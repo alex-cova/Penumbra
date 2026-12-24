@@ -88,11 +88,6 @@ final class IDEInspectionProfiles {
         name == Self.defaultName ? defaultProfile : custom[name]
     }
 
-    /// The selected global profile (Default when the choice is gone).
-    var selectedProfile: JavaInspectionProfile {
-        profile(named: selectedName) ?? defaultProfile
-    }
-
     // MARK: Writing
 
     /// Stores `profile` under its name: into the preference keys for Default, a file otherwise.
