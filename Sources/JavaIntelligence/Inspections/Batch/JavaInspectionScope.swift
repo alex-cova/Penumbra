@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 
 /// The files an "Inspect Code" run covers.
@@ -60,7 +61,7 @@ public struct JavaInspectionScope: Sendable, Equatable {
             guard seen.insert(standardized.path).inserted else { continue }
             let file = classifier.context(for: standardized)
             if !includeTests, file.isTest { continue }
-            if !JavaPathGlob.passes(masks: fileMasks, path: file.relativePath) { continue }
+            if !PathGlob.passes(masks: fileMasks, path: file.relativePath) { continue }
             result.append(standardized)
         }
         return result.sorted { $0.path < $1.path }

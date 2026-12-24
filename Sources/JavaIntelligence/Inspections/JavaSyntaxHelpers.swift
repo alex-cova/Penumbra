@@ -25,6 +25,46 @@ extension SyntaxNode {
         while node.type == "parenthesized_expression", let inner = node.namedChild(at: 0) { node = inner }
         return node
     }
+
+    var isComment: Bool {
+        switch type {
+        case "line_comment", "block_comment": true
+        default: false
+        }
+    }
+
+    /// The argument expressions of a call or an object creation, comments left out.
+    var callArguments: [SyntaxNode] { JavaSyntaxLists.arguments(child(byFieldName: "arguments")) }
+
+    /// The operands of a `a + b + c` chain; the expression itself when it is not one.
+    var concatenationOperands: [SyntaxNode] {
+        let inner = unparenthesized
+        guard inner.type == "binary_expression", inner.operatorText == "+",
+              let left = inner.child(byFieldName: "left"), let right = inner.child(byFieldName: "right") else { return [inner] }
+        return left.concatenationOperands + right.concatenationOperands
+    }
+
+    /// The nearest node above this one with the given type.
+    func ancestor(ofType type: String) -> SyntaxNode? {
+        var current = parent
+        while let node = current {
+            if node.type == type { return node }
+            current = node.parent
+        }
+        return nil
+    }
+
+    /// Where the method, constructor or lambda around this node starts; -1 outside of one.
+    var enclosingMemberStart: Int {
+        var current = parent
+        while let node = current {
+            if node.type == "method_declaration" || node.type == "constructor_declaration" || node.type == "lambda_expression" {
+                return node.startByte
+            }
+            current = node.parent
+        }
+        return -1
+    }
 }
 
 enum JavaSourceBytes {

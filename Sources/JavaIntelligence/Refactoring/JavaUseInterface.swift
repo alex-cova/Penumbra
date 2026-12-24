@@ -55,7 +55,7 @@ enum JavaUseInterface {
         for file in files {
             if Task.isCancelled { break }
             guard !isReadOnly(file),
-                  let text = await JavaMoveClass.readText(of: file, environment: environment),
+                  let text = await environment.text(of: file),
                   text.contains(context.classSimpleName),
                   let tree = JavaSyntaxParser().parse(text) else { continue }
             let usages = await JavaFileUsageResolver.usages(

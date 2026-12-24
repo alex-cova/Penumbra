@@ -31,7 +31,7 @@ public struct TypeScriptHoverProvider: HoverProvider {
     private func signature(
         for node: SyntaxNode, parsed: TypeScriptParsed, document: Document
     ) async -> (text: String, doc: String?)? {
-        if let binding = binding(for: node, model: parsed.model) {
+        if let binding = parsed.model.binding(for: node) {
             if binding.isImport, let specifier = binding.specifier, let imported = binding.importedName, let file = document.url,
                let target = await index.resolve(specifier: specifier, from: file),
                let resolved = await index.resolvedExport(named: imported, in: target) {
@@ -51,13 +51,6 @@ public struct TypeScriptHoverProvider: HoverProvider {
             return (resolved.declaration.signature, resolved.declaration.docComment)
         }
         return nil
-    }
-
-    private func binding(for node: SyntaxNode, model: TypeScriptFileModel) -> TypeScriptFileModel.Binding? {
-        if let binding = model.binding(atNameBytes: node.byteRange) { return binding }
-        guard let use = model.uses.first(where: { $0.bytes == node.byteRange }),
-              let start = use.bindingStart else { return nil }
-        return model.binding(start: start, name: use.name)
     }
 
     private func importStatement(around node: SyntaxNode) -> SyntaxNode? {

@@ -64,7 +64,6 @@ enum JavaAccessStaticViaInstanceInspection: JavaTypedInspection {
 enum JavaRedundantArrayCreationInspection: JavaTypedInspection {
     static let rule = JavaInspectionRule.redundantArrayCreation
     static let nodeTypes: Set<String> = ["method_invocation"]
-    private static let comments: Set<String> = ["line_comment", "block_comment"]
 
     /// The array creation passed as the last argument, with its element expressions.
     private static func candidate(_ invocation: SyntaxNode) -> (creation: SyntaxNode, elements: [SyntaxNode], elementType: String, argumentCount: Int)? {
@@ -72,7 +71,7 @@ enum JavaRedundantArrayCreationInspection: JavaTypedInspection {
               last.type == "array_creation_expression",
               let type = last.child(byFieldName: "type"), let initializer = last.child(byFieldName: "value"),
               initializer.type == "array_initializer", !last.text.contains("[][]"),
-              !initializer.namedChildren.contains(where: { comments.contains($0.type) }) else { return nil }
+              !initializer.namedChildren.contains(where: { $0.isComment }) else { return nil }
         let elements = initializer.namedChildren
         guard !elements.isEmpty else { return nil }
         // `new Object[]{ arr }` passes `arr`'s elements once unwrapped, not `arr`.

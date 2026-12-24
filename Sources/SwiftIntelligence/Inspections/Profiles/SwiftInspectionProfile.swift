@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 
 /// Where a file sits in a project, as far as scoped inspection settings care.
@@ -87,7 +88,7 @@ public struct SwiftInspectionProfile: Sendable, Equatable, Codable {
         public func matches(_ file: SwiftInspectionFileContext) -> Bool {
             switch self {
             case .tests: file.isTest
-            case .glob(let pattern): SwiftPathGlob.matches(pattern: pattern, path: file.relativePath)
+            case .glob(let pattern): PathGlob.matches(pattern: pattern, path: file.relativePath)
             }
         }
 

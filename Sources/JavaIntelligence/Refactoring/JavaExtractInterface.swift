@@ -70,7 +70,7 @@ enum JavaExtractInterface {
         guard let resolved = await JavaMoveClass.resolveTopLevelType(
             source: source, caretOffset: caretOffset, url: url, environment: environment, index: index
         ), [.classKind, .enumKind, .recordKind].contains(resolved.stub.kind),
-              let text = await JavaMoveClass.readText(of: resolved.declaringURL, environment: environment),
+              let text = await environment.text(of: resolved.declaringURL),
               let tree = JavaSyntaxParser().parse(text),
               let node = tree.rootNode.namedChildren.first(where: {
                   JavaTypeMembers.typeDeclarations.contains($0.type) && $0.child(byFieldName: "name")?.text == resolved.stub.simpleName
@@ -323,7 +323,7 @@ enum JavaExtractInterface {
     private static func implementsEntry(loaded: Loaded, implementsName: String) -> WorkspaceEditPlanEntry? {
         let node = loaded.node
         if let list = node.child(byFieldName: "interfaces")?.firstNamedChild(ofType: "type_list"),
-           let last = list.namedChildren.last(where: { $0.type != "line_comment" && $0.type != "block_comment" }) {
+           let last = list.namedChildren.last(where: { !$0.isComment }) {
             return JavaRefactoringText.planEntry(
                 url: loaded.url, byteRange: last.endByte..<last.endByte, oldText: "", newText: ", \(implementsName)",
                 source: loaded.text, description: "implement the interface"

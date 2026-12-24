@@ -21,7 +21,7 @@ enum JavaAnonymousCanBeLambdaInspection: JavaTypedInspection {
     private static func shape(of node: SyntaxNode) -> Shape? {
         guard node.child(byFieldName: "object") == nil, JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let type = node.child(byFieldName: "type"), let classBody = node.firstNamedChild(ofType: "class_body") else { return nil }
-        let members = classBody.namedChildren.filter { !JavaClassShape.comments.contains($0.type) }
+        let members = classBody.namedChildren.filter { !$0.isComment }
         guard members.count == 1, let method = members.first, method.type == "method_declaration",
               method.firstNamedChild(ofType: "type_parameters") == nil, let body = method.child(byFieldName: "body"),
               let parameters = method.child(byFieldName: "parameters") else { return nil }
@@ -143,7 +143,7 @@ enum JavaAnonymousCanBeLambdaInspection: JavaTypedInspection {
         guard let node = creation(for: diagnostic, tree: tree, source: source), let shape = shape(of: node) else { return [] }
         let parameters = shape.parameterNames.count == 1 ? shape.parameterNames[0] : "(\(shape.parameterNames.joined(separator: ", ")))"
         var body = shape.body.text
-        let statements = shape.body.namedChildren.filter { !JavaClassShape.comments.contains($0.type) }
+        let statements = shape.body.namedChildren.filter { !$0.isComment }
         if statements.count == 1, shape.body.namedChildren.count == 1, let only = statements.first {
             if only.type == "return_statement", let value = only.namedChild(at: 0) {
                 body = value.text

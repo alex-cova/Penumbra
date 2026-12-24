@@ -27,7 +27,7 @@ final class JavaFormatEditsTests: XCTestCase {
     func testChangedLinesBecomeMinimalPerLineEdits() {
         let old = "class A {\nint x;\n    int y;\n}\n"
         let new = "class A {\n    int x;\n    int y;\n}\n"
-        let edits = JavaFormatEdits.edits(from: old, to: new)
+        let edits = MinimalTextEdits.edits(from: old, to: new)
         XCTAssertEqual(edits.count, 1)
         // Only the missing indentation is inserted, so a caret in the line moves with its text.
         XCTAssertEqual(edits[0].replacement, "    ")
@@ -37,7 +37,7 @@ final class JavaFormatEditsTests: XCTestCase {
 
     func testTrailingWhitespaceIsRemovedFromTheEndOfALine() {
         let old = "a  \nb\n"
-        let edits = JavaFormatEdits.edits(from: old, to: "a\nb\n")
+        let edits = MinimalTextEdits.edits(from: old, to: "a\nb\n")
         XCTAssertEqual(apply(edits, to: old), "a\nb\n")
         XCTAssertEqual(edits.first?.replacement, "")
     }
@@ -45,7 +45,7 @@ final class JavaFormatEditsTests: XCTestCase {
     func testCutBlankLinesBecomeOneBlockEdit() {
         let old = "a\n\n\n\n\nb\nc\n"
         let new = "a\n\n\nb\nc\n"
-        let edits = JavaFormatEdits.edits(from: old, to: new)
+        let edits = MinimalTextEdits.edits(from: old, to: new)
         XCTAssertEqual(edits.count, 1)
         XCTAssertEqual(apply(edits, to: old), new)
     }
@@ -53,33 +53,33 @@ final class JavaFormatEditsTests: XCTestCase {
     func testDroppedTrailingBlankLinesAtTheEndOfTheFile() {
         let old = "a\n}\n\n\n"
         let new = "a\n}\n"
-        XCTAssertEqual(apply(JavaFormatEdits.edits(from: old, to: new), to: old), new)
+        XCTAssertEqual(apply(MinimalTextEdits.edits(from: old, to: new), to: old), new)
     }
 
     func testAddedFinalNewline() {
         let old = "a\n}"
         let new = "a\n}\n"
-        XCTAssertEqual(apply(JavaFormatEdits.edits(from: old, to: new), to: old), new)
+        XCTAssertEqual(apply(MinimalTextEdits.edits(from: old, to: new), to: old), new)
     }
 
     func testRestrictingToLinesLeavesTheRestAlone() {
         let old = "a\n  b\n  c\n  d\n"
         let new = "a\n    b\n    c\n    d\n"
-        let edits = JavaFormatEdits.edits(from: old, to: new, lines: 1...2)
+        let edits = MinimalTextEdits.edits(from: old, to: new, lines: 1...2)
         XCTAssertEqual(apply(edits, to: old), "a\n    b\n    c\n  d\n")
     }
 
     func testRestrictingToLinesNeedsTheSameLineCount() {
-        XCTAssertTrue(JavaFormatEdits.edits(from: "a\n\n\nb\n", to: "a\n\nb\n", lines: 0...1).isEmpty)
+        XCTAssertTrue(MinimalTextEdits.edits(from: "a\n\n\nb\n", to: "a\n\nb\n", lines: 0...1).isEmpty)
     }
 
     func testIdenticalTextsNeedNoEdits() {
-        XCTAssertTrue(JavaFormatEdits.edits(from: "x\n", to: "x\n").isEmpty)
+        XCTAssertTrue(MinimalTextEdits.edits(from: "x\n", to: "x\n").isEmpty)
     }
 
     func testMultibyteTextKeepsUTF16Columns() {
         let old = "// café ☕\n  int x;\n"
         let new = "// café ☕\n    int x;\n"
-        XCTAssertEqual(apply(JavaFormatEdits.edits(from: old, to: new), to: old), new)
+        XCTAssertEqual(apply(MinimalTextEdits.edits(from: old, to: new), to: old), new)
     }
 }

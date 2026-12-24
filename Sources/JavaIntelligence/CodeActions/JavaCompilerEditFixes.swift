@@ -155,7 +155,7 @@ enum JavaCompilerEditFixes {
             node = parent
         }
         guard let list = node.children.first(where: { $0.type == "argument_list" }) else { return [] }
-        let arguments = list.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
+        let arguments = list.namedChildren.filter { !$0.isComment }
         guard arguments.count == found.count, found != required else { return [] }
         if found.count > required.count, Array(found.prefix(required.count)) == required {
             let extra = found.count - required.count

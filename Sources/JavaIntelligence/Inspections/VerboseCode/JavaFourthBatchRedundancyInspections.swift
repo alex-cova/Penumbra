@@ -1,12 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
-private func argumentList(of call: SyntaxNode) -> [SyntaxNode] {
-    (call.child(byFieldName: "arguments")?.namedChildren ?? []).filter { !commentTypes.contains($0.type) }
-}
-
 private func integerValue(_ node: SyntaxNode) -> Int? {
     let inner = node.unparenthesized
     if inner.type == "decimal_integer_literal" { return Int(inner.text.replacingOccurrences(of: "_", with: "")) }
@@ -15,14 +9,6 @@ private func integerValue(_ node: SyntaxNode) -> Int? {
         return -value
     }
     return nil
-}
-
-/// The operands of a `a + b + c` chain.
-private func concatenationOperands(_ node: SyntaxNode) -> [SyntaxNode] {
-    let inner = node.unparenthesized
-    guard inner.type == "binary_expression", inner.operatorText == "+",
-          let left = inner.child(byFieldName: "left"), let right = inner.child(byFieldName: "right") else { return [inner] }
-    return concatenationOperands(left) + concatenationOperands(right)
 }
 
 /// `java.util.` unless the file imports `Arrays` (or all of `java.util`) already.
@@ -118,7 +104,7 @@ enum JavaStringIndexOfContainsInspection: JavaNodeInspection {
         guard call.type == "method_invocation", call.child(byFieldName: "name")?.text == "indexOf",
               let receiver = call.child(byFieldName: "object"), ["identifier", "field_access"].contains(receiver.type),
               JavaDeclaredTypes.type(of: receiver) == .string,
-              argumentList(of: call).count == 1, let argument = argumentList(of: call).first,
+              call.callArguments.count == 1, let argument = call.callArguments.first,
               argument.type == "string_literal" || JavaDeclaredTypes.type(of: argument) == .string,
               let value = integerValue(number) else { return nil }
         switch (op, value) {
@@ -163,7 +149,7 @@ private struct ArrayLoop {
               let update = node.child(byFieldName: "update"), update.type == "update_expression",
               update.text == "\(name)++" || update.text == "++\(name)",
               let body = node.child(byFieldName: "body") else { return nil }
-        let statements = body.type == "block" ? body.namedChildren.filter { !commentTypes.contains($0.type) } : [body]
+        let statements = body.type == "block" ? body.namedChildren.filter { !$0.isComment } : [body]
         guard statements.count == 1, statements[0].type == "expression_statement",
               let assignment = statements[0].namedChild(at: 0), assignment.type == "assignment_expression", assignment.operatorText == "=",
               let left = assignment.child(byFieldName: "left"), left.type == "array_access",
@@ -255,7 +241,7 @@ enum JavaCollectionsSortToListSortInspection: JavaNodeInspection {
 
     private static func replacement(for node: SyntaxNode) -> String? {
         guard node.child(byFieldName: "object")?.text == "Collections", node.child(byFieldName: "name")?.text == "sort" else { return nil }
-        let args = argumentList(of: node)
+        let args = node.callArguments
         guard (1...2).contains(args.count), ["identifier", "field_access"].contains(args[0].type),
               let type = JavaDeclaredTypes.type(of: args[0]), !type.isArray, lists.contains(type.name) else { return nil }
         return "\(args[0].text).sort(\(args.count == 2 ? args[1].text : "null"))"
@@ -288,8 +274,8 @@ enum JavaAppendConcatenationInspection: JavaNodeInspection {
         guard node.child(byFieldName: "name")?.text == "append", let receiver = node.child(byFieldName: "object"),
               ["identifier", "field_access"].contains(receiver.type),
               let type = JavaDeclaredTypes.type(of: receiver), !type.isArray, builders.contains(type.name),
-              argumentList(of: node).count == 1, let argument = argumentList(of: node).first else { return nil }
-        let operands = concatenationOperands(argument)
+              node.callArguments.count == 1, let argument = node.callArguments.first else { return nil }
+        let operands = argument.concatenationOperands
         // Only a chain that starts as a String is a concatenation all the way: `1 + 2 + "x"` is "3x".
         guard operands.count > 1, operands[0].type == "string_literal",
               operands.contains(where: { !constants.contains($0.type) }) else { return nil }

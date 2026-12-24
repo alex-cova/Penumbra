@@ -1,8 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
 /// Whether `node` sits inside a declaration that is itself `@Deprecated`: the library's own business.
 private func isInsideDeprecatedDeclaration(_ node: SyntaxNode) -> Bool {
     var current = node.parent
@@ -121,7 +119,7 @@ enum JavaSuspiciousCollectionArgumentInspection: JavaTypedInspection {
                   collectionMethods.contains(nameNode.text) || mapKeyMethods.contains(nameNode.text) || nameNode.text == "containsValue",
                   let object = node.child(byFieldName: "object"), ["identifier", "field_access"].contains(object.type),
                   let list = node.child(byFieldName: "arguments") else { continue }
-            let args = list.namedChildren.filter { !commentTypes.contains($0.type) }
+            let args = list.namedChildren.filter { !$0.isComment }
             guard let first = args.first, args.count == (nameNode.text == "getOrDefault" ? 2 : 1),
                   let argument = JavaDeclaredTypes.type(of: first), !argument.isArray, let boxed = wrappers[argument.name] else { continue }
             guard resolutions < maxResolutions else { return }

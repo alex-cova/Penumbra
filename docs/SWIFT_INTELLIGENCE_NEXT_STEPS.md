@@ -45,7 +45,7 @@ comes with B3 (needs the No-highlighting severity).
 **B3. Swift profiles (largest item).**
 - Library: `SwiftInspectionProfile` (Codable, rules by code so unknown codes survive): `disabled`, `enabled`,
   `severities`, `limits`, ordered `scopedOverrides` (`.tests` or a path glob; first match wins). Model it on
-  `JavaInspectionProfile` (`Sources/JavaIntelligence/Inspections/Profiles/`); reuse `SwiftPathGlob`
+  `JavaInspectionProfile` (`Sources/JavaIntelligence/Inspections/Profiles/`); reuse `PathGlob`
   (`SwiftIntelligence/Inspections/Batch/`) and `SwiftInspectionScope.isTest`. `profile.options(forFile:projectRoot:)`
   yields the `SwiftInspectionOptions` for one file, which `SwiftInspectionPipeline.analyze` already takes.
 - Add `.noHighlighting` to `SwiftInspection.Severity`; the service keeps those findings per file and
@@ -134,7 +134,7 @@ Commit after each numbered step. Each step updates `docs/SWIFT_INTELLIGENCE_ROAD
 
 - Profiles: `JavaInspectionProfile`, `IDEInspectionProfiles`, `IDEWorkspaceInspections`, `IDEPreferencesInspectionsPane`.
 - Rules/batch: `SwiftInspectionPipeline`, `SwiftBatchInspector`, `SwiftBatchFixer`, `SwiftInspectionQuickFixes`,
-  `SwiftPathGlob`, `SwiftInspectionScope`; neutral UI types `IDEInspectionFinding`, `IDEInspectionRuleInfo`.
+  `PathGlob`, `SwiftInspectionScope`; neutral UI types `IDEInspectionFinding`, `IDEInspectionRuleInfo`.
 - Scopes/usages: `SwiftSyntaxScopes`, `SwiftReferenceFinder`, `SwiftRenameProvider` (call sites for change signature).
 - Verification oracles: `SwiftParityOracle` (`swiftc -emit-sil`), the `SWIFT_INSPECTION_APPLY_FIXES_TO` and
   `SWIFT_REFACTOR_APPLY_TO` copy-and-build modes.

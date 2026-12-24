@@ -1,3 +1,4 @@
+import EditorIntelligence
 import XCTest
 @testable import JavaIntelligence
 
@@ -83,15 +84,15 @@ final class JavaInspectionProfileTests: XCTestCase {
     }
 
     func testGlobSemantics() {
-        XCTAssertTrue(JavaPathGlob.matches(pattern: "*Test.java", path: "a/b/FooTest.java"))
-        XCTAssertFalse(JavaPathGlob.matches(pattern: "a/*.java", path: "a/b/Foo.java"))
-        XCTAssertTrue(JavaPathGlob.matches(pattern: "a/**/*.java", path: "a/b/c/Foo.java"))
-        XCTAssertTrue(JavaPathGlob.matches(pattern: "**/generated/**", path: "x/generated/y/Foo.java"))
-        XCTAssertTrue(JavaPathGlob.matches(pattern: "**/generated/**", path: "generated/Foo.java"))
-        XCTAssertTrue(JavaPathGlob.passes(masks: "*.java, !**/generated/**", path: "src/Foo.java"))
-        XCTAssertFalse(JavaPathGlob.passes(masks: "*.java, !**/generated/**", path: "src/generated/Foo.java"))
-        XCTAssertTrue(JavaPathGlob.passes(masks: "", path: "anything"))
-        XCTAssertTrue(JavaPathGlob.passes(masks: "!**/generated/**", path: "src/Foo.java"))
+        XCTAssertTrue(PathGlob.matches(pattern: "*Test.java", path: "a/b/FooTest.java"))
+        XCTAssertFalse(PathGlob.matches(pattern: "a/*.java", path: "a/b/Foo.java"))
+        XCTAssertTrue(PathGlob.matches(pattern: "a/**/*.java", path: "a/b/c/Foo.java"))
+        XCTAssertTrue(PathGlob.matches(pattern: "**/generated/**", path: "x/generated/y/Foo.java"))
+        XCTAssertTrue(PathGlob.matches(pattern: "**/generated/**", path: "generated/Foo.java"))
+        XCTAssertTrue(PathGlob.passes(masks: "*.java, !**/generated/**", path: "src/Foo.java"))
+        XCTAssertFalse(PathGlob.passes(masks: "*.java, !**/generated/**", path: "src/generated/Foo.java"))
+        XCTAssertTrue(PathGlob.passes(masks: "", path: "anything"))
+        XCTAssertTrue(PathGlob.passes(masks: "!**/generated/**", path: "src/Foo.java"))
     }
 
     func testSectionsOtherLanguagesKeepSurviveARoundTripUntouched() throws {

@@ -180,7 +180,7 @@ enum JavaUnnecessaryEnumDefaultInspection: JavaNodeInspection {
               enumDeclaration.type == "enum_declaration", let enumBody = enumDeclaration.child(byFieldName: "body"),
               let block = node.child(byFieldName: "body") else { return nil }
         let rules = block.namedChildren(ofType: "switch_rule")
-        guard !rules.isEmpty, rules.count == block.namedChildren.filter({ $0.type != "line_comment" && $0.type != "block_comment" }).count else { return nil }
+        guard !rules.isEmpty, rules.count == block.namedChildren.filter({ !$0.isComment }).count else { return nil }
         var covered = Set<String>()
         var defaultRule: SyntaxNode?
         var defaultLabel: SyntaxNode?

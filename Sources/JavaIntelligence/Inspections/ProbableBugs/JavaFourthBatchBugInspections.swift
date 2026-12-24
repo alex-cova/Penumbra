@@ -1,12 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
-private func argumentList(of call: SyntaxNode) -> [SyntaxNode] {
-    (call.child(byFieldName: "arguments")?.namedChildren ?? []).filter { !commentTypes.contains($0.type) }
-}
-
 /// A `switch` statement over an enum declared in this file that names some constants and not all.
 enum JavaSwitchEnumMissingCasesInspection: JavaNodeInspection {
     static let rule = JavaInspectionRule.switchEnumMissingCases
@@ -52,7 +46,7 @@ enum JavaEmptySynchronizedBlockInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let body = node.child(byFieldName: "body"),
-              body.namedChildren.allSatisfy({ commentTypes.contains($0.type) }) else { return }
+              body.namedChildren.allSatisfy({ $0.isComment }) else { return }
         report(JavaInspectionSupport.inspection(rule, message: "Empty 'synchronized' block", node: node))
     }
 }
@@ -107,7 +101,7 @@ enum JavaEqualsIncompatibleTypesInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard node.child(byFieldName: "name")?.text == "equals" else { return }
-        let args = argumentList(of: node)
+        let args = node.callArguments
         let pair: (SyntaxNode, SyntaxNode)
         if args.count == 1, let object = node.child(byFieldName: "object"), object.type != "this" {
             pair = (object, args[0])

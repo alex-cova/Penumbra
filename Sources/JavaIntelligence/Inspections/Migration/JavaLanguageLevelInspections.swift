@@ -1,12 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
-private func argumentList(of call: SyntaxNode) -> [SyntaxNode] {
-    (call.child(byFieldName: "arguments")?.namedChildren ?? []).filter { !commentTypes.contains($0.type) }
-}
-
 /// `if (x instanceof Foo) { Foo f = (Foo) x; … }` → `if (x instanceof Foo f) { … }`.
 enum JavaInstanceOfPatternInspection: JavaNodeInspection {
     static let rule = JavaInspectionRule.instanceOfPattern
@@ -26,7 +20,7 @@ enum JavaInstanceOfPatternInspection: JavaNodeInspection {
               let subject = test.child(byFieldName: "left"), subject.type == "identifier",
               let type = test.child(byFieldName: "right"),
               let block = node.child(byFieldName: "consequence"), block.type == "block",
-              let declaration = block.namedChildren.first(where: { !commentTypes.contains($0.type) }),
+              let declaration = block.namedChildren.first(where: { !$0.isComment }),
               declaration.type == "local_variable_declaration" else { return nil }
         let declarators = declaration.namedChildren(ofType: "variable_declarator")
         guard declarators.count == 1, let declarator = declarators.first,
@@ -90,7 +84,7 @@ enum JavaEnhancedSwitchInspection: JavaNodeInspection {
             start = start ?? group.startByte
             for label in group.namedChildren(ofType: "switch_label") { labels.append(label.text) }
             let statements = group.namedChildren.filter { $0.type != "switch_label" }
-            guard !statements.contains(where: { commentTypes.contains($0.type) }) else { return nil }
+            guard !statements.contains(where: { $0.isComment }) else { return nil }
             guard !statements.isEmpty else { continue }
             guard !labels.contains("default") || labels.count == 1 else { return nil }
             var body = statements
@@ -415,7 +409,7 @@ enum JavaStreamToListInspection: JavaNodeInspection {
 
     private static func isMatch(_ node: SyntaxNode) -> Bool {
         guard node.child(byFieldName: "name")?.text == "collect", node.child(byFieldName: "object") != nil else { return false }
-        let args = argumentList(of: node)
+        let args = node.callArguments
         return args.count == 1 && args[0].text == "Collectors.toList()"
     }
 
@@ -446,7 +440,7 @@ enum JavaSequencedCollectionAccessInspection: JavaNodeInspection {
         guard node.child(byFieldName: "name")?.text == "get", let object = node.child(byFieldName: "object"),
               object.type == "identifier", let type = JavaDeclaredTypes.type(of: object), !type.isArray,
               sequenced.contains(type.name) else { return nil }
-        let args = argumentList(of: node)
+        let args = node.callArguments
         guard args.count == 1 else { return nil }
         let argument = args[0].unparenthesized
         if argument.type == "decimal_integer_literal", argument.text == "0" { return ("\(object.text).getFirst()", "getFirst()") }
@@ -482,7 +476,7 @@ enum JavaStringFormattedInspection: JavaNodeInspection {
 
     private static func parts(of node: SyntaxNode) -> (format: SyntaxNode, rest: [SyntaxNode])? {
         guard node.child(byFieldName: "name")?.text == "format", node.child(byFieldName: "object")?.text == "String" else { return nil }
-        let args = argumentList(of: node)
+        let args = node.callArguments
         guard let format = args.first, format.type == "string_literal" else { return nil }
         return (format, Array(args.dropFirst()))
     }
@@ -523,8 +517,8 @@ enum JavaMapGetOrDefaultInspection: JavaNodeInspection {
               value.type == "method_invocation", value.child(byFieldName: "name")?.text == "get",
               let map = condition.child(byFieldName: "object"), let valueMap = value.child(byFieldName: "object"),
               map.type == "identifier" || map.type == "field_access", map.text == valueMap.text,
-              let key = argumentList(of: condition).first, argumentList(of: condition).count == 1,
-              argumentList(of: value).count == 1, argumentList(of: value)[0].text == key.text,
+              let key = condition.callArguments.first, condition.callArguments.count == 1,
+              value.callArguments.count == 1, value.callArguments[0].text == key.text,
               cheapFallbacks.contains(fallback.unparenthesized.type) else { return nil }
         return "\(map.text).getOrDefault(\(key.text), \(fallback.text))"
     }

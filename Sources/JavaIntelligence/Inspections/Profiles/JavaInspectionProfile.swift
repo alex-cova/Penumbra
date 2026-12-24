@@ -1,4 +1,8 @@
+import EditorIntelligence
 import Foundation
+
+/// The name this type had when it was Java's own; kept for clients of the library.
+public typealias JavaPathGlob = PathGlob
 
 /// Where a file sits in a project, as far as scoped inspection settings care.
 public struct JavaInspectionFileContext: Sendable, Equatable {
@@ -72,7 +76,7 @@ public struct JavaInspectionProfile: Sendable, Equatable, Codable {
         public func matches(_ file: JavaInspectionFileContext) -> Bool {
             switch self {
             case .tests: file.isTest
-            case .glob(let pattern): JavaPathGlob.matches(pattern: pattern, path: file.relativePath)
+            case .glob(let pattern): PathGlob.matches(pattern: pattern, path: file.relativePath)
             }
         }
 

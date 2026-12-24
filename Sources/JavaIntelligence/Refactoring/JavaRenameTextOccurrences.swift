@@ -29,7 +29,7 @@ extension JavaRenameProvider {
         var found: [RenamePlanEntry] = []
         for file in files.sorted(by: { $0.path < $1.path }) {
             if Task.isCancelled { break }
-            guard let text = await readText(of: file, environment: environment), text.contains(oldName) else { continue }
+            guard let text = await environment.text(of: file), text.contains(oldName) else { continue }
             found += Self.textOccurrences(
                 of: oldName, replacingWith: newName, in: text, url: file,
                 covered: covered[file.path] ?? [], readOnly: isReadOnly(file)

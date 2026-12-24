@@ -268,7 +268,7 @@ final class JavaLineWrapperTests: XCTestCase {
         let options = JavaFormattingOptions(wrapping: JavaWrapOptions(rightMargin: 40))
         let result = try XCTUnwrap(JavaFormatter.formatLines(source, lines: 2...2, options: options))
         let newLines = Array(result.text.components(separatedBy: "\n")[result.outputLines])
-        let edits = JavaFormatEdits.edits(replacingLines: 2...2, of: source, with: newLines)
+        let edits = MinimalTextEdits.edits(replacingLines: 2...2, of: source, with: newLines)
         XCTAssertEqual(edits.count, 1)
         XCTAssertEqual(
             try WorkspaceEdit.apply(edits, to: source),

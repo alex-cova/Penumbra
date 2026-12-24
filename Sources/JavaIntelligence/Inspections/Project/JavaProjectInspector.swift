@@ -238,7 +238,7 @@ enum JavaProjectInspector {
             var shared: String?
             var isConstant = true
             for call in calls {
-                let arguments = call.child(byFieldName: "arguments")?.namedChildren.filter { !["line_comment", "block_comment"].contains($0.type) } ?? []
+                let arguments = call.callArguments
                 guard arguments.count == formals.count, literalTypes.contains(arguments[index].type) else { isConstant = false; break }
                 if let shared, shared != arguments[index].text { isConstant = false; break }
                 shared = arguments[index].text

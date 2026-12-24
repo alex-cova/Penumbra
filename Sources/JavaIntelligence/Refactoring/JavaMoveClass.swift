@@ -111,7 +111,7 @@ enum JavaMoveClass {
         var extra = [declaringURL]
         if url.standardizedFileURL != declaringURL { extra.append(url.standardizedFileURL) }
         for file in extra where seenFiles.insert(file.path).inserted {
-            guard let text = await readText(of: file, environment: environment) else { continue }
+            guard let text = await environment.text(of: file) else { continue }
             usages += await JavaFileUsageResolver.usages(of: id, source: text, url: file, environment: environment)
         }
 
@@ -124,7 +124,7 @@ enum JavaMoveClass {
 
         for usage in usages where rewritesReferences {
             guard usage.kind != .declaration || usage.url.standardizedFileURL == declaringURL else { continue }
-            guard let text = await readText(of: usage.url, environment: environment) else { continue }
+            guard let text = await environment.text(of: usage.url) else { continue }
             if let entry = referenceEntry(
                 usage: usage, source: text, url: usage.url,
                 oldQualifiedName: oldQualified, newQualifiedName: newQualified,
@@ -142,7 +142,7 @@ enum JavaMoveClass {
         var fileSet = Set(await candidates.candidateFiles(containing: stub.simpleName, in: searchRoots).map(\.standardizedFileURL))
         fileSet.insert(declaringURL)
         for file in fileSet.sorted(by: { $0.path < $1.path }) where rewritesReferences {
-            guard let text = await readText(of: file, environment: environment), text.contains(stub.simpleName) else { continue }
+            guard let text = await environment.text(of: file), text.contains(stub.simpleName) else { continue }
             for usage in JavaRenameProvider.importUsages(qualifiedName: oldQualified, in: text, url: file) {
                 if let entry = importEntry(
                     usage: usage, source: text, url: file,
@@ -255,7 +255,7 @@ enum JavaMoveClass {
         ) else { return nil }
         if case .constructor(let declaringClass, _) = id { id = .type(qualifiedName: declaringClass) }
         guard case .type(let qualifiedName) = id else { return nil }
-        guard let tokenRange = identifierRange(at: caretOffset, in: source) else { return nil }
+        guard let tokenRange = JavaRefactoringText.identifierToken(atUTF16Offset: caretOffset, in: source)?.0.byteRange else { return nil }
         let name = JavaRenameProvider.text(of: tokenRange, in: source)
         guard String(qualifiedName.split(separator: ".").last ?? "") == name else { return nil }
         guard let stub = await index.classStub(qualifiedName: qualifiedName), stub.outerQualifiedName == nil else { return nil }
@@ -451,25 +451,9 @@ enum JavaMoveClass {
 
     // MARK: - Helpers
 
-    private static func identifierRange(at offset: Int, in source: String) -> Range<Int>? {
-        guard let tree = JavaSyntaxParser().parse(source) else { return nil }
-        let byteOffset = JavaNavigationText.utf8ByteOffset(forUTF16Offset: offset, in: source)
-        func isName(_ node: SyntaxNode) -> Bool { node.type == "identifier" || node.type == "type_identifier" }
-        let leaf = tree.node(atByteOffset: byteOffset)
-        if leaf.byteRange.contains(byteOffset), isName(leaf) { return leaf.byteRange }
-        let before = tree.node(atByteOffset: max(0, byteOffset - 1))
-        guard isName(before), before.byteRange.upperBound == byteOffset else { return nil }
-        return before.byteRange
-    }
-
     private static func isIdentByte(_ byte: UInt8) -> Bool {
         (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95 || byte == 36
             || (byte >= 48 && byte <= 57)
-    }
-
-    static func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {
-        if let reader = environment.openBuffer, let text = await reader(file) { return text }
-        return try? String(contentsOf: file, encoding: .utf8)
     }
 
     private static func blocked(_ message: String) -> WorkspaceEditPlan {

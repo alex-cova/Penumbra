@@ -39,7 +39,7 @@ enum JavaReferenceClassifier {
 
     /// Classifies a name token (identifier, type identifier, `this`, `super`) already in hand.
     static func classify(token: SyntaxNode) -> JavaReference? {
-        if ancestor(of: token, type: "package_declaration") != nil {
+        if token.ancestor(ofType: "package_declaration") != nil {
             return nil
         }
         if token.type == "this" || token.type == "super" {
@@ -48,18 +48,18 @@ enum JavaReferenceClassifier {
         if isDeclarationName(token) {
             return .declaration
         }
-        if let invocation = ancestor(of: token, type: "method_invocation"),
+        if let invocation = token.ancestor(ofType: "method_invocation"),
            invocation.child(byFieldName: "name")?.byteRange == token.byteRange {
             return .methodCall(invocation)
         }
-        if let access = ancestor(of: token, type: "field_access"),
+        if let access = token.ancestor(ofType: "field_access"),
            access.child(byFieldName: "field")?.byteRange == token.byteRange {
             return .fieldAccess(access)
         }
         if let creation = constructorCreation(containing: token) {
             return .constructor(type: token, argumentCount: creation)
         }
-        if let importDeclaration = ancestor(of: token, type: "import_declaration") {
+        if let importDeclaration = token.ancestor(ofType: "import_declaration") {
             return .import(declaration: importDeclaration, clicked: token)
         }
         if token.type == "type_identifier" || isAnnotationName(token) {
@@ -203,15 +203,6 @@ enum JavaReferenceClassifier {
                 return JavaSyntaxLists.argumentCount(of: node)
             }
             current = node.parent
-        }
-        return nil
-    }
-
-    private static func ancestor(of node: SyntaxNode, type: String) -> SyntaxNode? {
-        var current = node.parent
-        while let next = current {
-            if next.type == type { return next }
-            current = next.parent
         }
         return nil
     }

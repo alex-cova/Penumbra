@@ -38,6 +38,12 @@ public struct JavaReferenceEnvironment: Sendable {
         return gradleModel.visibleShardPaths(forFile: file, paths: indexPaths)
     }
 
+    /// The text of `file`: its open buffer when there is one, otherwise the file on disk.
+    func text(of file: URL) async -> String? {
+        if let openBuffer, let text = await openBuffer(file) { return text }
+        return try? String(contentsOf: file, encoding: .utf8)
+    }
+
     /// Runs `body` with this environment's index scope and open-buffer reader installed.
     func withScope<T>(for file: URL, _ body: () async -> T) async -> T {
         let scope = queryScope(for: file)
@@ -135,13 +141,13 @@ extension JavaNavigationSession {
         case .constructor(let typeToken, _):
             let components = JavaReferenceClassifier.typeComponents(endingAt: typeToken)
             guard let name = await typeQualifiedName(components: components) else { return result }
-            let creation = Self.ancestor(of: typeToken, type: "object_creation_expression")
+            let creation = typeToken.ancestor(ofType: "object_creation_expression")
             result.ids = await constructorIDs(of: name, arguments: creation?.child(byFieldName: "arguments"))
             // `new Foo(...)` also uses the type Foo.
             result.ids.append(JavaResolvedID(id: .type(qualifiedName: name), kind: .constructorCall))
         case .explicitConstructor(let isSuper, _):
             guard let owner = await constructorOwner(isSuper: isSuper), let name = owner.erasedQualifiedName else { return result }
-            let invocation = Self.ancestor(of: token, type: "explicit_constructor_invocation")
+            let invocation = token.ancestor(ofType: "explicit_constructor_invocation")
             result.ids = await constructorIDs(of: name, arguments: invocation?.child(byFieldName: "arguments"))
         case .methodCall(let invocation):
             let (targets, known) = await methodCallResolution(invocation)
@@ -370,15 +376,6 @@ extension JavaNavigationSession {
     }
 
     // MARK: - Helpers
-
-    static func ancestor(of node: SyntaxNode, type: String) -> SyntaxNode? {
-        var current = node.parent
-        while let next = current {
-            if next.type == type { return next }
-            current = next.parent
-        }
-        return nil
-    }
 
     /// `a.b.C` as components when the expression is a chain of plain names.
     static func dottedComponents(_ node: SyntaxNode) -> [String]? {

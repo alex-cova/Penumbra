@@ -187,7 +187,7 @@ enum JavaInlineMethod {
     private static func replacementForCall(
         _ invocation: SyntaxNode, expression: String, tree: JavaSyntaxTree
     ) -> (range: Range<Int>, oldText: String, newText: String) {
-        if let statement = ancestor(of: invocation, type: "expression_statement") {
+        if let statement = invocation.ancestor(ofType: "expression_statement") {
             return (statement.byteRange, tree.text(in: statement.byteRange), expression.hasSuffix(";") ? expression : expression + ";")
         }
         return (invocation.byteRange, tree.text(in: invocation.byteRange), expression)
@@ -226,21 +226,12 @@ enum JavaInlineMethod {
             declaringClass: declaringClass, name: name, parameterKeys: keys, isConstructor: false, in: tree
         )
         guard ranges.count == 1, let range = ranges.first else { return nil }
-        return ancestor(of: tree.node(atByteOffset: range.lowerBound), type: "method_declaration")
+        return tree.node(atByteOffset: range.lowerBound).ancestor(ofType: "method_declaration")
     }
 
     private static func methodInvocation(at byteOffset: Int, in tree: JavaSyntaxTree) -> SyntaxNode? {
         let token = tree.node(atByteOffset: byteOffset)
-        return ancestor(of: token, type: "method_invocation")
-    }
-
-    private static func ancestor(of node: SyntaxNode, type: String) -> SyntaxNode? {
-        var current = node.parent
-        while let next = current {
-            if next.type == type { return next }
-            current = next.parent
-        }
-        return nil
+        return token.ancestor(ofType: "method_invocation")
     }
 
     private static func enclosingTypeName(typeDecl: SyntaxNode, tree: JavaSyntaxTree, url: URL) -> String? {

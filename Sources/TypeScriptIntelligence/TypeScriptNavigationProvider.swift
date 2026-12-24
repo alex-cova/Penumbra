@@ -46,7 +46,7 @@ public struct TypeScriptNavigationProvider: NavigationProvider {
                 file: resolved.url, name: resolved.declaration.name, kind: "declaration"
             )
         }
-        guard let binding = binding(for: node, model: parsed.model) else { return nil }
+        guard let binding = parsed.model.binding(for: node) else { return nil }
         if binding.isImport, let specifier = binding.specifier, let imported = binding.importedName, let file = context.document.url,
            let target = await index.resolve(specifier: specifier, from: file),
            let resolved = await index.resolvedExport(named: imported, in: target),
@@ -67,7 +67,7 @@ public struct TypeScriptNavigationProvider: NavigationProvider {
         guard let parsed = await TypeScriptAnalysis.parse(document: context.document, cache: cache) else { return [] }
         let byte = parsed.text.byteOffset(utf16: context.cursor.position.utf16Offset)
         guard let node = TypeScriptNames.name(atByte: byte, in: parsed.tree),
-              let binding = binding(for: node, model: parsed.model) else { return [] }
+              let binding = parsed.model.binding(for: node) else { return [] }
         var locations = [SourceLocations.make(
             bytes: binding.nameBytes, text: parsed.text, document: context.document,
             file: context.document.url, name: binding.name, kind: "declaration"
@@ -92,13 +92,6 @@ public struct TypeScriptNavigationProvider: NavigationProvider {
             }
         }
         return locations
-    }
-
-    private func binding(for node: SyntaxNode, model: TypeScriptFileModel) -> TypeScriptFileModel.Binding? {
-        if let binding = model.binding(atNameBytes: node.byteRange) { return binding }
-        guard let use = model.uses.first(where: { $0.bytes == node.byteRange }),
-              let start = use.bindingStart else { return nil }
-        return model.binding(start: start, name: use.name)
     }
 
     /// `foo` in `import { foo as bar }` — the local binding is `bar`.

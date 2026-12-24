@@ -63,7 +63,7 @@ enum JavaRedundantCloseInspection: JavaNodeInspection {
     /// `name.close();` as the last statement of the body, where `name` is one of the resources.
     private static func closeCall(in node: SyntaxNode) -> SyntaxNode? {
         guard let resources = node.child(byFieldName: "resources"), let body = node.child(byFieldName: "body"),
-              let last = body.namedChildren.last(where: { !["line_comment", "block_comment"].contains($0.type) }),
+              let last = body.namedChildren.last(where: { !$0.isComment }),
               last.type == "expression_statement", let call = last.namedChild(at: 0), call.type == "method_invocation",
               call.child(byFieldName: "name")?.text == "close", JavaSyntaxLists.count(call.child(byFieldName: "arguments")) == 0,
               let object = call.child(byFieldName: "object"), object.type == "identifier" else { return nil }

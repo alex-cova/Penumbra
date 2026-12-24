@@ -1,23 +1,9 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
-private func arguments(of call: SyntaxNode) -> [SyntaxNode] {
-    (call.child(byFieldName: "arguments")?.namedChildren ?? []).filter { !commentTypes.contains($0.type) }
-}
-
 private func literalContent(_ literal: SyntaxNode) -> String? {
     guard literal.type == "string_literal", literal.text.count >= 2 else { return nil }
     return String(literal.text.dropFirst().dropLast())
-}
-
-/// The operands of a `a + b + c` chain.
-private func concatenationOperands(_ node: SyntaxNode) -> [SyntaxNode] {
-    let inner = node.unparenthesized
-    guard inner.type == "binary_expression", inner.operatorText == "+",
-          let left = inner.child(byFieldName: "left"), let right = inner.child(byFieldName: "right") else { return [inner] }
-    return concatenationOperands(left) + concatenationOperands(right)
 }
 
 private let constantTypes: Set<String> = [
@@ -27,7 +13,7 @@ private let constantTypes: Set<String> = [
 
 /// A concatenation of literal text and at least one value that is not a literal.
 private func isInjectable(_ node: SyntaxNode) -> (text: String, variable: SyntaxNode)? {
-    let operands = concatenationOperands(node)
+    let operands = node.concatenationOperands
     guard operands.count > 1 else { return nil }
     let text = operands.compactMap { $0.type == "string_literal" ? literalContent($0) : nil }.joined(separator: " ")
     guard !text.isEmpty, let variable = operands.first(where: { !constantTypes.contains($0.type) }) else { return nil }
@@ -42,7 +28,7 @@ enum JavaWeakCryptographicAlgorithmInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard node.child(byFieldName: "name")?.text == "getInstance", let owner = node.child(byFieldName: "object")?.text,
-              let first = arguments(of: node).first, let content = literalContent(first) else { return }
+              let first = node.callArguments.first, let content = literalContent(first) else { return }
         let upper = content.uppercased()
         var problem: String?
         switch owner {
@@ -78,7 +64,7 @@ enum JavaSqlStringConcatenationInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name")?.text, methods.contains(name),
-              let first = arguments(of: node).first, let found = isInjectable(first) else { return }
+              let first = node.callArguments.first, let found = isInjectable(first) else { return }
         let range = NSRange(location: 0, length: (found.text as NSString).length)
         guard sqlWord.firstMatch(in: found.text, range: range) != nil else { return }
         report(JavaInspectionSupport.inspection(
@@ -94,7 +80,7 @@ enum JavaRuntimeExecConcatenationInspection: JavaNodeInspection {
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard node.child(byFieldName: "name")?.text == "exec", let object = node.child(byFieldName: "object"),
               object.text == "Runtime.getRuntime()" || (object.type == "identifier" && JavaDeclaredTypes.type(of: object)?.name == "Runtime"),
-              let first = arguments(of: node).first, let found = isInjectable(first) else { return }
+              let first = node.callArguments.first, let found = isInjectable(first) else { return }
         report(JavaInspectionSupport.inspection(
             rule, message: "The command is built with '\(found.variable.text)': pass the arguments as an array", node: first
         ))

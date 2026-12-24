@@ -224,7 +224,7 @@ enum JavaInlayHints {
         names: Bool, conversions: Bool
     ) async -> [InlayHint] {
         guard let arguments = call.child(byFieldName: "arguments") else { return [] }
-        let argumentNodes = arguments.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
+        let argumentNodes = arguments.namedChildren.filter { !$0.isComment }
         guard !argumentNodes.isEmpty else { return [] }
         let nameByte: Int
         var typeNode: SyntaxNode?

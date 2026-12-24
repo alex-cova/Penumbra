@@ -1,8 +1,6 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
 /// `for (int i = 0; i < a.length; i++) … a[i] …` and `for (Iterator<T> it = c.iterator(); it.hasNext();) { T x = it.next(); … }`.
 enum JavaForCanBeForeachInspection: JavaNodeInspection {
     static let rule = JavaInspectionRule.forCanBeForeach
@@ -184,7 +182,7 @@ enum JavaForCanBeForeachInspection: JavaNodeInspection {
               JavaSyntaxLists.count(value.child(byFieldName: "arguments")) == 0, let source = value.child(byFieldName: "object"),
               condition.type == "method_invocation", condition.child(byFieldName: "name")?.text == "hasNext",
               condition.child(byFieldName: "object")?.text == variable.text,
-              body.type == "block", let first = body.namedChildren.first(where: { !commentTypes.contains($0.type) }),
+              body.type == "block", let first = body.namedChildren.first(where: { !$0.isComment }),
               first.type == "local_variable_declaration", first.namedChildren(ofType: "variable_declarator").count == 1,
               let element = first.firstNamedChild(ofType: "variable_declarator"), let elementName = element.child(byFieldName: "name"),
               let call = element.child(byFieldName: "value"), call.type == "method_invocation",
@@ -225,7 +223,7 @@ enum JavaTryFinallyCanBeTryWithResourcesInspection: JavaNodeInspection {
         guard let body = node.child(byFieldName: "body"), let finally = node.firstNamedChild(ofType: "finally_clause"),
               let block = finally.firstNamedChild(ofType: "block"), block.namedChildCount == 1, let statement = block.namedChild(at: 0),
               let parent = node.parent, parent.type == "block" else { return nil }
-        let siblings = parent.namedChildren.filter { !commentTypes.contains($0.type) }
+        let siblings = parent.namedChildren.filter { !$0.isComment }
         guard let index = siblings.firstIndex(where: { $0.byteRange == node.byteRange }), index > 0 else { return nil }
         let declaration = siblings[index - 1]
         guard declaration.type == "local_variable_declaration", declaration.namedChildren(ofType: "variable_declarator").count == 1,

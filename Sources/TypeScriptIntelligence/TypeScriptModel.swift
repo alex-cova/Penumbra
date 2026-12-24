@@ -144,6 +144,13 @@ public struct TypeScriptFileModel: Sendable {
         bindings.first { $0.nameBytes.lowerBound == start && $0.name == name }
     }
 
+    /// The binding a name node declares or refers to.
+    func binding(for node: SyntaxNode) -> Binding? {
+        if let binding = binding(atNameBytes: node.byteRange) { return binding }
+        guard let use = uses.first(where: { $0.bytes == node.byteRange }), let start = use.bindingStart else { return nil }
+        return binding(start: start, name: use.name)
+    }
+
     public func declaration(matching binding: Binding) -> Declaration? {
         func find(_ list: [Declaration]) -> Declaration? {
             for declaration in list {

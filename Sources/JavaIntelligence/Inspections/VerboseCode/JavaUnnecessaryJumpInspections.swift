@@ -3,13 +3,12 @@ import Foundation
 
 enum JavaJumpStatements {
     static let loops: Set<String> = ["for_statement", "enhanced_for_statement", "while_statement", "do_statement"]
-    private static let comments: Set<String> = ["line_comment", "block_comment"]
 
     /// Whether nothing but comments follows `node` in its parent.
     static func isLastStatement(_ node: SyntaxNode) -> Bool {
         var next = node.nextNamedSibling
         while let sibling = next {
-            if !comments.contains(sibling.type) { return false }
+            if !sibling.isComment { return false }
             next = sibling.nextNamedSibling
         }
         return true

@@ -30,7 +30,7 @@ enum JavaNavigationExtras {
     }
 
     private static func classify(identifier token: SyntaxNode, parent: SyntaxNode) -> JavaNavigationExtra? {
-        if let declaration = ancestor(of: token, type: "package_declaration") {
+        if let declaration = token.ancestor(ofType: "package_declaration") {
             return packageReference(token, in: declaration)
         }
         switch parent.type {
@@ -42,7 +42,7 @@ enum JavaNavigationExtras {
             return .methodReference(parent)
         case "element_value_pair":
             guard parent.child(byFieldName: "key")?.byteRange == token.byteRange,
-                  let annotation = ancestor(of: token, type: "annotation") else { return nil }
+                  let annotation = token.ancestor(ofType: "annotation") else { return nil }
             return .annotationElement(annotation: annotation, name: token)
         case "switch_label":
             return .enumCaseLabel(token)
@@ -57,15 +57,6 @@ enum JavaNavigationExtras {
         let parts = JavaReferenceClassifier.pathComponents(path)
         guard let index = parts.firstIndex(where: { $0.range == token.byteRange }) else { return nil }
         return .package(components: parts[...index].map(\.name))
-    }
-
-    private static func ancestor(of node: SyntaxNode, type: String) -> SyntaxNode? {
-        var current = node.parent
-        while let next = current {
-            if next.type == type { return next }
-            current = next.parent
-        }
-        return nil
     }
 
     /// `a.b.C` in a method reference's qualifier or a type position, as components.

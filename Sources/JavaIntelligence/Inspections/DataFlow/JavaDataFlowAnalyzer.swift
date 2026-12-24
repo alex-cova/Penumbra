@@ -66,7 +66,6 @@ final class JavaDataFlowAnalyzer {
 
     private static let maxSteps = 300_000
     private static let maxDepth = 150
-    private static let comments: Set<String> = ["line_comment", "block_comment"]
     private static let closeableTypes: Set<String> = [
         "FileInputStream", "FileOutputStream", "FileReader", "FileWriter", "BufferedReader", "BufferedWriter", "BufferedInputStream",
         "BufferedOutputStream", "InputStreamReader", "OutputStreamWriter", "ObjectInputStream", "ObjectOutputStream", "DataInputStream",
@@ -300,7 +299,7 @@ final class JavaDataFlowAnalyzer {
     private func execStatements(_ nodes: [SyntaxNode], _ state: JavaFlowState) -> JavaFlowState? {
         var current: JavaFlowState? = state
         var flaggedUnreachable = false
-        for statement in nodes where !Self.comments.contains(statement.type) {
+        for statement in nodes where !statement.isComment {
             guard let live = current else {
                 if !flaggedUnreachable {
                     flaggedUnreachable = true
@@ -354,7 +353,7 @@ final class JavaDataFlowAnalyzer {
             return exec(body, next).map(forgettingFields)
         case "labeled_statement":
             let label = node.firstNamedChild(ofType: "identifier")?.text
-            guard let inner = node.namedChildren.last(where: { $0.type != "identifier" && !Self.comments.contains($0.type) }) else { return state }
+            guard let inner = node.namedChildren.last(where: { $0.type != "identifier" && !$0.isComment }) else { return state }
             let frame = Frame(label: label)
             frames.append(frame)
             let out = exec(inner, state)
@@ -408,7 +407,7 @@ final class JavaDataFlowAnalyzer {
             return state
         default:
             var next = state
-            for child in node.namedChildren where !Self.comments.contains(child.type) { _ = eval(child, &next) }
+            for child in node.namedChildren where !child.isComment { _ = eval(child, &next) }
             return next
         }
     }
@@ -528,7 +527,7 @@ final class JavaDataFlowAnalyzer {
         for child in node.children {
             if child.startByte >= body.startByte { break }
             if child.type == ";" { section = min(section + 1, 2); continue }
-            guard child.isNamed, !Self.comments.contains(child.type) else { continue }
+            guard child.isNamed, !child.isComment else { continue }
             sections[section].append(child)
             // A declaration carries its own `;`, which ends the init section.
             if section == 0, child.type == "local_variable_declaration" { section = 1 }
@@ -582,11 +581,11 @@ final class JavaDataFlowAnalyzer {
         frames.append(frame)
         var hasDefault = false
         var outcomes: [(state: JavaFlowState?, feasible: Bool)] = []
-        let members = block.namedChildren.filter { !Self.comments.contains($0.type) }
+        let members = block.namedChildren.filter { !$0.isComment }
         if members.contains(where: { $0.type == "switch_rule" }) {
             for rule in members where rule.type == "switch_rule" {
                 if rule.firstNamedChild(ofType: "switch_label")?.children.contains(where: { $0.type == "default" }) == true { hasDefault = true }
-                guard let body = rule.namedChildren.last(where: { $0.type != "switch_label" && !Self.comments.contains($0.type) }) else {
+                guard let body = rule.namedChildren.last(where: { $0.type != "switch_label" && !$0.isComment }) else {
                     outcomes.append((entry, true))
                     continue
                 }
@@ -984,7 +983,7 @@ final class JavaDataFlowAnalyzer {
                     var position = 0
                     for argument in child.namedChildren {
                         let passed = eval(argument, &state)
-                        if !Self.comments.contains(argument.type) {
+                        if !argument.isComment {
                             if let parameter = nonNull?[position] { checkNonNullArgument(argument, value: passed, parameter: parameter) }
                             position += 1
                         }
@@ -1039,7 +1038,7 @@ final class JavaDataFlowAnalyzer {
             state = clearingResources(state, keys: summary(of: node).used)
             return JavaFlowValue()
         default:
-            for child in node.namedChildren where !Self.comments.contains(child.type) { _ = eval(child, &state) }
+            for child in node.namedChildren where !child.isComment { _ = eval(child, &state) }
             return JavaFlowValue()
         }
     }
@@ -1123,7 +1122,7 @@ final class JavaDataFlowAnalyzer {
             var position = 0
             for argument in arguments.namedChildren {
                 let passed = eval(argument, &state)
-                if !Self.comments.contains(argument.type) {
+                if !argument.isComment {
                     passedValues.append(passed)
                     if let parameter = nonNull?[position] { checkNonNullArgument(argument, value: passed, parameter: parameter) }
                     position += 1
@@ -1148,7 +1147,7 @@ final class JavaDataFlowAnalyzer {
         }
         if let contract = nullCheckContract(of: node) {
             // The call throws unless its argument is non-null, so afterwards it is.
-            if let argument = node.child(byFieldName: "arguments")?.namedChildren.first(where: { !Self.comments.contains($0.type) }),
+            if let argument = node.child(byFieldName: "arguments")?.namedChildren.first(where: { !$0.isComment }),
                let key = isLocalIdentifier(argument) {
                 state.values[key]?.nullness = .nonNull
             }
@@ -1186,7 +1185,7 @@ final class JavaDataFlowAnalyzer {
     }
 
     private func argumentNodes(of call: SyntaxNode) -> [SyntaxNode] {
-        call.child(byFieldName: "arguments")?.namedChildren.filter { !Self.comments.contains($0.type) } ?? []
+        call.child(byFieldName: "arguments")?.namedChildren.filter { !$0.isComment } ?? []
     }
 
     private func contractKey(of argument: SyntaxNode) -> Int? {
@@ -1199,7 +1198,7 @@ final class JavaDataFlowAnalyzer {
     /// argument (`-> new`, `_ -> !null`, `_ -> this`, `-> null`) or `!null -> !null` with a known non-null argument decides
     /// the result. Only what a clause states is used.
     private func applyContract(_ contract: JavaContract, call: SyntaxNode, values: [JavaFlowValue], _ state: inout JavaFlowState) -> JavaFlowValue? {
-        let arguments = argumentNodes(of: call)
+        let arguments = call.callArguments
         for clause in contract.clauses where clause.effect == .fail {
             guard let constraint = clause.onlyConstraint, constraint.index < arguments.count else { continue }
             switch constraint.argument {
@@ -1237,7 +1236,7 @@ final class JavaDataFlowAnalyzer {
     /// `null -> false` (a `nonEmpty`) that a `true` one does, and `!null -> false` that a `true` result implies null.
     private func contractCondition(_ call: SyntaxNode, after state: JavaFlowState) -> Condition? {
         guard call.type == "method_invocation", let contract = contract(ofCall: call) else { return nil }
-        let arguments = argumentNodes(of: call)
+        let arguments = call.callArguments
         var whenTrue = state
         var whenFalse = state
         var changed = false
@@ -1456,7 +1455,7 @@ final class JavaDataFlowAnalyzer {
     private func assertedCondition(of call: SyntaxNode) -> SyntaxNode? {
         guard JavaFlowContracts.enabled, let name = call.child(byFieldName: "name")?.text, let receiver = call.child(byFieldName: "object"),
               receiver.type == "identifier",
-              let first = call.child(byFieldName: "arguments")?.namedChildren.first(where: { !Self.comments.contains($0.type) }) else { return nil }
+              let first = call.child(byFieldName: "arguments")?.namedChildren.first(where: { !$0.isComment }) else { return nil }
         let known: Bool
         switch (receiver.text, name) {
         case ("Assert", "state"), ("Assert", "isTrue"): known = isImported("org.springframework.util.Assert")

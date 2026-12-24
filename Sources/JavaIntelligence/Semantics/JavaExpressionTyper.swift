@@ -1055,7 +1055,7 @@ public enum JavaExpressionTyper {
         // `U`) waits until the lambdas have been typed.
         var deferred: [Int] = []
         for (position, argument) in argumentNodes.enumerated() where argument.type == "method_invocation" && position != excluded {
-            guard let parameterType = functionalParameterType(of: chosen, at: position) else { continue }
+            guard let parameterType = chosen.parameterType(at: position) else { continue }
             let known = substitute(parameterType, bindings)
             if mentions(known, anyOf: methodTypeVariables) {
                 deferred.append(position)
@@ -1099,7 +1099,7 @@ public enum JavaExpressionTyper {
         }
 
         for position in deferred {
-            guard let parameterType = functionalParameterType(of: chosen, at: position),
+            guard let parameterType = chosen.parameterType(at: position),
                   let retyped = await typedMethodInvocation(
                       argumentNodes[position], locals: locals, context: context, index: index, target: substitute(parameterType, bindings)
                   ) else { continue }
@@ -1120,7 +1120,7 @@ public enum JavaExpressionTyper {
         _ argument: SyntaxNode, at position: Int, of method: JavaMethodStub, requireKnownInputs: Bool,
         bindings: inout [String: JavaTypeRef], locals: [JavaLocalVariable], context: JavaResolutionContext, index: JavaIndex
     ) async -> Bool {
-        guard let declared = functionalParameterType(of: method, at: position) else { return true }
+        guard let declared = method.parameterType(at: position) else { return true }
         let variables = Set(method.typeParameters.map(\.name))
         guard var signature = await functionalSignature(of: substitute(declared, bindings), context: context, index: index) else { return true }
 
@@ -1368,20 +1368,6 @@ public enum JavaExpressionTyper {
         node.type == "lambda_expression" || node.type == "method_reference"
     }
 
-    private static func functionalParameterType(of method: JavaMethodStub, at position: Int) -> JavaTypeRef? {
-        if position < method.parameters.count {
-            let type = method.parameters[position].type
-            if position == method.parameters.count - 1, method.modifiers.contains(.varargs), case .array(let element) = type {
-                return element
-            }
-            return type
-        }
-        if method.modifiers.contains(.varargs), case .array(let element)? = method.parameters.last?.type {
-            return element
-        }
-        return nil
-    }
-
     /// The single abstract method of a functional interface type, with the type's arguments
     /// substituted: `Function<? super StockSet, ? extends R>` → `(StockSet) -> R`.
     static func functionalSignature(of type: JavaTypeRef, context: JavaResolutionContext, index: JavaIndex) async -> (parameters: [JavaTypeRef], returnType: JavaTypeRef)? {
@@ -1589,7 +1575,7 @@ public enum JavaExpressionTyper {
                 )
             }
             return inferences.compactMap { inference in
-                guard let parameterType = functionalParameterType(of: inference.method, at: argumentIndex) else { return nil }
+                guard let parameterType = inference.method.parameterType(at: argumentIndex) else { return nil }
                 let substituted = substitute(parameterType, inference.bindings)
                 return keepingOpenVariables ? substituted : withoutInferenceMarkers(substituted)
             }

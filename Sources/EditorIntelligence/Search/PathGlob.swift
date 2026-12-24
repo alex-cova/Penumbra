@@ -1,14 +1,13 @@
 import Foundation
 
-/// (A copy of `JavaPathGlob`: SwiftIntelligence does not depend on JavaIntelligence.)
 /// Glob matching for inspection scopes and file masks: `*` stays inside one path component,
 /// `**` crosses directories (`**/` also matches no directory at all), `?` is one character.
-/// A pattern without a `/` is matched against the file name alone, so `*Tests.swift` finds a
+/// A pattern without a `/` is matched against the file name alone, so `*Test.java` finds a
 /// test in any folder.
-enum SwiftPathGlob {
+public enum PathGlob {
     private static let cache = Cache()
 
-    static func matches(pattern: String, path: String) -> Bool {
+    public static func matches(pattern: String, path: String) -> Bool {
         let trimmed = pattern.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, let regex = cache.regex(for: trimmed) else { return false }
         let subject = trimmed.contains("/") ? path : (path as NSString).lastPathComponent
@@ -17,7 +16,7 @@ enum SwiftPathGlob {
 
     /// Whether `path` passes comma-separated masks. A mask starting with `!` excludes. With no
     /// include mask everything is included.
-    static func passes(masks: String, path: String) -> Bool {
+    public static func passes(masks: String, path: String) -> Bool {
         let entries = masks.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard !entries.isEmpty else { return true }
         var included = entries.contains { !$0.hasPrefix("!") } ? false : true
@@ -68,7 +67,7 @@ enum SwiftPathGlob {
             lock.lock()
             defer { lock.unlock() }
             if let cached = storage[glob] { return cached }
-            guard let regex = try? NSRegularExpression(pattern: SwiftPathGlob.regexPattern(for: glob)) else { return nil }
+            guard let regex = try? NSRegularExpression(pattern: PathGlob.regexPattern(for: glob)) else { return nil }
             if storage.count > 256 { storage.removeAll() }
             storage[glob] = regex
             return regex

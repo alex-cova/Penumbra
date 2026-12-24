@@ -105,7 +105,7 @@ extension JavaChangeSignature {
     /// The exception types of the declaration's `throws` clause, as written.
     static func thrownNames(of node: SyntaxNode) -> [String] {
         guard let clause = node.firstNamedChild(ofType: "throws") else { return [] }
-        return clause.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }.map(\.text)
+        return clause.namedChildren.filter { !$0.isComment }.map(\.text)
     }
 
     private static let uncheckedNames: Set<String> = [
@@ -236,7 +236,7 @@ extension JavaChangeSignature {
         _ reference: SyntaxNode, oldArity: Int, isStatic: Bool, newName: String,
         newParameters: [JavaSignatureParameter], source: String
     ) -> String? {
-        let parts = reference.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
+        let parts = reference.namedChildren.filter { !$0.isComment }
         guard parts.count == 2, parts[1].type == "identifier", let receiver = parts.first else { return nil }
         let receiverText = receiver.text
         let isUnbound: Bool

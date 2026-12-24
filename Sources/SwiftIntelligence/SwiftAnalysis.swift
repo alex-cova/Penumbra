@@ -38,7 +38,7 @@ public enum SwiftAnalysis {
     /// tree after a one-edit diff. A string with no URL (the outline, colours) still uses the memo.
     public static func parse(document: Document) async -> SwiftParsed? {
         guard document.languageIdentifier == languageIdentifier else { return nil }
-        let document = materialized(document)
+        let document = document.materialized
         guard !document.contentSnapshot.isElided else { return nil }
         let source = document.text
         if let cached = SwiftParseMemo.shared.cached(for: source) {
@@ -55,22 +55,6 @@ public enum SwiftAnalysis {
         let parsed = SwiftParsed(tree: tree, text: text, model: SwiftFileModel.build(tree: tree, text: text))
         SwiftParseMemo.shared.store(parsed, for: source)
         return parsed
-    }
-
-    /// File-backed snapshots carry a ranged reader and no `text`. Reading it through `fullText()`
-    /// shares one materialized copy across every provider inspecting the same snapshot.
-    private static func materialized(_ document: Document) -> Document {
-        guard document.contentSnapshot.isElided else { return document }
-        let length = document.contentSnapshot.utf16Length
-        guard length > 0 else { return document }
-        let text = document.contentSnapshot.rangeReader?.fullText() ?? document.substring(utf16Offset: 0, length: length)
-        guard !text.isEmpty else { return document }
-        return Document(
-            id: document.id, url: document.url, displayName: document.displayName,
-            contentSnapshot: TextSnapshot(version: document.version, text: text),
-            selection: document.selection, cursor: document.cursor, viewport: document.viewport,
-            languageIdentifier: document.languageIdentifier, formattingStyle: document.formattingStyle
-        )
     }
 
     private static let documentCache = DocumentParseCache(languageIdentifier: languageIdentifier, language: language)

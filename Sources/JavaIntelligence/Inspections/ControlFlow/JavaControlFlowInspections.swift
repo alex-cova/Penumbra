@@ -21,7 +21,7 @@ enum JavaBooleanSyntax {
 
     static func hasComment(_ node: SyntaxNode) -> Bool {
         var found = false
-        node.forEachDescendant { if $0.type == "line_comment" || $0.type == "block_comment" { found = true } }
+        node.forEachDescendant { if $0.isComment { found = true } }
         return found
     }
 
@@ -272,7 +272,7 @@ enum JavaLoopDoesNotLoopInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let body = node.child(byFieldName: "body"), body.type == "block",
-              let last = body.namedChildren.last(where: { $0.type != "line_comment" && $0.type != "block_comment" }) else { return }
+              let last = body.namedChildren.last(where: { !$0.isComment }) else { return }
         let jump: String
         switch last.type {
         case "break_statement": guard JavaJumpStatements.label(of: last) == nil else { return }; jump = "break"

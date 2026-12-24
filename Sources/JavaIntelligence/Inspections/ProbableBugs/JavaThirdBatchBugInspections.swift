@@ -1,16 +1,10 @@
 import EditorIntelligence
 import Foundation
 
-private let commentTypes: Set<String> = ["line_comment", "block_comment"]
-
 /// The characters of a string literal's content, without the quotes; nil for a text block.
 private func literalContent(_ literal: SyntaxNode) -> String? {
     guard literal.type == "string_literal", literal.text.count >= 2 else { return nil }
     return String(literal.text.dropFirst().dropLast())
-}
-
-private func arguments(of call: SyntaxNode) -> [SyntaxNode] {
-    (call.child(byFieldName: "arguments")?.namedChildren ?? []).filter { !commentTypes.contains($0.type) }
 }
 
 private func integerValue(_ node: SyntaxNode) -> Int? {
@@ -36,7 +30,7 @@ enum JavaSplitRegexSpecialCharInspection: JavaNodeInspection {
     private static func literalArgument(of node: SyntaxNode) -> (literal: SyntaxNode, character: Character, method: String)? {
         guard let name = node.child(byFieldName: "name")?.text, ["split", "replaceAll", "replaceFirst"].contains(name),
               let object = node.child(byFieldName: "object"),
-              let first = arguments(of: node).first, let content = literalContent(first), content.count == 1,
+              let first = node.callArguments.first, let content = literalContent(first), content.count == 1,
               let character = content.first else { return nil }
         let isString = object.type == "string_literal"
             || (["identifier", "field_access"].contains(object.type) && JavaDeclaredTypes.type(of: object) == .string)
@@ -210,7 +204,7 @@ enum JavaPatternCompileInLoopInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard node.child(byFieldName: "name")?.text == "compile", node.child(byFieldName: "object")?.text == "Pattern",
-              let first = arguments(of: node).first, first.type == "string_literal" else { return }
+              let first = node.callArguments.first, first.type == "string_literal" else { return }
         var current = node.parent
         while let scope = current, !boundaries.contains(scope.type) {
             if loops.contains(scope.type) {

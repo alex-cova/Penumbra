@@ -65,7 +65,7 @@ enum JavaFieldNullness {
             let nameNode = read.type == "field_access" ? read.child(byFieldName: "field") : read
             guard let nameNode else { continue }
             // The same receiver text and name inside one method reach the same field: resolve it once.
-            let key = "\(enclosingMemberStart(of: read))|\(read.type == "field_access" ? read.child(byFieldName: "object")?.text ?? "" : "")|\(nameNode.text)"
+            let key = "\(read.enclosingMemberStart)|\(read.type == "field_access" ? read.child(byFieldName: "object")?.text ?? "" : "")|\(nameNode.text)"
             if let known = seen[key] {
                 if known { verdicts[nameNode.startByte] = .nullable }
                 continue
@@ -175,16 +175,5 @@ enum JavaFieldNullness {
             current = candidate.parent
         }
         return false
-    }
-
-    private static func enclosingMemberStart(of node: SyntaxNode) -> Int {
-        var current = node.parent
-        while let candidate = current {
-            if candidate.type == "method_declaration" || candidate.type == "constructor_declaration" || candidate.type == "lambda_expression" {
-                return candidate.startByte
-            }
-            current = candidate.parent
-        }
-        return -1
     }
 }

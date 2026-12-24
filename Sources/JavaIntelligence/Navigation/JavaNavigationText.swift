@@ -8,12 +8,7 @@ enum JavaNavigationText {
     /// incrementally against it.
     static func materialized(_ document: Document) -> Document {
         guard document.contentSnapshot.isElided else { return document }
-        return Document(
-            id: document.id, url: document.url, displayName: document.displayName,
-            contentSnapshot: TextSnapshot(version: document.version, text: fullText(of: document)),
-            selection: document.selection, cursor: document.cursor, viewport: document.viewport,
-            languageIdentifier: document.languageIdentifier
-        )
+        return document.withText(fullText(of: document))
     }
 
     static func fullText(of document: Document) -> String {
@@ -229,10 +224,6 @@ enum JavaTypeKeys {
 /// Parameter and argument lists without the comments tree-sitter keeps among their named children
 /// (`stage(String item /* why */)` has two named children but one parameter).
 enum JavaSyntaxLists {
-    private static func isComment(_ node: SyntaxNode) -> Bool {
-        node.type == "line_comment" || node.type == "block_comment"
-    }
-
     /// The `formal_parameter` and `spread_parameter` nodes of a `formal_parameters` node, in order.
     static func parameters(_ list: SyntaxNode?) -> [SyntaxNode] {
         (list?.namedChildren ?? []).filter { $0.type == "formal_parameter" || $0.type == "spread_parameter" }
@@ -240,18 +231,18 @@ enum JavaSyntaxLists {
 
     /// The argument expressions of an `argument_list` node, in order.
     static func arguments(_ list: SyntaxNode?) -> [SyntaxNode] {
-        (list?.namedChildren ?? []).filter { !isComment($0) }
+        (list?.namedChildren ?? []).filter { !$0.isComment }
     }
 
     /// How many named children `list` has, comments not counted. For a parameter or argument list of any kind
     /// (a lambda's `inferred_parameters` included); nil counts as empty.
     static func count(_ list: SyntaxNode?) -> Int {
-        (list?.namedChildren ?? []).filter { !isComment($0) }.count
+        (list?.namedChildren ?? []).filter { !$0.isComment }.count
     }
 
     /// The `index`-th named child of `list`, comments not counted.
     static func item(_ list: SyntaxNode, at index: Int) -> SyntaxNode? {
-        let items = list.namedChildren.filter { !isComment($0) }
+        let items = list.namedChildren.filter { !$0.isComment }
         return items.indices.contains(index) ? items[index] : nil
     }
 
