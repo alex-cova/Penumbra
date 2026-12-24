@@ -91,14 +91,24 @@ public actor WorkspaceSearchEngine {
             let take = min(Self.chunkUTF16, length - offset)
             let slice = document.substring(utf16Offset: offset, length: take) as NSString
             let matches = regex.matches(in: slice as String, range: NSRange(location: 0, length: slice.length))
+            // Matches come in order, so the lines are counted on from the last one, and those on one
+            // line share its preview.
+            var newlinesBefore = 0
+            var countedThrough = 0
+            var previewRange = NSRange(location: 0, length: 0)
+            var preview = ""
             for match in matches {
                 let absolute = match.range.location + offset
                 if absolute < consumedThrough {
                     continue
                 }
-                let lineRange = slice.lineRange(for: match.range)
-                let newlinesBefore = newlineCount(in: slice, upTo: match.range.location)
-                let startColumn = match.range.location - lineRange.location
+                if !(previewRange.contains(match.range.location) && NSMaxRange(match.range) <= NSMaxRange(previewRange)) {
+                    previewRange = slice.lineRange(for: match.range)
+                    preview = slice.substring(with: previewRange).trimmingCharacters(in: .newlines)
+                }
+                newlinesBefore += newlineCount(in: slice, from: countedThrough, upTo: match.range.location)
+                countedThrough = match.range.location
+                let startColumn = match.range.location - previewRange.location
                 let start = TextPosition(
                     line: lineNumber + newlinesBefore,
                     column: startColumn,
@@ -109,7 +119,6 @@ public actor WorkspaceSearchEngine {
                     column: startColumn + match.range.length,
                     utf16Offset: absolute + match.range.length
                 )
-                let preview = slice.substring(with: lineRange).trimmingCharacters(in: .newlines)
                 results.append(WorkspaceSearchResult(
                     documentID: document.id,
                     documentName: document.displayName,
@@ -120,17 +129,21 @@ public actor WorkspaceSearchEngine {
                 ))
             }
             let unique = offset + take < length ? max(take - overlap, 1) : take
-            lineNumber += newlineCount(in: slice, upTo: unique)
+            lineNumber += newlineCount(in: slice, from: 0, upTo: unique)
             consumedThrough = offset + unique
             offset += unique
         }
         return results
     }
 
-    private func newlineCount(in text: NSString, upTo limit: Int) -> Int {
+    private func newlineCount(in text: NSString, from start: Int, upTo limit: Int) -> Int {
         var line = 0
-        var index = 0
+        var index = start
         let end = min(limit, text.length)
+        // The `\r` of a pair that `start` divides was already counted as its line break.
+        if index > 0, index < end, text.character(at: index) == 0x000A, text.character(at: index - 1) == 0x000D {
+            index += 1
+        }
         while index < end {
             let unit = text.character(at: index)
             if unit == 0x000A || unit == 0x0085 || unit == 0x2028 || unit == 0x2029 {

@@ -313,15 +313,20 @@ public actor ProjectSearchEngine {
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
         var lineNumber = 0
         var lastLineStart = 0
+        // Matches on one line share its range and preview: a minified file can be a single line of
+        // megabytes, and reading and keeping a copy of it for each match would add up to gigabytes.
+        var lineRange = NSRange(location: 0, length: 0)
+        var preview = ""
         for match in matches {
             guard results.count < maxResults else { return }
             lineNumber += newlineCount(in: nsText, from: lastLineStart, to: match.range.location)
             lastLineStart = match.range.location
-            let lineRange = nsText.lineRange(for: NSRange(location: match.range.location, length: 0))
+            if !lineRange.contains(match.range.location) {
+                lineRange = nsText.lineRange(for: NSRange(location: match.range.location, length: 0))
+                // By character set: `\r\n` is one Character, which has neither as a suffix.
+                preview = nsText.substring(with: lineRange).trimmingCharacters(in: .newlines)
+            }
             let column = match.range.location - lineRange.location
-            var preview = nsText.substring(with: lineRange)
-            if preview.hasSuffix("\n") { preview.removeLast() }
-            if preview.hasSuffix("\r") { preview.removeLast() }
             let start = TextPosition(line: lineNumber, column: column, utf16Offset: match.range.location)
             let end = TextPosition(
                 line: lineNumber,

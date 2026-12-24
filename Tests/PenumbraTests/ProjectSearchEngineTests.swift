@@ -160,6 +160,33 @@ final class ProjectSearchEngineTests: XCTestCase {
         XCTAssertEqual(hits.map(\.line), [0, 2, 3])
     }
 
+    func testHitsOnOneLineReportThatLineWhateverItsEnding() async throws {
+        let text = "x = needle needle\r\nnone\r\nneedle\nneedle needle"
+        try text.write(to: root.appendingPathComponent("lines.txt"), atomically: true, encoding: .utf8)
+        let hits = await engine.search(WorkspaceSearchQuery(text: "needle"), in: root).filter { $0.url.lastPathComponent == "lines.txt" }
+        XCTAssertEqual(hits.map(\.line), [0, 0, 2, 3, 3])
+        XCTAssertEqual(hits.map(\.column), [4, 11, 0, 0, 7])
+        XCTAssertEqual(hits.map(\.preview), ["x = needle needle", "x = needle needle", "needle", "needle needle", "needle needle"])
+    }
+
+    func testOpenDocumentHitsCountLinesAcrossSplitLineEndings() async throws {
+        let text = "needle a needle\r\n\r\nneedle\rneedle\u{2028}b needle\nneedle"
+        let position = TextPosition(line: 0, column: 0, utf16Offset: 0)
+        let workspace = Workspace()
+        await workspace.openDocument(Document(
+            displayName: "a.txt", contentSnapshot: TextSnapshot(version: 0, text: text),
+            selection: Selection(range: TextRange(start: position, end: position)), cursor: Cursor(position: position),
+            viewport: Viewport(x: 0, y: 0, width: 1, height: 1)
+        ))
+        // The `\n` alternative starts a match between the two halves of a line ending.
+        let query = WorkspaceSearchQuery(text: "needle|\\n", useRegularExpression: true)
+        let hits = await WorkspaceSearchEngine().search(query, in: workspace)
+        let words = hits.filter { $0.range.end.utf16Offset - $0.range.start.utf16Offset == 6 }.sorted { $0.range.start.utf16Offset < $1.range.start.utf16Offset }
+        XCTAssertEqual(words.map(\.line), [0, 0, 2, 3, 4, 5])
+        XCTAssertEqual(words.map(\.column), [0, 9, 0, 0, 2, 0])
+        XCTAssertEqual(words.map(\.preview), ["needle a needle", "needle a needle", "needle", "needle", "b needle", "needle"])
+    }
+
     func testHitCountIsCappedAtMaxResults() async throws {
         let many = root.appendingPathComponent("many.txt")
         let content = (0..<10).map { "needle \($0)" }.joined(separator: "\n")
