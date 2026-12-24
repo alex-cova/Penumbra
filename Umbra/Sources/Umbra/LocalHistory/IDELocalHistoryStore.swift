@@ -273,9 +273,10 @@ actor IDELocalHistoryStore {
         do {
             try data.write(to: indexURL, options: .atomic)
             indexIsBehind = false
+            // Only what was just written: after a failure something else may be in the index's place.
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: indexURL.path)
         } catch {
             indexIsBehind = true
         }
-        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: indexURL.path)
     }
 }
