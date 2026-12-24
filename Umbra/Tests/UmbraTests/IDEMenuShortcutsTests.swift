@@ -264,4 +264,19 @@ final class IDEMenuShortcutsTests: XCTestCase {
         XCTAssertEqual(Keymap.intelliJ.action(for: KeyStroke(KeyChord("f", [.command, .shift]))), .findInFiles)
         XCTAssertEqual(Keymap.intelliJ.action(for: KeyStroke(KeyChord(code: 0x6F, .command))), .goToFileSymbol)
     }
+
+    // MARK: - Window modes and agent chats
+
+    func testModeAndAgentKeysStayOffTheEditorKeymap() throws {
+        let commands: [IDEMenuCommand] = [.aiMode, .terminalMode, .gitWorkspace, .newAgentChat, .nextAgentChat, .previousAgentChat]
+        for preset in KeymapPreset.allCases {
+            for command in commands {
+                let key = chord(of: try XCTUnwrap(shortcut(command, preset), "\(preset): \(command)"))
+                XCTAssertNil(preset.keymap.action(for: KeyStroke(key)), "\(preset): \(command) shadows \(key.displayString)")
+                XCTAssertFalse(preset.keymap.isChordPrefix(key), "\(preset): \(command)")
+            }
+        }
+        XCTAssertEqual(shortcut(.newAgentChat, .sublime), KeyboardShortcut("t", modifiers: [.command, .option]))
+        XCTAssertEqual(shortcut(.newAgentChat, .intelliJ), KeyboardShortcut("n", modifiers: [.control, .command]), "⌥⌘T is Surround With")
+    }
 }

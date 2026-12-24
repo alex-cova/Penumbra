@@ -51,10 +51,10 @@ struct IDEViewMenu: View {
                 .menuShortcut(.hideAllToolWindows, in: preset)
         }
         Button(workspace?.mode.isAIMode == true ? "Back to the Editor" : "AI Mode", systemImage: "bubbles.and.sparkles", action: { workspace?.mode.toggleAIMode() })
-            .keyboardShortcut("i", modifiers: [.command, .control])
+            .menuShortcut(.aiMode, in: preset)
             .disabled(workspace == nil)
         Button(workspace?.mode.isTerminalMode == true ? "Back to the Editor" : "Terminal Mode", systemImage: "terminal", action: { workspace?.mode.toggleTerminalMode() })
-            .keyboardShortcut("t", modifiers: [.command, .control])
+            .menuShortcut(.terminalMode, in: preset)
             .disabled(workspace == nil)
         Button("AI Mode: Changes, Plan and Browser", systemImage: "sidebar.right", action: { workspace?.mode.toggleAIInspector() })
             .disabled(workspace == nil)
