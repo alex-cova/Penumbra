@@ -33,6 +33,8 @@ final class IDESessionSnapshotTextTests: XCTestCase {
         )
         let pane = EditorPaneSnapshot(id: workspace.workbench.activePaneID, documents: [snapshot], selectedDocumentID: snapshot.id)
         workspace.workbench.restore(from: EditorRestorationState(activePaneID: pane.id, layout: .pane(pane)), languageResolver: IDELanguageSupport.languageResolver)
+        // As the session restore does: opening a tab with unsaved text shows its buffer and builds nothing.
+        workspace.rebuildLayoutHosts()
         await workspace.openDocument(from: file)
         try await Task.sleep(nanoseconds: 700_000_000)
 
