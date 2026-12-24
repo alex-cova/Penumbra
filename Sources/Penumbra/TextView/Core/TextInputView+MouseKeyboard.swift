@@ -58,7 +58,10 @@ extension TextInputView {
             extendBlockSelection(to: point)
         } else if event.modifierFlags.contains(.shift) {
             collapseMultiSelectionToPrimary()
-            let anchor = selectionAnchor ?? selection?.location ?? 0
+            // The end of the selection that stays, which typing and commands move without updating
+            // `selectionAnchor`. Setting it first also records which end is the head.
+            let anchor = selectionEnds?.anchor ?? 0
+            selectionAnchor = anchor
             if let index = characterIndex(at: point) {
                 setSelectedRange(from: anchor, to: index)
             }
