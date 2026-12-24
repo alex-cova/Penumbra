@@ -66,8 +66,8 @@ extension IDEWorkspace {
         saveProgress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) {
         let paneID = pane.id
-        let dirty = pane.documents.filter { document in
-            ids.contains(document.id) && document.isDirty && !isOpenInAnotherPane(document, besides: paneID)
+        let closing = pane.documents.filter { document in
+            ids.contains(document.id) && !isOpenInAnotherPane(document, besides: paneID)
         }
         func closeAll() {
             guard let pane = workbench.layout.findPane(id: paneID) else { return }
@@ -75,12 +75,12 @@ extension IDEWorkspace {
                 closeTab(id, in: paneID)
             }
         }
-        guard !dirty.isEmpty else {
+        guard closing.contains(where: \.isDirty) else {
             closeAll()
             return
         }
         Task { @MainActor [self] in
-            guard await saveForClosing(dirty, progress: saveProgress) else { return }
+            guard await saveForClosing(closing, progress: saveProgress) else { return }
             closeAll()
         }
     }
@@ -90,18 +90,24 @@ extension IDEWorkspace {
     }
 
     /// Writes each document, asking about the ones that cannot be written. Returns whether the
-    /// close may go on.
+    /// close may go on: every document is saved then, or the user gave up its changes. One that is
+    /// edited again while a later one is being written or asked about is written again.
     func saveForClosing(
         _ documents: [WorkbenchDocument],
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async -> Bool {
-        for document in documents where document.isDirty {
+        var settled = Set<UUID>()
+        while let document = documents.first(where: { $0.isDirty && !settled.contains($0.id) }) {
             let outcome = await saveDocument(document, reason: .closingTab, progress: progress)
             let prompt: IDEClosePrompt
             switch outcome {
             case .saved where document.isDirty:
                 prompt = .failed("The document changed during the save and still has unsaved edits.")
-            case .saved, .clean:
+            case .saved:
+                continue
+            case .clean:
+                // Nothing a save would write (a decompiled class): asking again changes nothing.
+                settled.insert(document.id)
                 continue
             case .skippedUntitled:
                 prompt = .untitled
@@ -114,7 +120,7 @@ extension IDEWorkspace {
             case .save:
                 guard await saveDocument(document, reason: .explicit) == .saved, !document.isDirty else { return false }
             case .discard:
-                continue
+                settled.insert(document.id)
             case .cancel:
                 return false
             }

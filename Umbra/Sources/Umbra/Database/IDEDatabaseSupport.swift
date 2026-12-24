@@ -909,10 +909,52 @@ final class IDEDatabaseSupport {
     private func ensureConnected(_ connection: DatabaseConnection) async throws {
         if connection.engine == .mongo {
             if mongoSessions[connection.id] != nil { return }
-        } else if sqlTesting[connection.id] != nil || sqlSessions[connection.id] != nil {
+        } else if sqlTesting[connection.id] != nil {
+            return
+        } else if let session = sqlSessions[connection.id] {
+            guard await session.isConnectionLost else { return }
+            // The server closed it while nothing ran. With a transaction open the user has to know
+            // before anything else runs, or the next statement would commit on its own.
+            let hadTransaction = await dropSessionIfLost(session, connectionID: connection.id)
+            guard !hadTransaction else { throw DatabaseError.connectionLost }
+            try await connect(connection.id)
+            banner = "\(connection.name) had closed the connection. Umbra connected again; session settings and temporary tables are gone."
             return
         }
         try await connect(connection.id)
+    }
+
+    /// Reads where the session stands after work on it, and lets go of one whose connection ended.
+    private func settle(_ session: SQLSession, connectionID: UUID) async {
+        let transaction = await session.transactionState()
+        guard sqlSessions[connectionID] === session else { return }
+        if await session.isConnectionLost {
+            await dropSessionIfLost(session, connectionID: connectionID)
+            return
+        }
+        guard sqlSessions[connectionID] === session else { return }
+        let wasOpen = sqlTransactions[connectionID]?.isOpen == true
+        sqlTransactions[connectionID] = transaction
+        guard !transaction.isOpen else { return }
+        databaseSavepoints[connectionID] = nil
+        if wasOpen { noteTransactionBoundary(connectionID: connectionID, .ended) }
+    }
+
+    /// Detaches a session whose connection ended, so that nothing waits for its transaction and
+    /// the next statement connects again. Returns whether a transaction went with it.
+    @discardableResult
+    private func dropSessionIfLost(_ session: SQLSession, connectionID: UUID) async -> Bool {
+        let state = await session.transactionState()
+        guard await session.isConnectionLost, sqlSessions[connectionID] === session else { return false }
+        let hadTransaction = state == .lost || sqlTransactions[connectionID]?.isOpen == true
+        let previous = detachConnection(connectionID)
+        if hadTransaction { sqlTransactions[connectionID] = .lost }
+        let name = catalog.connection(id: connectionID)?.name ?? "the database"
+        banner = hadTransaction
+            ? "The connection to \(name) was lost, and changes in its open transaction were not saved. Running a statement connects again."
+            : "The connection to \(name) was lost. Running a statement connects again."
+        Task { await previous.sql?.disconnect() }
+        return hadTransaction
     }
 
     func execute(
@@ -1030,12 +1072,9 @@ final class IDEDatabaseSupport {
         }
         guard executionID == execution else { return }
         if let session = sqlSessions[connection.id] {
-            let transaction = await session.transactionState()
+            await settle(session, connectionID: connection.id)
             if executionID == execution, sqlSessions[connection.id] === session {
-                let wasOpen = sqlTransactions[connection.id]?.isOpen == true
-                sqlTransactions[connection.id] = transaction
-                if !transaction.isOpen { databaseSavepoints[connection.id] = nil }
-                if wasOpen, !transaction.isOpen { noteTransactionBoundary(connectionID: connection.id, .ended) }
+                let transaction = sqlTransactions[connection.id] ?? .none
                 if sqlCatalogs[connection.id] == nil, sqlCatalogLoads[connection.id] == nil,
                    !transaction.isOpen || connection.engine == .sqlite {
                     loadSQLCatalog(connectionID: connection.id)
@@ -1096,52 +1135,66 @@ final class IDEDatabaseSupport {
             isCancelling = false
         }
         do {
-            let state = await session.transactionState()
-            switch action {
-            case .begin(let options):
-                guard !state.isOpen else { return }
-                try await session.beginTransaction(options)
-            case .commit, .rollback:
-                guard state.isOpen else { return }
-                let commit: Bool = if case .commit = action { true } else { false }
-                guard !commit || state != .aborted else { return }
-                try await session.endTransaction(commit: commit)
-                noteTransactionBoundary(connectionID: connectionID, commit ? .committed : .rolledBack)
-                databaseSavepoints[connectionID] = nil
-                invalidateSQLCatalog(connectionID: connectionID)
-                loadSQLCatalog(connectionID: connectionID)
-            case .savepoint, .rollbackTo, .release:
-                guard state.isOpen else { return }
-                var names = databaseSavepoints[connectionID] ?? []
-                var rolledBackTo: String?
-                let sql: String
-                switch action {
-                case .savepoint:
-                    guard state != .aborted, names.count < 32 else { return }
-                    let name = "umbra_" + UUID().uuidString.prefix(8).lowercased()
-                    sql = "SAVEPOINT \(name)"
-                    names.append(name)
-                case .rollbackTo(let name):
-                    guard let index = names.firstIndex(of: name) else { return }
-                    sql = "ROLLBACK TO SAVEPOINT \(name)"
-                    names = Array(names[...index])
-                    rolledBackTo = name
-                case .release(let name):
-                    guard state != .aborted, let index = names.firstIndex(of: name) else { return }
-                    sql = "RELEASE SAVEPOINT \(name)"
-                    if source.engine == .mysql { names.remove(at: index) }
-                    else { names = Array(names[..<index]) }
-                default: return
-                }
-                let store = ResultStore(columns: [])
-                let summary = try await session.execute(sql, parameters: [], into: store)
-                await store.close()
-                guard !summary.wasCancelled else { return }
-                databaseSavepoints[connectionID] = names
-                if let rolledBackTo { noteTransactionBoundary(connectionID: connectionID, .rolledBackTo(rolledBackTo.lowercased())) }
+            try await perform(action, on: session, source: source)
+            await settle(session, connectionID: connectionID)
+        } catch {
+            await settle(session, connectionID: connectionID)
+            // Settling says that the connection was lost, which is all most errors here mean. That
+            // nobody knows whether the commit happened matters more.
+            if sqlSessions[connectionID] === session || error as? DatabaseError == .commitUnconfirmed {
+                banner = error.localizedDescription
             }
-        } catch { banner = error.localizedDescription }
-        if sqlSessions[connectionID] === session { sqlTransactions[connectionID] = await session.transactionState() }
+        }
+    }
+
+    private func perform(
+        _ action: IDEDatabaseTransactionAction, on session: SQLSession, source: DatabaseConnection
+    ) async throws {
+        let connectionID = source.id
+        let state = await session.transactionState()
+        switch action {
+        case .begin(let options):
+            guard !state.isOpen else { return }
+            try await session.beginTransaction(options)
+        case .commit, .rollback:
+            guard state.isOpen else { return }
+            let commit: Bool = if case .commit = action { true } else { false }
+            guard !commit || state != .aborted else { return }
+            try await session.endTransaction(commit: commit)
+            noteTransactionBoundary(connectionID: connectionID, commit ? .committed : .rolledBack)
+            databaseSavepoints[connectionID] = nil
+            invalidateSQLCatalog(connectionID: connectionID)
+            loadSQLCatalog(connectionID: connectionID)
+        case .savepoint, .rollbackTo, .release:
+            guard state.isOpen else { return }
+            var names = databaseSavepoints[connectionID] ?? []
+            var rolledBackTo: String?
+            let sql: String
+            switch action {
+            case .savepoint:
+                guard state != .aborted, names.count < 32 else { return }
+                let name = "umbra_" + UUID().uuidString.prefix(8).lowercased()
+                sql = "SAVEPOINT \(name)"
+                names.append(name)
+            case .rollbackTo(let name):
+                guard let index = names.firstIndex(of: name) else { return }
+                sql = "ROLLBACK TO SAVEPOINT \(name)"
+                names = Array(names[...index])
+                rolledBackTo = name
+            case .release(let name):
+                guard state != .aborted, let index = names.firstIndex(of: name) else { return }
+                sql = "RELEASE SAVEPOINT \(name)"
+                if source.engine == .mysql { names.remove(at: index) }
+                else { names = Array(names[..<index]) }
+            default: return
+            }
+            let store = ResultStore(columns: [])
+            let summary = try await session.execute(sql, parameters: [], into: store)
+            await store.close()
+            guard !summary.wasCancelled else { return }
+            databaseSavepoints[connectionID] = names
+            if let rolledBackTo { noteTransactionBoundary(connectionID: connectionID, .rolledBackTo(rolledBackTo.lowercased())) }
+        }
     }
 
     /// Applies the staged batch. Without an open transaction it commits on its own. With one it
@@ -1219,16 +1272,19 @@ final class IDEDatabaseSupport {
             } else {
                 pending.markCommitted()
             }
-            if target.engine != .mongo, let session = sqlSessions[connectionID] {
-                sqlTransactions[connectionID] = await session.transactionState()
-            }
+            if let session = sqlSessions[connectionID] { await settle(session, connectionID: connectionID) }
             return true
         } catch let conflict as SQLiteOptimisticConflict {
             pending.markConflict(conflict, in: preview)
             return false
         } catch let failure as SQLiteMutationFailure {
             pending.markRejected(failure, in: preview)
+            // A MySQL deadlock takes the transaction around the batch with it.
+            if let session = sqlSessions[connectionID] { await settle(session, connectionID: connectionID) }
             return false
+        } catch {
+            if let session = sqlSessions[connectionID] { await settle(session, connectionID: connectionID) }
+            throw error
         }
     }
 
@@ -1716,7 +1772,8 @@ final class IDEDatabaseSupport {
     /// Asks the server to stop the statement that is running. The statement's own call returns
     /// when it has stopped, with whatever rows had arrived; this returns once the request is sent.
     func cancelRunning() async {
-        guard isRunning, !isCancelling, let id = runningConnectionID else { return }
+        // Asking again is allowed: the first request may not have reached the server.
+        guard isRunning, let id = runningConnectionID else { return }
         isCancelling = true
         sqliteMutationTask?.cancel()
         if let session = sqlSessions[id] { await session.cancelRunning() }

@@ -122,6 +122,11 @@ public enum DatabaseError: Error, Equatable, LocalizedError, Sendable {
     case invalidJSON(String)
     case missingDocumentID
     case connectionTimedOut(TimeInterval)
+    /// The connection ended without being asked to. A session never reconnects by itself: its
+    /// transaction, `SET` values and temporary tables went with it.
+    case connectionLost
+    /// The connection ended while `COMMIT` was running, so nobody here knows whether it happened.
+    case commitUnconfirmed
 
     public var errorDescription: String? {
         switch self {
@@ -141,6 +146,10 @@ public enum DatabaseError: Error, Equatable, LocalizedError, Sendable {
             "Document is missing an _id field."
         case .connectionTimedOut(let seconds):
             "Connection timed out after \(Self.seconds(seconds))s."
+        case .connectionLost:
+            "The connection to the database was lost."
+        case .commitUnconfirmed:
+            "The connection was lost before the server confirmed the commit. Check the data before you run it again."
         }
     }
 

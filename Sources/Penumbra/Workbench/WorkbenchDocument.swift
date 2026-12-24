@@ -101,6 +101,14 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
     /// was dropped, so it opened as plain text. The host shows this and offers "Enable anyway"
     /// (a reload with ``LargeFilePolicy/disabled``).
     public var largeFileNotice: LargeFileNotice?
+    /// The restored tab's file is on disk but could not be read (permissions, an unreachable volume,
+    /// undecodable bytes), so the buffer is not the file's text. Saving over that file is refused with
+    /// ``DocumentWriteError/contentNotLoaded``; saving under another name is not. Whoever installs
+    /// the file's text later clears it.
+    public var isContentUnavailable = false
+    /// One save at a time, whichever editor it is written from: two of them racing could leave the
+    /// older text on disk with the document marked clean.
+    private let saveLock = DocumentWriteLock()
     /// The language that language services, indexing and semantic highlighting should see: nil
     /// for a degraded large file (it is plain text there), else ``languageIdentifier``.
     public var intelligenceLanguageIdentifier: String? {
@@ -333,16 +341,32 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
     /// File-backed documents must pass the live ``TextView`` (or still-unconsumed ``pendingState``).
     /// Never writes ``text`` when ``isFileBacked`` is true.
     ///
-    /// Does **not** compact. When `textView` is provided, compact happens inside ``TextView/write(to:options:progress:)``.
+    /// Does **not** compact. When `textView` is provided, compact happens inside ``TextView/write(to:options:beforeCommit:progress:)``.
+    ///
+    /// Saves of one document run one after the other. When the document is given another file while
+    /// its own is being written (a rename in the Explorer), it keeps the new one and stays modified.
+    ///
+    /// `beforeCommit` runs off the main actor just before the file is replaced; see
+    /// ``DocumentWriteCommitCheck``.
     @MainActor
     public func save(
         from textView: TextView? = nil,
         to url: URL? = nil,
         options: DocumentWriteOptions = .init(),
+        beforeCommit: DocumentWriteCommitCheck? = nil,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async throws -> DocumentWriteResult {
-        guard let dest = url ?? self.url else {
+        let savesInPlace = url == nil || url == self.url
+        try await saveLock.acquire()
+        defer { saveLock.release() }
+        // After the wait: an earlier save or a rename may have moved the document.
+        let urlAtStart = self.url
+        guard let dest = savesInPlace ? urlAtStart : url else {
             throw DocumentWriteError.noDestination
+        }
+        if isContentUnavailable, dest.standardizedFileURL == urlAtStart?.standardizedFileURL,
+           FileManager.default.fileExists(atPath: dest.path) {
+            throw DocumentWriteError.contentNotLoaded
         }
         // Encoding options left at their defaults write the file in the encoding it was opened in.
         var options = options
@@ -373,7 +397,7 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
                 options = options.withoutSaveTransforms()
             }
             let identity = textView.stringViewObjectIdentifier
-            result = try await textView.write(to: dest, options: options, progress: progress)
+            result = try await textView.write(to: dest, options: options, beforeCommit: beforeCommit, progress: progress)
             if textView.stringViewObjectIdentifier == identity {
                 isDirty = !result.generationMatched || result.savedTextDiffersFromBuffer
                 refreshRangeReader(from: textView.pieceTreeContentSnapshot() ?? pendingState?.stringView.contentSnapshot())
@@ -388,6 +412,7 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
                 buffer,
                 to: dest,
                 options: options,
+                beforeCommit: beforeCommit,
                 progress: progress
             )
             let currentBuffer = self.pendingState?.stringView
@@ -413,7 +438,9 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
                 )
                 : savedText
             options = options.withoutSaveTransforms()
-            result = try await writeSource(.contiguous(writtenText), to: dest, options: options, progress: progress)
+            result = try await writeSource(
+                .contiguous(writtenText), to: dest, options: options, beforeCommit: beforeCommit, progress: progress
+            )
             result.generationMatched = contentGeneration == documentGeneration
                 && pendingState == nil
                 && text.utf8.elementsEqual(savedText.utf8)
@@ -426,13 +453,19 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         } else {
             throw DocumentWriteError.bufferUnavailable
         }
-        self.url = dest
+        isContentUnavailable = false
         // The file is now in the encoding it was written in (a new file that took the project's
         // charset, or an explicit Save with Encoding).
         if contentKind == .text,
            let written = TextFileEncoding.all.first(where: { $0.encoding == options.encoding && $0.byteOrderMark == options.byteOrderMark }) {
             encoding = written
         }
+        if savesInPlace, self.url != urlAtStart {
+            // Renamed or detached during the write. What was just written is not that file.
+            isDirty = true
+            return result
+        }
+        self.url = dest
         displayName = dest.lastPathComponent
         if contentKind == .text {
             languageIdentifier = LanguageIdentifier.identifier(for: dest)
@@ -523,6 +556,7 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         _ stringView: StringView,
         to dest: URL,
         options: DocumentWriteOptions,
+        beforeCommit: DocumentWriteCommitCheck?,
         progress: (@Sendable (Int64, Int64) -> Void)?
     ) async throws -> DocumentWriteResult {
         let integrity = stringView.documentTextIntegrity()
@@ -535,7 +569,9 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         } else {
             source = .contiguous(stringView.string as String)
         }
-        return try await writeSource(source, to: dest, options: options, integrity: integrity, progress: progress)
+        return try await writeSource(
+            source, to: dest, options: options, integrity: integrity, beforeCommit: beforeCommit, progress: progress
+        )
     }
 
     private func writeSource(
@@ -543,6 +579,7 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         to dest: URL,
         options: DocumentWriteOptions,
         integrity: DocumentTextIntegrity = .clean,
+        beforeCommit: DocumentWriteCommitCheck?,
         progress: (@Sendable (Int64, Int64) -> Void)?
     ) async throws -> DocumentWriteResult {
         let footer = try await DocumentWriter.writeCooperatively(
@@ -550,6 +587,7 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
             to: dest,
             options: options,
             integrity: integrity,
+            beforeCommit: beforeCommit,
             progress: progress
         )
         return DocumentWriteResult(

@@ -50,14 +50,40 @@ public struct SQLiteOpenOptions: Equatable, Sendable {
 final class SQLiteHandle: @unchecked Sendable {
     private let lock = NSLock()
     private var pointer: OpaquePointer?
+    private var isWorking = false
+    private var isCancelRequested = false
+    private var isClosing = false
 
-    init(_ pointer: OpaquePointer) { self.pointer = pointer }
+    /// `sqlite3_interrupt` is forgotten when it arrives before the statement's first step, so a
+    /// request is also kept here, and the engine asks for it every few thousand instructions.
+    init(_ pointer: OpaquePointer) {
+        self.pointer = pointer
+        sqlite3_progress_handler(pointer, 4_000, { context in
+            guard let context else { return 0 }
+            return Unmanaged<SQLiteHandle>.fromOpaque(context).takeUnretainedValue().shouldStop ? 1 : 0
+        }, Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    private var shouldStop: Bool { lock.withLock { isCancelRequested || isClosing } }
+
+    /// Around the work a cancel is meant for. A request made with nothing running is dropped.
+    func beginWork() { lock.withLock { isWorking = true; isCancelRequested = false } }
+    func endWork() { lock.withLock { isWorking = false; isCancelRequested = false } }
+
+    /// From now on every statement stops, including one that has not started.
+    func beginClosing() {
+        lock.withLock {
+            isClosing = true
+            if let pointer { sqlite3_interrupt(pointer) }
+        }
+    }
 
     /// The open handle. Only call on the owning session's executor.
     var raw: OpaquePointer? { lock.withLock { pointer } }
 
     func interrupt() {
         lock.withLock {
+            isCancelRequested = isWorking
             if let pointer { sqlite3_interrupt(pointer) }
         }
     }
@@ -301,7 +327,8 @@ public actor SQLiteSession {
             throw DatabaseError.executionFailed("Query is empty")
         }
         isRunning = true
-        defer { isRunning = false }
+        handle.beginWork()
+        defer { isRunning = false; handle.endWork() }
         let wrapped = readOnly || executeOptions.forceReadOnly
         let start = ContinuousClock.now
         // On a writable connection, a read-only call turns on the engine's own write block for
@@ -568,7 +595,8 @@ public actor SQLiteSession {
         let nested = transaction.isOpen
         let savepoint = "umbra_submit"
         isRunning = true
-        defer { isRunning = false; updateTransactionState() }
+        handle.beginWork()
+        defer { isRunning = false; handle.endWork(); updateTransactionState() }
         try Task.checkCancellation()
         _ = try await run(nested ? "SAVEPOINT \(savepoint)" : "BEGIN IMMEDIATE", parameters: [])
         var result = SQLMutationResult(rowsAffected: 0, leftTransactionOpen: nested, insertedRowIDs: [:])
@@ -599,6 +627,7 @@ public actor SQLiteSession {
             try Task.checkCancellation()
             _ = try await run(nested ? "RELEASE \(savepoint)" : "COMMIT", parameters: [])
         } catch {
+            handle.endWork()  // the cancel was for the batch, not for undoing it
             if nested {
                 _ = try? await run("ROLLBACK TO \(savepoint)", parameters: [])
                 _ = try? await run("RELEASE \(savepoint)", parameters: [])
@@ -668,10 +697,16 @@ public actor SQLiteSession {
         return 0
     }
 
-    public func close() async {
+    /// Stops the running statement and closes. `nonisolated` for the same reason as
+    /// `cancelRunning`: the statement to stop is holding the session's queue.
+    public nonisolated func close() async {
+        handle.beginClosing()
+        await finishClosing()
+    }
+
+    private func finishClosing() {
         guard !isClosed else { return }
         isClosed = true
-        handle.interrupt()
         handle.close()
     }
 

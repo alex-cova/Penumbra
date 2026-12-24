@@ -13,7 +13,9 @@ import NIOPosix
 ///   behave (audit F-01); a second statement is refused while one runs;
 /// - read-only is enforced by the server: each statement of a read-only session runs inside
 ///   `START TRANSACTION READ ONLY … ROLLBACK`, and the session default is read-only too;
-/// - cancel runs `KILL QUERY <id>` on a second connection.
+/// - cancel runs `KILL QUERY <id>` on a second connection, and drops this one when the server
+///   cannot be reached;
+/// - a connection that ends by itself stays ended (`isConnectionLost`).
 ///
 /// What differs, and is true of this driver rather than of the design:
 /// - MySQL sends rows without cursor demand. The client pauses NIO socket reads at a high
@@ -38,9 +40,21 @@ public actor MySQLSession {
     private let connection: MySQLConnection
     private let logger: Logger
     private var cancelConnection: MySQLConnection?
-    private var isRunning = false
+    private var runningStatement: UUID?
+    private var runningWait: AbandonableWait?
+    /// The statement has ended but a cancel for it is still on its way to the server. The next
+    /// one waits, or it could be the one that is cancelled.
+    private var isSettling = false
+    private var isRunning: Bool { runningStatement != nil || isSettling }
+    private var cancelDelivery: Task<Void, Never>?
     private var cancelRequested = false
     private var isClosed = false
+    /// The connection ended without `close()`. Everything after that is refused.
+    public private(set) var isConnectionLost = false
+    /// How long a cancel may take to reach the server before the connection is given up.
+    private var cancelDeliveryLimit: Duration = .seconds(5)
+
+    func setCancelDeliveryLimit(_ limit: Duration) { cancelDeliveryLimit = limit }
 
     private init(
         connection: MySQLConnection, login: SQLLogin, readOnly: Bool, logger: Logger,
@@ -110,12 +124,16 @@ public actor MySQLSession {
             if readOnly {
                 _ = try await collect(connection, "SET SESSION TRANSACTION READ ONLY")
             }
-            return MySQLSession(
+            let session = MySQLSession(
                 connection: connection, login: login, readOnly: readOnly, logger: logger,
                 connectionID: Int(id), serverInfo: info, capabilities: capabilities,
                 currentDatabase: facts[4].rawText ?? "", currentUser: facts[5].rawText ?? login.username,
                 isEncrypted: encrypted
             )
+            connection.channel.closeFuture.whenComplete { [weak session] _ in
+                Task { await session?.connectionDidClose() }
+            }
+            return session
         } catch {
             try? await connection.close().get()
             throw map(error)
@@ -146,16 +164,20 @@ public actor MySQLSession {
         }
         let useTLS = login.useTLS || login.requireTLS
         do {
-            return try await MySQLConnection.connect(
-                to: address,
-                username: login.username,
-                database: login.handshakeDatabase,
-                password: login.password.isEmpty ? nil : login.password,
-                tlsConfiguration: useTLS ? .makeClientConfiguration() : nil,
-                serverHostname: useTLS && login.unixSocketPath == nil && !Self.isIPAddress(login.host) ? login.host : nil,
-                logger: logger,
-                on: NIOSingletons.posixEventLoopGroup.next()
-            ).get()
+            return try await AbandonableWait.run(limit: .seconds(60)) {
+                try await MySQLConnection.connect(
+                    to: address,
+                    username: login.username,
+                    database: login.handshakeDatabase,
+                    password: login.password.isEmpty ? nil : login.password,
+                    tlsConfiguration: useTLS ? .makeClientConfiguration() : nil,
+                    serverHostname: useTLS && login.unixSocketPath == nil && !Self.isIPAddress(login.host) ? login.host : nil,
+                    logger: logger,
+                    on: NIOSingletons.posixEventLoopGroup.next()
+                ).get()
+            } discard: { late in
+                try? await late.close().get()
+            }
         } catch {
             throw map(error)
         }
@@ -173,6 +195,7 @@ public actor MySQLSession {
         _ sql: String, parameters: [DatabaseValue] = [], into store: ResultStore, options: ExecuteOptions = ExecuteOptions()
     ) async throws -> ExecutionSummary {
         guard !isClosed else { throw DatabaseError.notConnected }
+        guard !isGone else { markLost(); throw DatabaseError.connectionLost }
         guard !isRunning else {
             throw DatabaseError.executionFailed("A statement is already running on this connection.")
         }
@@ -188,45 +211,24 @@ public actor MySQLSession {
             default: throw DatabaseError.executionFailed("Unsupported MySQL parameter type.")
             }
         }
-        isRunning = true
-        cancelRequested = false
-        defer { isRunning = false }
+        // After a deadlock the server has no transaction any more, so what follows would commit
+        // on its own.
+        if transaction == .aborted, SQLShaping.firstKeyword(in: trimmed) != "ROLLBACK" { throw Self.abortedTransaction }
 
         let start = ContinuousClock.now
-        let wrapped = readOnly || options.forceReadOnly
-        let wasInsideTransaction = transaction.isOpen
-
+        let statementID = UUID()
+        let isWrapped = (readOnly || options.forceReadOnly) && !transaction.isOpen
         return try await withTaskCancellationHandler {
             do {
-                if wrapped, !wasInsideTransaction {
-                    _ = try await Self.collect(connection, "START TRANSACTION READ ONLY")
+                return try await exclusively(statementID) {
+                    try await self.execute(
+                        trimmed, bindings: bindings, into: store, isWrapped: isWrapped,
+                        collectNotices: options.collectNotices, start: start
+                    )
                 }
-                let result = try await run(trimmed, bindings: bindings, into: store)
-                var summary = result.summary
-                if options.collectNotices, result.warningCount != 0, !cancelRequested, !summary.limitReached,
-                   Self.canCollectNotices(after: trimmed) {
-                    // SHOW WARNINGS must run on this connection before the read-only rollback.
-                    if let warnings = try? await Self.collect(connection, "SHOW WARNINGS LIMIT 100") {
-                        summary.notices = warnings.compactMap { row in
-                            guard row.count == 3, let level = row[0].rawText, let code = row[1].rawText,
-                                  let message = row[2].rawText else { return nil }
-                            return DatabaseNotice(level: level, code: code, message: message)
-                        }
-                    }
-                }
-                summary.duration = ContinuousClock.now - start
-                summary.wasCancelled = cancelRequested
-                if wrapped, !wasInsideTransaction {
-                    await rollbackQuietly()
-                } else {
-                    updateTransactionState(afterSuccessful: trimmed, summary: &summary)
-                }
-                return summary
             } catch {
-                if wrapped, !wasInsideTransaction {
-                    await rollbackQuietly()
-                } else if transaction.isOpen {
-                    transaction = .aborted
+                if isConnectionLost, ["COMMIT", "END"].contains(SQLShaping.firstKeyword(in: trimmed) ?? "") {
+                    throw DatabaseError.commitUnconfirmed
                 }
                 if cancelRequested || error is CancellationError {
                     var summary = ExecutionSummary()
@@ -239,8 +241,88 @@ public actor MySQLSession {
                 throw Self.map(error)
             }
         } onCancel: {
-            Task { await self.cancelRunning() }
+            Task { await self.cancelRunning(markRequested: true, statementID: statementID) }
         }
+    }
+
+    private func execute(
+        _ sql: String, bindings: [MySQLData], into store: ResultStore, isWrapped: Bool, collectNotices: Bool,
+        start: ContinuousClock.Instant
+    ) async throws -> ExecutionSummary {
+        do {
+            if isWrapped { _ = try await Self.collect(connection, "START TRANSACTION READ ONLY") }
+            let result = try await run(sql, bindings: bindings, into: store)
+            var summary = result.summary
+            if collectNotices, result.warningCount != 0, !cancelRequested, !summary.limitReached,
+               Self.canCollectNotices(after: sql) {
+                // SHOW WARNINGS must run on this connection before the read-only rollback.
+                if let warnings = try? await Self.collect(connection, "SHOW WARNINGS LIMIT 100") {
+                    summary.notices = warnings.compactMap { row in
+                        guard row.count == 3, let level = row[0].rawText, let code = row[1].rawText,
+                              let message = row[2].rawText else { return nil }
+                        return DatabaseNotice(level: level, code: code, message: message)
+                    }
+                }
+            }
+            summary.duration = ContinuousClock.now - start
+            summary.wasCancelled = cancelRequested
+            if isWrapped {
+                await rollbackQuietly()
+            } else {
+                updateTransactionState(afterSuccessful: sql, summary: &summary)
+            }
+            return summary
+        } catch {
+            if isWrapped {
+                await rollbackQuietly()
+            } else if transaction.isOpen, Self.endsTransaction(error) {
+                transaction = .aborted
+            }
+            throw error
+        }
+    }
+
+    private static let abortedTransaction = DatabaseError.executionFailed(
+        "The server rolled this transaction back after a deadlock. Roll back to continue."
+    )
+
+    /// A failed statement is undone alone and the transaction goes on. Only a deadlock takes the
+    /// whole transaction with it.
+    private static func endsTransaction(_ error: any Error) -> Bool {
+        guard case .server(let packet)? = error as? MySQLError else { return false }
+        return packet.errorCode == .LOCK_DEADLOCK
+    }
+
+    /// Errors with which the server ends the session: shutdown, `KILL`, and the idle timeout.
+    private static func endsConnection(_ error: any Error) -> Bool {
+        guard case .server(let packet)? = error as? MySQLError else { return false }
+        return [1053, 1927, 4031].contains(packet.errorCode.rawValue)
+    }
+
+    /// Runs driver work as the session's one running statement: it can be cancelled, and it ends
+    /// when the connection does.
+    private func exclusively<T: Sendable>(
+        _ statement: UUID, _ body: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let wait = AbandonableWait()
+        runningStatement = statement
+        runningWait = wait
+        cancelRequested = false
+        let result: Result<T, any Error>
+        do {
+            result = .success(try await wait.value(of: Task { try await body() }))
+        } catch {
+            if isGone || Self.endsConnection(error) { markLost() }
+            result = .failure(error)
+        }
+        runningStatement = nil
+        runningWait = nil
+        if let cancelDelivery {
+            isSettling = true
+            await cancelDelivery.value
+            isSettling = false
+        }
+        return try result.get()
     }
 
     private static func canCollectNotices(after sql: String) -> Bool {
@@ -427,7 +509,14 @@ public actor MySQLSession {
     }
 
     public func commit() async throws {
-        try await simple("COMMIT")
+        guard transaction != .aborted else { throw Self.abortedTransaction }
+        let wasLost = isGone
+        do {
+            try await simple("COMMIT")
+        } catch {
+            if isConnectionLost, !wasLost { throw DatabaseError.commitUnconfirmed }
+            throw error
+        }
         transaction = .none
     }
 
@@ -438,9 +527,11 @@ public actor MySQLSession {
 
     private func simple(_ statement: String) async throws {
         guard !isClosed else { throw DatabaseError.notConnected }
+        guard !isGone else { markLost(); throw DatabaseError.connectionLost }
         guard !isRunning else { throw DatabaseError.executionFailed("A statement is running; cancel it first.") }
+        let connection = connection
         do {
-            _ = try await Self.collect(connection, statement)
+            try await exclusively(UUID()) { _ = try await Self.collect(connection, statement) }
         } catch {
             throw Self.map(error)
         }
@@ -483,27 +574,109 @@ public actor MySQLSession {
         }
     }
 
+    // MARK: - Losing the connection
+
+    private var isGone: Bool { isConnectionLost || connection.isClosed }
+
+    private func markLost() {
+        isConnectionLost = true
+        if transaction.isOpen { transaction = .lost }
+    }
+
+    /// The socket closed. The driver normally fails the running statement with the server's
+    /// reason; if it does not, the wait ends here.
+    private func connectionDidClose() async {
+        guard !isClosed else { return }
+        markLost()
+        guard let wait = runningWait else { return }
+        try? await Task.sleep(for: .milliseconds(250))
+        wait.abandon(DatabaseError.connectionLost)
+    }
+
+    /// Ends a connection the server can no longer be reached through.
+    private func dropConnection() {
+        guard !isClosed, !isConnectionLost else { return }
+        markLost()
+        let connection = connection, wait = runningWait
+        Task {
+            try? await connection.close().get()
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            wait?.abandon(DatabaseError.connectionLost)
+        }
+    }
+
     // MARK: - Cancelling and closing
 
     public func cancelRunning() async {
         await cancelRunning(markRequested: true)
     }
 
-    private func cancelRunning(markRequested: Bool) async {
-        guard isRunning else { return }
+    private func cancelRunning(markRequested: Bool, statementID: UUID? = nil) async {
+        guard let running = runningStatement, !isClosed, statementID == nil || statementID == running else { return }
         if markRequested { cancelRequested = true }
+        if let cancelDelivery { return await cancelDelivery.value }
+        let delivery = Task { await self.deliverCancel(to: running) }
+        cancelDelivery = delivery
+        await delivery.value
+    }
+
+    private func deliverCancel(to statement: UUID) async {
+        defer { cancelDelivery = nil }
         do {
-            let helper = try await cancelHelper()
-            _ = try await Self.collect(helper, "KILL QUERY \(connectionID)")
+            try await AbandonableWait.run(limit: cancelDeliveryLimit) { try await self.sendCancel(statement) }
         } catch {
-            try? await cancelConnection?.close().get()
+            // The helper may have gone stale; drop it so the next cancel reconnects.
+            let helper = cancelConnection
             cancelConnection = nil
+            Task { try? await helper?.close().get() }
+            // A server that answered (too many connections, say) is alive, and so is the statement.
+            // One that cannot be reached will never end it, and the user asked for it to end.
+            guard cancelRequested, runningStatement == statement, !(Self.map(error) is DatabaseServerError) else { return }
+            dropConnection()
+            return
         }
+        guard cancelRequested, runningStatement == statement else { return }
+        Task { await self.dropConnectionIfServerIsDone(with: statement) }
+    }
+
+    /// After a delivered cancel: when the server says it is not running anything for this session
+    /// while the statement here still waits, the answer was lost on the way (a new network, a
+    /// restarted tunnel) and will not come.
+    private func dropConnectionIfServerIsDone(with statement: UUID) async {
+        var idleAnswers = 0
+        while idleAnswers < 2 {
+            try? await Task.sleep(for: cancelDeliveryLimit / 2)
+            guard runningStatement == statement, !isClosed, !isConnectionLost else { return }
+            let isBusy = try? await AbandonableWait.run(limit: cancelDeliveryLimit) { try await self.serverIsBusy() }
+            idleAnswers = isBusy == false ? idleAnswers + 1 : 0
+        }
+        guard runningStatement == statement else { return }
+        dropConnection()
+    }
+
+    private func sendCancel(_ statement: UUID) async throws {
+        let helper = try await cancelHelper()
+        guard !isClosed, runningStatement == statement else { return }
+        _ = try await Self.collect(helper, "KILL QUERY \(connectionID)")
+    }
+
+    private func serverIsBusy() async throws -> Bool {
+        let rows = try await Self.collect(
+            try await cancelHelper(),
+            "SELECT 1 FROM information_schema.processlist WHERE id = \(connectionID) AND command <> 'Sleep'"
+        )
+        return !rows.isEmpty
     }
 
     private func cancelHelper() async throws -> MySQLConnection {
         if let cancelConnection, !cancelConnection.isClosed { return cancelConnection }
         let helper = try await Self.openConnection(login: login, logger: logger)
+        if isClosed {
+            try? await helper.close().get()
+            throw DatabaseError.notConnected
+        }
         cancelConnection = helper
         return helper
     }
@@ -532,7 +705,7 @@ public actor MySQLSession {
         case .invalidSyntax(let message):
             return DatabaseServerError(message: message, code: "42000")
         case .closed:
-            return DatabaseError.executionFailed("The connection is closed.")
+            return DatabaseError.connectionLost
         default:
             return DatabaseError.executionFailed(error.message)
         }

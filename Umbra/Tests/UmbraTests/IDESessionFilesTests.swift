@@ -381,4 +381,51 @@ final class IDESessionFilesTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertNil(files.loadApp()?.preferences)
     }
+
+    // MARK: - Damage
+
+    func testADamagedWindowsFileIsKeptBeforeItIsReplaced() throws {
+        try Data("[{ broken".utf8).write(to: files.windowsURL)
+        files.report = { _, _ in }
+        let id = UUID()
+        try files.upsertWindow(window(id, width: 10))
+        XCTAssertEqual(files.loadWindows().map(\.windowID), [id])
+        let copy = directory.appendingPathComponent("windows.damaged.json")
+        XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "[{ broken")
+    }
+
+    func testOneUnreadableWindowDoesNotCostTheOthers() throws {
+        let first = UUID(), second = UUID()
+        try files.saveWindows([window(first, width: 1), window(second, width: 2)])
+        var entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: files.windowsURL)) as? [[String: Any]])
+        entries[0]["terminalHeight"] = "not a number"
+        let damaged = try JSONSerialization.data(withJSONObject: entries)
+        try damaged.write(to: files.windowsURL)
+        files.report = { _, _ in }
+
+        XCTAssertEqual(files.loadWindows().map(\.windowID), [second])
+        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent("windows.damaged.json")), damaged)
+        XCTAssertEqual(files.loadWindows().map(\.windowID), [second])
+        XCTAssertFalse(exists(directory.appendingPathComponent("windows.damaged-2.json")), "one copy per damage")
+    }
+
+    func testADamagedAppFileIsKept() throws {
+        try Data("{ broken".utf8).write(to: files.appURL)
+        files.report = { _, _ in }
+        XCTAssertNil(files.loadApp())
+        try files.saveApp(IDEAppSessionRecord())
+        XCTAssertEqual(
+            try String(contentsOf: directory.appendingPathComponent("app.damaged.json"), encoding: .utf8), "{ broken"
+        )
+    }
+
+    func testAWindowsFileThatCannotBeReadIsNotReplaced() throws {
+        try XCTSkipIf(geteuid() == 0, "root reads everything")
+        let first = UUID()
+        try files.saveWindows([window(first, width: 1)])
+        XCTAssertEqual(chmod(files.windowsURL.path, 0), 0)
+        XCTAssertThrowsError(try files.upsertWindow(window(UUID(), width: 2)))
+        XCTAssertEqual(chmod(files.windowsURL.path, 0o600), 0)
+        XCTAssertEqual(files.loadWindows().map(\.windowID), [first])
+    }
 }

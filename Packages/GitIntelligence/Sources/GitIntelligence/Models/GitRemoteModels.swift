@@ -149,7 +149,8 @@ public enum GitPreserveOutcome: Sendable, Equatable {
     case completed
     /// The changes were put back and some files now have conflicts. Git kept the stash.
     case restoredWithConflicts
-    /// The operation worked but the changes could not be applied; they are still in the stash.
+    /// The changes are still in the stash: they could not be applied, or the operation stopped on
+    /// conflicts that have to be resolved first.
     case keptInStash
 }
 

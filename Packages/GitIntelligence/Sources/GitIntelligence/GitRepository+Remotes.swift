@@ -73,8 +73,52 @@ extension GitRepository {
 
     /// Updates the current branch from its upstream. `autostash` saves and restores uncommitted
     /// changes around a merge or rebase; a fast-forward needs neither.
+    ///
+    /// Cancelling the calling task stops the download. Once that is done the merge or rebase runs to its
+    /// end: git stopped half way leaves the branch in the middle of a merge, with the autostashed changes
+    /// in neither the working tree nor the stash list.
     @discardableResult
     public func pull(strategy: GitPullStrategy, autostash: Bool = false, onProgress: GitProgressHandler? = nil) async throws -> String {
+        // With no upstream or no commit yet there is nothing to integrate in a second step; git's own
+        // command handles both, and says what is missing.
+        guard (try? await readOnly(["rev-parse", "-q", "--verify", "@{u}"])) != nil, await hasCommits() else {
+            return try await pullInOneStep(strategy: strategy, autostash: autostash, onProgress: onProgress)
+        }
+        _ = try await mutate(["fetch", "--progress"], network: true, onProgress: onProgress)
+        try Task.checkCancellation()
+
+        var args: [String]
+        switch strategy {
+        case .fastForwardOnly: args = ["merge", "--ff-only"]
+        case .merge:
+            args = ["merge", "--no-edit"]
+            // `git pull` reads this setting and `git merge` does not.
+            switch await config("pull.ff") {
+            case "only": args.append("--ff-only")
+            case "false": args.append("--no-ff")
+            default: break
+            }
+        case .rebase: args = ["rebase"]
+        }
+        if autostash { args.append("--autostash") }
+        // What the fetch marked for merging, which is what `git pull` merges; a rebase without an argument
+        // takes the upstream and its fork point, as `git pull --rebase` does.
+        if strategy != .rebase { args.append("FETCH_HEAD") }
+        let integration = args
+        return try await uncancellable {
+            report(try await mutate(integration, network: true, extraEnvironment: ["GIT_EDITOR": "true"], onProgress: onProgress))
+        }
+    }
+
+    /// Runs `body` to its end even when the calling task is cancelled: for the steps git must not be
+    /// stopped in the middle of.
+    func uncancellable<T: Sendable>(_ body: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await Task { try await body() }.value
+    }
+
+    private func pullInOneStep(
+        strategy: GitPullStrategy, autostash: Bool, onProgress: GitProgressHandler?
+    ) async throws -> String {
         var args = ["pull", "--progress"]
         switch strategy {
         case .fastForwardOnly: args.append("--ff-only")

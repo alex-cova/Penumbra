@@ -262,6 +262,84 @@ final class IDELanguageServerHostTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(members.contains("height"), "the server never saw the buffer; its outline was \(members)")
     }
 
+    // MARK: Launches that something overtook
+
+    func testACrashedServerDoesNotComeBackInTheNextProject() async throws {
+        let marker = root.appendingPathComponent("launches")
+        let host = IDELanguageServerHost(trustDirectory: root)
+        host.restartDelay = { _ in .milliseconds(150) }
+        let definition = crashingServer(marker: marker)
+        host.trust(definition, root: root)
+        await host.start(definition, connection: LSPConnectionBox(), root: root)
+        try await wait { host.nativeFallbacks == 1 }
+
+        host.projectDidChange(root: nil, connections: [:])
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(launchCount(marker), 1, "the previous project's server started again")
+        XCTAssertEqual(host.statuses, [])
+        host.stop()
+    }
+
+    func testAServerTurnedOffWhileItIsBeingFoundDoesNotStart() async throws {
+        let marker = root.appendingPathComponent("launches")
+        let box = LSPConnectionBox()
+        let host = IDELanguageServerHost(trustDirectory: root)
+        var definition = crashingServer(marker: marker)
+        definition.discover = { _ in
+            try? await Task.sleep(for: .milliseconds(200))
+            return IDEServerExecutable(url: URL(fileURLWithPath: "/bin/sh"))
+        }
+        host.trust(definition, root: root)
+        let launch = Task { await host.start(definition, connection: box, root: root) }
+        try await wait { host.statuses.first?.phase == .starting }
+        host.stop(definition, connection: box)
+        await launch.value
+
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(launchCount(marker), 0)
+        XCTAssertEqual(host.statuses, [], "the row in Settings says it is off")
+        host.stop()
+    }
+
+    func testAServerStoppedDuringTheRestartDelayStaysStopped() async throws {
+        let marker = root.appendingPathComponent("launches")
+        let box = LSPConnectionBox()
+        let host = IDELanguageServerHost(trustDirectory: root)
+        host.restartDelay = { _ in .milliseconds(150) }
+        let definition = crashingServer(marker: marker)
+        host.trust(definition, root: root)
+        await host.start(definition, connection: box, root: root)
+        try await wait { host.nativeFallbacks == 1 }
+
+        host.stop(definition, connection: box)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(launchCount(marker), 1)
+        host.stop()
+    }
+
+    /// A server that never answers `initialize` used to take completion, hover and the rest from the
+    /// native tier, and each request then waited for it.
+    func testAServerThatNeverAnswersLeavesTheNativeTierInFront() async throws {
+        let marker = root.appendingPathComponent("launches")
+        let box = LSPConnectionBox()
+        let host = IDELanguageServerHost(trustDirectory: root)
+        var definition = crashingServer(marker: marker)
+        definition.arguments = { _ in ["-c", "echo x >> \(marker.path); sleep 30"] }
+        host.trust(definition, root: root)
+        await host.start(definition, connection: box, root: root)
+        try await wait { self.launchCount(marker) == 1 }
+
+        XCTAssertNil(box.current)
+        XCTAssertEqual(host.statuses.map(\.phase), [.starting])
+        host.stop()
+    }
+
+    private func wait(_ condition: @MainActor () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(4)
+        while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(condition(), "timed out")
+    }
+
     private func crashingServer(marker: URL) -> IDELanguageServerDefinition {
         IDELanguageServerDefinition(
             id: "fake",

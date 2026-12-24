@@ -120,6 +120,9 @@ struct IDEAgentWorktreeStore: Sendable {
 
     private func save(_ records: [IDEAgentWorktreeRecord]) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard (try? IDEDamagedFile.setAsideIfUnreadable(manifestURL) {
+            (try? JSONDecoder().decode([IDEAgentWorktreeRecord].self, from: $0)) != nil
+        }) != nil else { return }
         try? JSONEncoder().encode(records).write(to: manifestURL, options: .atomic)
     }
 }

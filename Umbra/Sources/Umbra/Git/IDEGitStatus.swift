@@ -1236,7 +1236,9 @@ final class IDEGitStatusModel {
                     }
                     reported = try await lane.value
                 }
-                guard !Task.isCancelled else {
+                // Cancel can arrive once an update is past its download, which then finishes
+                // (`GitRepository.pull`): this window says what happened rather than nothing.
+                guard !Task.isCancelled || (network && self.rootURL == rootURL) else {
                     onCancel?()
                     return
                 }

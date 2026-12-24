@@ -61,9 +61,13 @@ enum IDEAgentScheduleFile {
 
     static func load(store: SessionStore, projectRoot: String) -> [IDEAgentSchedule] {
         guard let data = try? Data(contentsOf: url(store: store, projectRoot: projectRoot)) else { return [] }
+        return decode(data) ?? []
+    }
+
+    private static func decode(_ data: Data) -> [IDEAgentSchedule]? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([IDEAgentSchedule].self, from: data)) ?? []
+        return try? decoder.decode([IDEAgentSchedule].self, from: data)
     }
 
     static func save(_ schedules: [IDEAgentSchedule], store: SessionStore, projectRoot: String) {
@@ -73,6 +77,7 @@ enum IDEAgentScheduleFile {
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try IDEDamagedFile.setAsideIfUnreadable(url) { decode($0) != nil }
             try encoder.encode(schedules).write(to: url, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch {

@@ -570,10 +570,15 @@ public final class JavaRunConfigurationStore: @unchecked Sendable {
     private let lock = NSLock()
     private var projects: [String: Entry]
     private var stamp: FileChangeStamp
+    /// The file is there and could not be read. It holds every project's configurations, so it is
+    /// set aside, never written over.
+    private var isDamaged: Bool
 
     public init(storeURL: URL) {
         self.storeURL = storeURL
-        projects = Self.load(storeURL) ?? [:]
+        let loaded = Self.load(storeURL)
+        projects = loaded ?? [:]
+        isDamaged = loaded == nil && FileManager.default.fileExists(atPath: storeURL.path)
         stamp = FileChangeStamp(url: storeURL)
     }
 
@@ -596,9 +601,9 @@ public final class JavaRunConfigurationStore: @unchecked Sendable {
     private func reloadIfChangedOnDisk() {
         guard stamp.hasChanged(at: storeURL) else { return }
         stamp.update(at: storeURL)
-        if let loaded = Self.load(storeURL) {
-            projects = loaded
-        }
+        let loaded = Self.load(storeURL)
+        isDamaged = loaded == nil && FileManager.default.fileExists(atPath: storeURL.path)
+        if let loaded { projects = loaded }
     }
 
     /// The selected configuration: what the last Run used.
@@ -751,10 +756,27 @@ public final class JavaRunConfigurationStore: @unchecked Sendable {
         }
     }
 
+    /// Moves the file to `<name>.damaged.json` beside it, or a numbered name when that is taken.
+    private static func setAside(_ url: URL) -> Bool {
+        let name = url.deletingPathExtension().lastPathComponent + ".damaged"
+        let folder = url.deletingLastPathComponent()
+        var copy = folder.appendingPathComponent(name + ".json")
+        var number = 2
+        while FileManager.default.fileExists(atPath: copy.path) {
+            copy = folder.appendingPathComponent("\(name)-\(number).json")
+            number += 1
+        }
+        return (try? FileManager.default.moveItem(at: url, to: copy)) != nil
+    }
+
     /// Caller must hold `lock`.
     private func persist() {
         guard let data = try? JSONEncoder().encode(File(projects: projects)) else { return }
         try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if isDamaged {
+            guard Self.setAside(storeURL) else { return }
+            isDamaged = false
+        }
         try? data.write(to: storeURL, options: .atomic)
         stamp.update(at: storeURL)
     }

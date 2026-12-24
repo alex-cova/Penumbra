@@ -14,7 +14,11 @@ import PostgresNIO
 /// same connection, in order, and a second statement is refused while one is running.
 ///
 /// Cancellation uses a separate, lazily created connection that calls `pg_cancel_backend(pid)`,
-/// so it is never queued behind the statement it is trying to stop.
+/// so it is never queued behind the statement it is trying to stop. When the server cannot be
+/// reached to cancel, the connection is dropped, which ends the wait and loses the transaction.
+///
+/// A connection that ends by itself (`isConnectionLost`) stays ended: an open transaction becomes
+/// `.lost`, and every later call throws `connectionLost`. The owner makes a new session.
 ///
 /// Read-only: when the session is read-only (or a call passes `forceReadOnly`), each statement
 /// runs as `BEGIN READ ONLY; <statement>; ROLLBACK`. The server refuses writes inside it, including
@@ -36,10 +40,20 @@ public actor PostgresSession {
     private let logger: Logger
     private var cancelConnection: PostgresConnection?
     private var runningStatement: UUID?
-    private var isRunning: Bool { runningStatement != nil }
-    private var isSendingCancel = false
+    private var runningWait: AbandonableWait?
+    /// The statement has ended but a cancel for it is still on its way to the server. The next
+    /// one waits, or it could be the one that is cancelled.
+    private var isSettling = false
+    private var isRunning: Bool { runningStatement != nil || isSettling }
+    private var cancelDelivery: Task<Void, Never>?
     private var cancelRequested = false
     private var isClosed = false
+    /// The connection ended without `close()`. Everything after that is refused.
+    public private(set) var isConnectionLost = false
+    /// How long a cancel may take to reach the server before the connection is given up.
+    private var cancelDeliveryLimit: Duration = .seconds(5)
+
+    func setCancelDeliveryLimit(_ limit: Duration) { cancelDeliveryLimit = limit }
 
     private init(
         connection: PostgresConnection, login: SQLLogin, readOnly: Bool, logger: Logger,
@@ -113,12 +127,16 @@ public actor PostgresSession {
                 // this also covers anything that reaches the connection another way.
                 try await connection.query("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY", logger: logger)
             }
-            return PostgresSession(
+            let session = PostgresSession(
                 connection: connection, login: login, readOnly: readOnly, logger: logger,
                 backendPID: Int(pid), serverInfo: info, capabilities: capabilities,
                 currentDatabase: facts[3].rawText ?? login.handshakeDatabase,
                 currentUser: facts[4].rawText ?? login.username
             )
+            connection.closeFuture.whenComplete { [weak session] _ in
+                Task { await session?.connectionDidClose() }
+            }
+            return session
         } catch {
             try? await connection.close()
             throw Self.map(error)
@@ -159,7 +177,12 @@ public actor PostgresSession {
             )
         }
         do {
-            return try await PostgresConnection.connect(configuration: configuration, id: Self.nextConnectionID(), logger: logger)
+            let options = configuration
+            return try await AbandonableWait.run(limit: .seconds(60)) {
+                try await PostgresConnection.connect(configuration: options, id: Self.nextConnectionID(), logger: logger)
+            } discard: { late in
+                try? await late.close()
+            }
         } catch {
             throw map(error)
         }
@@ -177,6 +200,7 @@ public actor PostgresSession {
         _ sql: String, parameters: [DatabaseValue] = [], into store: ResultStore, options: ExecuteOptions = ExecuteOptions()
     ) async throws -> ExecutionSummary {
         guard !isClosed else { throw DatabaseError.notConnected }
+        guard !isGone else { markLost(); throw DatabaseError.connectionLost }
         guard !isRunning else {
             throw DatabaseError.executionFailed("A statement is already running on this connection.")
         }
@@ -194,31 +218,17 @@ public actor PostgresSession {
             }
         }
         let query = PostgresQuery(unsafeSQL: trimmed, binds: bindings)
-        let statementID = UUID()
-        runningStatement = statementID
-        cancelRequested = false
-        defer { runningStatement = nil }
-
         let start = ContinuousClock.now
-        let wrapped = readOnly || options.forceReadOnly
-        let statementWasInsideTransaction = transaction.isOpen
-
+        let statementID = UUID()
+        let isWrapped = (readOnly || options.forceReadOnly) && !transaction.isOpen
         return try await withTaskCancellationHandler {
             do {
-                if wrapped, !statementWasInsideTransaction {
-                    try await connection.query("BEGIN READ ONLY", logger: logger)
+                return try await exclusively(statementID) {
+                    try await self.execute(query, into: store, isWrapped: isWrapped, start: start)
                 }
-                var summary = try await run(query, into: store)
-                summary.duration = ContinuousClock.now - start
-                summary.wasCancelled = cancelRequested
-                if wrapped, !statementWasInsideTransaction { await rollbackQuietly() }
-                else { updateTransactionState(afterSuccessful: trimmed) }
-                return summary
             } catch {
-                if wrapped, !statementWasInsideTransaction {
-                    await rollbackQuietly()
-                } else if transaction.isOpen {
-                    transaction = .aborted
+                if isConnectionLost, ["COMMIT", "END"].contains(SQLShaping.firstKeyword(in: trimmed) ?? "") {
+                    throw DatabaseError.commitUnconfirmed
                 }
                 if cancelRequested || error is CancellationError {
                     // A cancelled statement is an outcome, not a failure.
@@ -234,6 +244,61 @@ public actor PostgresSession {
         } onCancel: {
             Task { await self.cancelRunning(markRequested: true, statementID: statementID) }
         }
+    }
+
+    private func execute(
+        _ query: PostgresQuery, into store: ResultStore, isWrapped: Bool, start: ContinuousClock.Instant
+    ) async throws -> ExecutionSummary {
+        do {
+            if isWrapped { try await connection.query("BEGIN READ ONLY", logger: logger) }
+            var summary = try await run(query, into: store)
+            summary.duration = ContinuousClock.now - start
+            summary.wasCancelled = cancelRequested
+            if isWrapped { await rollbackQuietly() } else { updateTransactionState(afterSuccessful: query.sql) }
+            return summary
+        } catch {
+            if isWrapped {
+                await rollbackQuietly()
+            } else if transaction.isOpen {
+                // A `COMMIT` the server refuses (a deferred constraint, a serialization failure)
+                // has already rolled the work back.
+                let isCommit = ["COMMIT", "END"].contains(SQLShaping.firstKeyword(in: query.sql) ?? "")
+                transaction = isCommit && Self.map(error) is DatabaseServerError ? .none : .aborted
+            }
+            throw error
+        }
+    }
+
+    /// Runs driver work as the session's one running statement: it can be cancelled, and it ends
+    /// when the connection does.
+    private func exclusively<T: Sendable>(
+        _ statement: UUID, _ body: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let wait = AbandonableWait()
+        runningStatement = statement
+        runningWait = wait
+        cancelRequested = false
+        let result: Result<T, any Error>
+        do {
+            result = .success(try await wait.value(of: Task { try await body() }))
+        } catch {
+            if isGone || Self.endsConnection(error) { markLost() }
+            result = .failure(error)
+        }
+        runningStatement = nil
+        runningWait = nil
+        if let cancelDelivery {
+            isSettling = true
+            await cancelDelivery.value
+            isSettling = false
+        }
+        return try result.get()
+    }
+
+    /// Errors with which PostgreSQL ends the session: shutdown, crash, and the idle timeouts.
+    private static func endsConnection(_ error: any Error) -> Bool {
+        guard let code = (map(error) as? DatabaseServerError)?.code else { return false }
+        return ["57P01", "57P02", "57P03", "57P04", "57P05", "25P03", "25P04"].contains(code)
     }
 
     private func run(_ query: PostgresQuery, into store: ResultStore) async throws -> ExecutionSummary {
@@ -378,7 +443,18 @@ public actor PostgresSession {
     }
 
     public func commit() async throws {
-        try await simple("COMMIT")
+        // The server answers `COMMIT` of a failed transaction with a rollback, and no error.
+        guard transaction != .aborted else {
+            throw DatabaseError.executionFailed("A statement in this transaction failed, so it can only be rolled back.")
+        }
+        let wasLost = isGone
+        do {
+            try await simple("COMMIT")
+        } catch {
+            if isConnectionLost, !wasLost { throw DatabaseError.commitUnconfirmed }
+            if error is DatabaseServerError, !isConnectionLost { transaction = .none }
+            throw error
+        }
         transaction = .none
     }
 
@@ -389,11 +465,15 @@ public actor PostgresSession {
 
     private func simple(_ statement: String) async throws {
         guard !isClosed else { throw DatabaseError.notConnected }
+        guard !isGone else { markLost(); throw DatabaseError.connectionLost }
         guard !isRunning else {
             throw DatabaseError.executionFailed("A statement is running; cancel it first.")
         }
+        let connection = connection, logger = logger
         do {
-            try await connection.query(PostgresQuery(unsafeSQL: statement), logger: logger)
+            try await exclusively(UUID()) {
+                _ = try await connection.query(PostgresQuery(unsafeSQL: statement), logger: logger).get()
+            }
         } catch {
             throw Self.map(error)
         }
@@ -423,6 +503,39 @@ public actor PostgresSession {
         }
     }
 
+    // MARK: - Losing the connection
+
+    private var isGone: Bool { isConnectionLost || connection.isClosed }
+
+    private func markLost() {
+        isConnectionLost = true
+        if transaction.isOpen { transaction = .lost }
+    }
+
+    /// The socket closed. The driver normally fails the running statement with the server's
+    /// reason; if it does not, the wait ends here.
+    private func connectionDidClose() async {
+        guard !isClosed else { return }
+        markLost()
+        guard let wait = runningWait else { return }
+        try? await Task.sleep(for: .milliseconds(250))
+        wait.abandon(DatabaseError.connectionLost)
+    }
+
+    /// Ends a connection the server can no longer be reached through.
+    private func dropConnection() {
+        guard !isClosed, !isConnectionLost else { return }
+        markLost()
+        let connection = connection, wait = runningWait
+        Task {
+            try? await connection.close()
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            wait?.abandon(DatabaseError.connectionLost)
+        }
+    }
+
     // MARK: - Cancelling and closing
 
     /// Asks the server to stop the running statement. Returns once the request has been sent,
@@ -434,21 +547,63 @@ public actor PostgresSession {
     private func cancelRunning(markRequested: Bool, statementID: UUID? = nil) async {
         guard let running = runningStatement, !isClosed, statementID == nil || statementID == running else { return }
         if markRequested { cancelRequested = true }
-        guard !isSendingCancel else { return }
-        isSendingCancel = true
-        defer { isSendingCancel = false }
+        if let cancelDelivery { return await cancelDelivery.value }
+        let delivery = Task { await self.deliverCancel(to: running) }
+        cancelDelivery = delivery
+        await delivery.value
+    }
+
+    private func deliverCancel(to statement: UUID) async {
+        defer { cancelDelivery = nil }
         do {
-            let helper = try await cancelHelper()
-            guard !isClosed, runningStatement == running else { return }
-            _ = try await helper.query(
-                PostgresQuery(unsafeSQL: "SELECT pg_cancel_backend(\(backendPID))"), logger: logger
-            )
-            .get()
+            try await AbandonableWait.run(limit: cancelDeliveryLimit) { try await self.sendCancel(statement) }
         } catch {
             // The helper may have gone stale; drop it so the next cancel reconnects.
-            try? await cancelConnection?.close()
+            let helper = cancelConnection
             cancelConnection = nil
+            Task { try? await helper?.close() }
+            // A server that answered (too many connections, say) is alive, and so is the statement.
+            // One that cannot be reached will never end it, and the user asked for it to end.
+            guard cancelRequested, runningStatement == statement, !(Self.map(error) is DatabaseServerError) else { return }
+            dropConnection()
+            return
         }
+        guard cancelRequested, runningStatement == statement else { return }
+        Task { await self.dropConnectionIfServerIsDone(with: statement) }
+    }
+
+    /// After a delivered cancel: when the server says it is not running anything for this session
+    /// while the statement here still waits, the answer was lost on the way (a new network, a
+    /// restarted tunnel) and will not come.
+    private func dropConnectionIfServerIsDone(with statement: UUID) async {
+        var idleAnswers = 0
+        while idleAnswers < 2 {
+            try? await Task.sleep(for: cancelDeliveryLimit / 2)
+            guard runningStatement == statement, !isClosed, !isConnectionLost else { return }
+            let isBusy = try? await AbandonableWait.run(limit: cancelDeliveryLimit) { try await self.serverIsBusy() }
+            idleAnswers = isBusy == false ? idleAnswers + 1 : 0
+        }
+        guard runningStatement == statement else { return }
+        dropConnection()
+    }
+
+    private func sendCancel(_ statement: UUID) async throws {
+        let helper = try await cancelHelper()
+        guard !isClosed, runningStatement == statement else { return }
+        _ = try await helper.query(
+            PostgresQuery(unsafeSQL: "SELECT pg_cancel_backend(\(backendPID))"), logger: logger
+        )
+        .get()
+    }
+
+    private func serverIsBusy() async throws -> Bool {
+        let helper = try await cancelHelper()
+        let answer = try await helper.query(
+            PostgresQuery(unsafeSQL: "SELECT 1 FROM pg_stat_activity WHERE pid = \(backendPID) AND state IN ('active', 'fastpath function call')"),
+            logger: logger
+        )
+        .get()
+        return !answer.rows.isEmpty
     }
 
     private func cancelHelper() async throws -> PostgresConnection {

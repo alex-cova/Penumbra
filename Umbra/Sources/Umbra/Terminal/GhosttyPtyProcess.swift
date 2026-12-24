@@ -6,7 +6,7 @@ import Foundation
 /// This is the process half of Step 3: spawn with the slave as the
 /// controlling terminal (so `isatty`, job control and `SIGWINCH` work —
 /// plain pipes break `vim`, `less` and interactive shells), pump master
-/// output to ``onOutput``, and report process end exactly once through
+/// output to ``onOutput`` and queued input to the shell, and report process end exactly once through
 /// ``onExit``. Bytes flow into the parser half (`GhosttyVtTerminal`)
 /// from `onOutput`.
 ///
@@ -35,6 +35,11 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     /// Self-pipe: `terminate()` writes a byte so a monitor blocked in
     /// `poll()` wakes up. Both ends cloexec; owned by the monitor cycle.
     private var wakeupPipe: (read: Int32, write: Int32)?
+    /// Input the shell side has not taken yet. The monitor writes it: a full tty queue (a paste into
+    /// a program that has stopped reading) would block the caller, which is the main thread.
+    private var pendingInput = Data()
+    /// How much of `pendingInput` has been written.
+    private var pendingInputOffset = 0
     private let ioQueue = DispatchQueue(label: "com.umbra.GhosttyPtyProcess.io", qos: .userInitiated)
 
     deinit {
@@ -98,6 +103,9 @@ final class GhosttyPtyProcess: @unchecked Sendable {
             exitFired = false
             terminating = false
             pendingSizeApply = (cols, rows)
+            dropPendingInput()
+            // The monitor writes only what the tty takes, so that it can always come back to read.
+            _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
             var fds = [Int32](repeating: 0, count: 2)
             let piped = fds.withUnsafeMutableBufferPointer { ptr in
                 Darwin.pipe(ptr.baseAddress!)
@@ -120,33 +128,27 @@ final class GhosttyPtyProcess: @unchecked Sendable {
         }
     }
 
-    /// Sends stdin bytes to the shell.
+    /// Sends stdin bytes to the shell, in order. Never blocks: bytes wait here until the program
+    /// reads them, and are dropped when it ends.
     func write(_ data: Data) {
-        let fd = lock.withLock { masterFD }
-        guard fd >= 0, !data.isEmpty else { return }
-        data.withUnsafeBytes { raw in
-            var base = raw.bindMemory(to: UInt8.self).baseAddress
-            var remaining = data.count
-            while remaining > 0, let ptr = base {
-                let written = Darwin.write(fd, ptr, remaining)
-                if written < 0 {
-                    if errno == EINTR { continue }
-                    return
-                }
-                remaining -= written
-                base = ptr.advanced(by: written)
-            }
+        guard !data.isEmpty else { return }
+        lock.withLock {
+            guard masterFD >= 0, !terminating else { return }
+            // The monitor watches for room for as long as something waits: one wake-up is enough.
+            if pendingInput.isEmpty, let wakeupPipe { Self.signal(wakeupPipe.write) }
+            pendingInput.append(data)
         }
     }
 
     /// Propagates a view resize to the foreground job (`stty size` reflects it).
     func setWindowSize(cols: Int, rows: Int) {
-        lock.withLock { pendingSizeApply = (cols, rows) }
-        let fd = lock.withLock { masterFD }
-        guard fd >= 0 else { return }
-        Self.applySize(fd: fd, cols: cols, rows: rows)
-        let pgid = lock.withLock { childPid }
-        if pgid > 0 { killpg(pgid, SIGWINCH) }
+        lock.withLock {
+            pendingSizeApply = (cols, rows)
+            // Under the lock, so the descriptor cannot be closed (and reused) in between.
+            guard masterFD >= 0 else { return }
+            Self.applySize(fd: masterFD, cols: cols, rows: rows)
+            if childPid > 0 { killpg(childPid, SIGWINCH) }
+        }
     }
 
     private static func applySize(fd: Int32, cols: Int, rows: Int) {
@@ -176,12 +178,15 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     }
 
     private func initiateTermination() {
-        lock.withLock { terminating = true }
-        let w = lock.withLock { wakeupPipe?.write ?? -1 }
-        if w >= 0 {
-            var byte: UInt8 = 1
-            _ = Darwin.write(w, &byte, 1)
+        lock.withLock {
+            terminating = true
+            if let wakeupPipe { Self.signal(wakeupPipe.write) }
         }
+    }
+
+    private static func signal(_ fd: Int32) {
+        var byte: UInt8 = 1
+        _ = Darwin.write(fd, &byte, 1)
     }
 
     // MARK: - Private
@@ -198,8 +203,9 @@ final class GhosttyPtyProcess: @unchecked Sendable {
         guard fd >= 0, wake >= 0 else { return }
         var buffer = [UInt8](repeating: 0, count: 16 * 1024)
         while true {
+            let hasInput = lock.withLock { !pendingInput.isEmpty }
             var fds = [
-                pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
+                pollfd(fd: fd, events: Int16(hasInput ? POLLIN | POLLOUT : POLLIN), revents: 0),
                 pollfd(fd: wake, events: Int16(POLLIN), revents: 0),
             ]
             let ready = fds.withUnsafeMutableBufferPointer { ptr in
@@ -217,8 +223,9 @@ final class GhosttyPtyProcess: @unchecked Sendable {
                 }
             }
             let masterEvents = fds[0].revents
+            if masterEvents & Int16(POLLOUT) != 0 { writePendingInput(to: fd) }
             guard masterEvents & Int16(POLLIN) != 0 else {
-                if masterEvents != 0 { break } // ERR/HUP/NVAL: slave side gone.
+                if masterEvents & ~Int16(POLLOUT) != 0 { break } // ERR/HUP/NVAL: slave side gone.
                 continue
             }
             let count = buffer.withUnsafeMutableBufferPointer { ptr in
@@ -238,10 +245,29 @@ final class GhosttyPtyProcess: @unchecked Sendable {
                 onOutput?(Data(buffer.prefix(count)))
                 continue
             }
-            if count < 0, errno == EINTR { continue }
+            if count < 0, errno == EINTR || errno == EAGAIN { continue }
             break // EOF or EIO/EBADF: the slave side is gone.
         }
         naturalReap(master: fd)
+    }
+
+    /// Writes what the tty has room for. An error is left for the read side to see.
+    private func writePendingInput(to fd: Int32) {
+        lock.withLock {
+            let written = pendingInput.withUnsafeBytes { raw in
+                let rest = UnsafeRawBufferPointer(rebasing: raw[pendingInputOffset...])
+                return Darwin.write(fd, rest.baseAddress, min(rest.count, 4_096))
+            }
+            if written < 0, errno == EINTR || errno == EAGAIN { return }
+            pendingInputOffset += written
+            if written < 0 || pendingInputOffset >= pendingInput.count { dropPendingInput() }
+        }
+    }
+
+    /// Call with the lock held.
+    private func dropPendingInput() {
+        pendingInput = Data()
+        pendingInputOffset = 0
     }
 
     private func drainWakeup(fd: Int32) {
@@ -257,7 +283,7 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     private func forceTeardown(master fd: Int32) {
         let pid = lock.withLock { childPid }
         if pid > 0 { kill(pid, SIGHUP) }
-        Darwin.close(fd)
+        closeMaster(fd)
         let code = Self.waitForExit(pid: pid)
         closeWakeup()
         finishExit(code: code)
@@ -267,9 +293,18 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     private func naturalReap(master fd: Int32) {
         let pid = lock.withLock { childPid }
         let code = Self.waitForExit(pid: pid)
-        Darwin.close(fd)
+        closeMaster(fd)
         closeWakeup()
         finishExit(code: code)
+    }
+
+    /// Forgets the descriptor before closing it: its number can belong to another file a moment later.
+    private func closeMaster(_ fd: Int32) {
+        lock.withLock {
+            masterFD = -1
+            dropPendingInput()
+        }
+        Darwin.close(fd)
     }
 
     private func closeWakeup() {
@@ -300,22 +335,17 @@ final class GhosttyPtyProcess: @unchecked Sendable {
     private static func waitForExit(pid: pid_t) -> Int32 {
         if pid > 0 {
             var raw: Int32 = 0
+            var done: pid_t = 0
             for _ in 0..<20 {
-                var check = raw
-                let done = waitpid(pid, &check, WNOHANG)
-                if done == pid {
-                    raw = check
-                    break
-                }
-                if done < 0, errno != EINTR { break }
+                done = waitpid(pid, &raw, WNOHANG)
+                if done == pid || (done < 0 && errno != EINTR) { break }
                 usleep(100_000)
             }
-            var reaped = raw
-            if waitpid(pid, &reaped, WNOHANG) != pid {
+            // Only a child that is still there: once reaped, its pid can be another process.
+            if done != pid, done == 0 || errno == EINTR {
                 kill(pid, SIGKILL)
-                while waitpid(pid, &reaped, 0) < 0, errno == EINTR {}
+                while waitpid(pid, &raw, 0) < 0, errno == EINTR {}
             }
-            raw = reaped
             // waitpid status macros (WIFEXITED et al.) are C macros, not
             // visible to Swift: decode manually. Exited: low 7 bits zero,
             // code in the next 8. Signaled: low 7 bits hold the signal.

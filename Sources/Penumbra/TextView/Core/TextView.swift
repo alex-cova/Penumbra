@@ -4040,9 +4040,13 @@ extension TextView {
     ///
     /// On success, inspect ``DocumentWriteResult/generationMatched``: if the user typed during
     /// the write this is `false` and the live buffer is ahead of `url`.
+    ///
+    /// `beforeCommit` runs off the main actor just before the new bytes replace the file; see
+    /// ``DocumentWriteCommitCheck``.
     public func write(
         to url: URL,
         options: DocumentWriteOptions = .init(),
+        beforeCommit: DocumentWriteCommitCheck? = nil,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async throws -> DocumentWriteResult {
         try await writeLock.acquire()
@@ -4057,8 +4061,14 @@ extension TextView {
         let (source, generation, identity) = captureWriteSource()
         let footer: DocumentWriteFooter
         do {
+            // Only a file that is the buffer's own UTF-8 can become the buffer's new backing store.
+            let mapsResult: Bool
+            if case .pieceTree = source { mapsResult = options.isPlainUTF8 } else { mapsResult = false }
             let writer = Task.detached(priority: .userInitiated) {
-                try DocumentWriter.write(source, to: url, options: options, integrity: integrity, progress: progress)
+                try DocumentWriter.write(
+                    source, to: url, options: options, integrity: integrity,
+                    mapsResult: mapsResult, beforeCommit: beforeCommit, progress: progress
+                )
             }
             footer = try await withTaskCancellationHandler {
                 try await writer.value
@@ -4069,7 +4079,7 @@ extension TextView {
             throw DocumentWriteError.cancelled
         }
         return finishWrite(
-            source: source, generation: generation, identity: identity, footer: footer, url: url,
+            source: source, generation: generation, identity: identity, footer: footer,
             canCompact: options.isPlainUTF8
         )
     }
@@ -4089,7 +4099,6 @@ extension TextView {
         generation: UInt64,
         identity: ObjectIdentifier,
         footer: DocumentWriteFooter,
-        url: URL,
         canCompact: Bool
     ) -> DocumentWriteResult {
         let live = textInputView.stringView
@@ -4099,7 +4108,7 @@ extension TextView {
         // own UTF-8: another encoding or a byte-order mark moves every offset, and an on-save rule
         // (trimmed whitespace, rewritten line breaks) wrote different text.
         if generationMatched, canCompact, !footer.transformedText, case .pieceTree = source {
-            if let mapping = FileMapping.openPrivateClone(of: url) {
+            if let mapping = footer.mapping, mapping.size == footer.utf8Length {
                 live.compactPieceTree(mapping: mapping, footer: footer)
                 compacted = true
             }

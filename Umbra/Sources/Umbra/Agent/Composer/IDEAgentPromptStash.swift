@@ -34,6 +34,8 @@ final class IDEAgentPromptStash {
     private(set) var entries: [Entry] = []
     @ObservationIgnored private let file: URL?
     @ObservationIgnored private let limit: Int
+    /// The last write did not reach the disk, so `entries` holds drafts the file does not.
+    @ObservationIgnored private var hasUnsavedEntries = false
 
     /// With no file the stash lives only as long as this object (tests, a window with no saved state).
     init(file: URL?, limit: Int = IDEAgentPromptStash.limit) {
@@ -46,6 +48,7 @@ final class IDEAgentPromptStash {
     @discardableResult
     func add(text: String, images: [IDEAttachedImage], now: Date = Date()) -> Entry? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty else { return nil }
+        reload()
         var entry = Entry(text: text, createdAt: now)
         entry.images = images.enumerated().map { index, image in
             var stashed = StashedImage(
@@ -66,6 +69,7 @@ final class IDEAgentPromptStash {
 
     /// Takes a draft out of the stash: its text and the images that could still be read.
     func take(_ id: UUID) -> (text: String, images: [IDEAttachedImage])? {
+        reload()
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
         let entry = entries.remove(at: index)
         let images = entry.images.compactMap { stashed -> IDEAttachedImage? in
@@ -82,6 +86,7 @@ final class IDEAgentPromptStash {
     }
 
     func remove(_ id: UUID) {
+        reload()
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         removeFiles(of: entries.remove(at: index))
         save()
@@ -106,10 +111,21 @@ final class IDEAgentPromptStash {
         entries = Array(decoded.prefix(limit))
     }
 
+    /// Another window of the same project writes this file too. Every change starts from what is on
+    /// disk, or it would write over a draft stashed there.
+    private func reload() {
+        if !hasUnsavedEntries { load() }
+    }
+
     private func save() {
         guard let file else { return }
+        hasUnsavedEntries = true
         guard let data = try? JSONEncoder().encode(entries) else { return }
-        _ = Self.writePrivately(data, to: file)
+        // Drafts exist nowhere else, so a file that cannot be read is kept, not replaced.
+        guard (try? IDEDamagedFile.setAsideIfUnreadable(file) {
+            (try? JSONDecoder().decode([Entry].self, from: $0)) != nil
+        }) != nil else { return }
+        hasUnsavedEntries = !Self.writePrivately(data, to: file)
     }
 
     /// Writes a file the user alone can read, in a folder only they can open.

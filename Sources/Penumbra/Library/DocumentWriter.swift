@@ -13,6 +13,9 @@ public enum DocumentWriteError: Error, Equatable {
     case noDestination
     /// A file-backed document had no live buffer to write.
     case bufferUnavailable
+    /// The document's file is there but could not be read when its tab was restored, so the buffer
+    /// does not hold the file's text (``WorkbenchDocument/isContentUnavailable``). Nothing was written.
+    case contentNotLoaded
     /// A POSIX I/O step failed for a reason none of the cases below names. The destination is
     /// unchanged if `rename` did not run.
     case ioFailure
@@ -141,7 +144,20 @@ struct DocumentWriteFooter: Sendable {
     var checkpoints: [UTF8DocumentScanner.Checkpoint]
     /// An on-save rule changed the text, so these counts describe the file, not the buffer.
     var transformedText = false
+    /// A private mapping of the bytes these counts describe, when the write was asked for one. It is
+    /// taken from the staged file before it is published: the destination itself can be rewritten by
+    /// another program the moment the save lands, and offsets into someone else's bytes would corrupt
+    /// the buffer or read past the end of the mapping.
+    var mapping: FileMapping?
 }
+
+/// Runs on the writer's thread when the new bytes are complete and nothing has touched the
+/// destination yet: `staged` holds exactly what is about to become `destination`. Throwing stops the
+/// save and leaves the destination as it was, and the error reaches the caller of the save.
+///
+/// A host uses it to compare the destination with what it last saw there, as late as possible: a
+/// check made before the write starts misses whatever another program does while it runs.
+public typealias DocumentWriteCommitCheck = @Sendable (_ staged: URL, _ destination: URL) throws -> Void
 
 enum DocumentWriteSource: Sendable {
     case contiguous(String)
@@ -160,6 +176,8 @@ enum DocumentWriter {
         to url: URL,
         options: DocumentWriteOptions = .init(),
         integrity: DocumentTextIntegrity = .clean,
+        mapsResult: Bool = false,
+        beforeCommit: DocumentWriteCommitCheck? = nil,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) throws -> DocumentWriteFooter {
         // Before the temp file exists. A refused save must not leave a partial file behind,
@@ -169,7 +187,10 @@ enum DocumentWriter {
         }
         let (source, transformed) = applyingSaveTransforms(source, options: options)
         var footer = try PenumbraSignposts.interval("DocumentWriter.write") {
-            try writeUTF8(source, to: resolvingSymbolicLink(url), options: options, progress: progress)
+            try writeUTF8(
+                source, to: resolvingSymbolicLink(url), options: options,
+                mapsResult: mapsResult, beforeCommit: beforeCommit, progress: progress
+            )
         }
         footer.transformedText = transformed
         return footer
@@ -228,6 +249,8 @@ enum DocumentWriter {
         _ source: DocumentWriteSource,
         to url: URL,
         options: DocumentWriteOptions,
+        mapsResult: Bool,
+        beforeCommit: DocumentWriteCommitCheck?,
         progress: (@Sendable (Int64, Int64) -> Void)?
     ) throws -> DocumentWriteFooter {
         // Another encoding is produced up front, so a character it cannot hold fails before any
@@ -248,7 +271,10 @@ enum DocumentWriter {
             // temp cannot be created there. Write the bytes in the temporary directory and copy them
             // onto the destination when that file is writable.
             guard canWriteExistingFile(url) else { throw DocumentWriteError.permissionDenied }
-            return try writeViaTemporaryDirectory(source, to: url, options: options, transcoded: transcoded, progress: progress)
+            return try writeViaTemporaryDirectory(
+                source, to: url, options: options, transcoded: transcoded,
+                mapsResult: mapsResult, beforeCommit: beforeCommit, progress: progress
+            )
         }
         var fd = created.fd
         let tempPath = created.path
@@ -292,7 +318,10 @@ enum DocumentWriter {
         }
         fd = -1
 
+        let staged = URL(fileURLWithPath: tempPath)
+        let mapping = mapsResult ? FileMapping.openPrivateClone(of: staged) : nil
         try checkInterrupted(written: written)
+        try beforeCommit?(staged, url)
 
         var renameError: Int32 = 0
         let renamed = url.withUnsafeFileSystemRepresentation { dest -> Bool in
@@ -314,7 +343,7 @@ enum DocumentWriter {
         if written == 0 {
             progress?(0, 0)
         }
-        return footer.finish()
+        return footer.finish(mapping: mapping)
     }
 
     /// Streams the buffer's own UTF-8 bytes.
@@ -468,6 +497,8 @@ enum DocumentWriter {
         to url: URL,
         options: DocumentWriteOptions,
         transcoded: Data?,
+        mapsResult: Bool,
+        beforeCommit: DocumentWriteCommitCheck?,
         progress: (@Sendable (Int64, Int64) -> Void)?
     ) throws -> DocumentWriteFooter {
         let created = try createTemp(
@@ -509,12 +540,15 @@ enum DocumentWriter {
             throw failure(errno)
         }
         fd = -1
+        let staged = URL(fileURLWithPath: tempPath)
+        let mapping = mapsResult ? FileMapping.openPrivateClone(of: staged) : nil
         try checkInterrupted(written: written)
+        try beforeCommit?(staged, url)
         try replaceFileContents(of: url, withFileAt: tempPath)
         if written == 0 {
             progress?(0, 0)
         }
-        return footer.finish()
+        return footer.finish(mapping: mapping)
     }
 
     /// Test-only. When non-nil, copying the new bytes over the destination in
@@ -621,9 +655,20 @@ enum DocumentWriter {
         }
     }
 
+    /// The staged file's name: the destination's, marked, and cut so that the whole stays within the
+    /// 255 bytes a file name may have. Without the cut a file whose own name is long could be opened
+    /// but never saved.
+    static func stagedName(for destName: String) -> String {
+        let mark = ".penumbra-\(UUID().uuidString).tmp"
+        let room = 255 - 1 - mark.utf8.count
+        var kept = destName
+        while kept.utf8.count > room { kept.removeLast() }
+        return ".\(kept)\(mark)"
+    }
+
     private static func createTemp(inDirectory directory: URL, destName: String) throws -> (path: String, fd: Int32) {
         for _ in 0..<8 {
-            let name = ".\(destName).penumbra-\(UUID().uuidString).tmp"
+            let name = stagedName(for: destName)
             let url = directory.appendingPathComponent(name)
             let fd = url.withUnsafeFileSystemRepresentation { path -> Int32 in
                 guard let path else {
@@ -808,7 +853,7 @@ private struct FooterAccumulator {
         walk(bytes, eof: false)
     }
 
-    mutating func finish() -> DocumentWriteFooter {
+    mutating func finish(mapping: FileMapping? = nil) -> DocumentWriteFooter {
         if !pending.isEmpty {
             let leftover = pending
             pending.removeAll(keepingCapacity: true)
@@ -818,7 +863,8 @@ private struct FooterAccumulator {
             utf8Length: utf8Length,
             utf16Length: utf16Length,
             lineFeedCount: lineFeedCount,
-            checkpoints: checkpoints
+            checkpoints: checkpoints,
+            mapping: mapping
         )
     }
 
@@ -1025,10 +1071,13 @@ extension DocumentWriter {
         to url: URL,
         options: DocumentWriteOptions = .init(),
         integrity: DocumentTextIntegrity = .clean,
+        beforeCommit: DocumentWriteCommitCheck? = nil,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async throws -> DocumentWriteFooter {
         let writer = Task.detached(priority: .userInitiated) {
-            try DocumentWriter.write(source, to: url, options: options, integrity: integrity, progress: progress)
+            try DocumentWriter.write(
+                source, to: url, options: options, integrity: integrity, beforeCommit: beforeCommit, progress: progress
+            )
         }
         do {
             return try await withTaskCancellationHandler {
@@ -1050,6 +1099,8 @@ extension DocumentWriteError: LocalizedError {
         case .unrepresentableCharacters: "The text contains characters the chosen encoding cannot represent."
         case .noDestination: "There is no file to save to."
         case .bufferUnavailable: "The document's text is not available."
+        case .contentNotLoaded:
+            "The file could not be read when its tab was reopened, so saving would replace its contents. Reload it from disk, or save under another name."
         case .ioFailure: "The file could not be written."
         case .readOnlyFile: "The file is read-only."
         case .permissionDenied: "You don't have permission to write the file there."

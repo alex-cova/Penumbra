@@ -50,6 +50,26 @@ final class IDEAgentStashAndPreviewTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(IDEAgentPromptStash(file: file).entries.isEmpty)
     }
 
+    func testADraftStashedInAnotherWindowIsNotWrittenOver() {
+        let file = folder.appendingPathComponent("stash.json")
+        let first = IDEAgentPromptStash(file: file)
+        let second = IDEAgentPromptStash(file: file)
+        first.add(text: "from the first window", images: [])
+        second.add(text: "from the second window", images: [])
+        XCTAssertEqual(
+            Set(IDEAgentPromptStash(file: file).entries.map(\.text)), ["from the first window", "from the second window"])
+    }
+
+    func testAStashThatCannotBeReadIsKeptWhenADraftIsStashed() throws {
+        let file = folder.appendingPathComponent("stash.json")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let damaged = Data(#"[{"text":"a long prom"#.utf8)
+        try damaged.write(to: file)
+        IDEAgentPromptStash(file: file).add(text: "new", images: [])
+        XCTAssertEqual(IDEAgentPromptStash(file: file).entries.map(\.text), ["new"])
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("stash.damaged.json")), damaged)
+    }
+
     func testBlankDraftsAreIgnoredAndTheOldestIsDroppedPastTheLimit() {
         let stash = IDEAgentPromptStash(file: folder.appendingPathComponent("stash.json"), limit: 2)
         XCTAssertNil(stash.add(text: "  \n", images: []))

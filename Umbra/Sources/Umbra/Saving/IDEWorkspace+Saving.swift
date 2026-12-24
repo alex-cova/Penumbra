@@ -68,9 +68,11 @@ struct IDESaveAllReport: Equatable {
     var untitled: [String] = []
     var conflicts: [String] = []
     var failures: [String] = []
+    /// Written, but edited again meanwhile, so still unsaved. Not a failure: the next save has it.
+    var changedDuringSave: [String] = []
 
-    /// Everything that is still unsaved because the save could not or may not write it.
-    var remaining: [String] { untitled + conflicts + failures }
+    /// Everything that is still unsaved.
+    var remaining: [String] { untitled + conflicts + failures + changedDuringSave }
     var isComplete: Bool { remaining.isEmpty }
 }
 
@@ -119,63 +121,119 @@ extension IDEWorkspace {
         // the others only have something to do for a buffer with changes.
         guard document.isDirty || reason == .explicit else { return .clean }
 
-        var destination = document.url ?? document.proposedURL
+        var destination = document.url
+        // `:e newfile` named a file that did not exist. If something has created it since, the
+        // buffer has no claim to it: the panel asks before replacing it.
+        var createsFile = false
+        if destination == nil, let proposed = document.proposedURL, !FileManager.default.fileExists(atPath: proposed.path) {
+            destination = proposed
+            createsFile = true
+        }
         if destination == nil {
             guard reason.showsSavePanel else { return .skippedUntitled }
             let panel = NSSavePanel()
             panel.canCreateDirectories = true
+            panel.directoryURL = document.proposedURL?.deletingLastPathComponent()
             panel.nameFieldStringValue = document.displayName
             guard panel.runModal() == .OK, let url = panel.url else { return .clean }
             destination = url
         }
         guard let destination else { return .clean }
-        return await write(document, to: destination, reason: reason, progress: progress)
+        return await write(document, to: destination, reason: reason, createsFile: createsFile, progress: progress)
     }
 
     /// Writes `document` to `destination`: its own file, or a new one for Save As.
+    ///
+    /// A save to the document's own file replaces only what the conflict check saw. When the file is
+    /// written, deleted or renamed after the check, nothing is written and the save starts over: it
+    /// follows a rename, and asks (or raises the banner) about new contents.
+    ///
+    /// `createsFile` is for a name nobody was asked about, because there was no file there: one that
+    /// has appeared since is not replaced. A name from the save panel is, as the panel asked.
     func write(
         _ document: WorkbenchDocument,
         to destination: URL,
         reason: IDESaveReason,
+        createsFile: Bool = false,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async -> IDESaveOutcome {
-        let live = livePane(for: document)
-        if destination == document.url, !(await confirmOverwriteIfDiskChanged(document, interactive: reason.isInteractive)) {
-            return reason.isInteractive ? .clean : .conflict
-        }
-        if reason.runsSaveActions, let live, document.contentKind == .text {
-            await runActionsOnSave(for: document, at: destination, host: live.host)
-        }
+        var destination = destination
+        let isOwnFile = destination == document.url
         // `document.save` rewrites the language from the file name; an unattended save must not
         // undo a syntax the user picked by hand.
-        let urlBefore = document.url
         let languageBefore = document.languageIdentifier
-        do {
-            do {
-                _ = try await document.save(from: live?.host.textView, to: destination, progress: progress)
-            } catch DocumentWriteError.readOnlyFile where reason.isInteractive {
-                guard readOnlyOverwriteResolver(document) else { return .clean }
-                let options = DocumentWriteOptions(overwritesReadOnlyFile: true)
-                _ = try await document.save(from: live?.host.textView, to: destination, options: options, progress: progress)
+        for _ in 0 ..< Self.maximumSaveAttempts {
+            var commitCheck: IDESaveCommitCheck?
+            if isOwnFile {
+                // Renamed since the last look (in the Explorer, or by the agent).
+                guard let url = document.url else { return .clean }
+                destination = url
+                switch await overwriteCheck(document, interactive: reason.isInteractive) {
+                case .refused: return reason.isInteractive ? .clean : .conflict
+                case .allowed(let check): commitCheck = check
+                }
+            } else if createsFile {
+                commitCheck = IDESaveCommitCheck(expected: nil)
             }
-        } catch {
-            if reason.isInteractive { presentError(error) }
-            return .failed(error.localizedDescription)
+            let live = livePane(for: document)
+            if reason.runsSaveActions, let live, document.contentKind == .text {
+                await runActionsOnSave(for: document, at: destination, host: live.host)
+            }
+            do {
+                do {
+                    _ = try await document.save(
+                        from: live?.host.textView, to: isOwnFile ? nil : destination,
+                        beforeCommit: commitCheck?.check, progress: progress
+                    )
+                } catch DocumentWriteError.readOnlyFile where reason.isInteractive {
+                    guard readOnlyOverwriteResolver(document) else { return .clean }
+                    let options = DocumentWriteOptions(overwritesReadOnlyFile: true)
+                    _ = try await document.save(
+                        from: live?.host.textView, to: isOwnFile ? nil : destination, options: options,
+                        beforeCommit: commitCheck?.check, progress: progress
+                    )
+                }
+            } catch is IDEDiskChangedDuringSave {
+                if isOwnFile { continue }
+                // Something created the file `:e newfile` was to write: ask for a name.
+                return await saveDocument(document, reason: reason, progress: progress)
+            } catch {
+                if reason.isInteractive { presentError(error) }
+                return .failed(error.localizedDescription)
+            }
+            if isOwnFile, let url = document.url, url != destination {
+                guard !document.isDirty else {
+                    // Renamed while the bytes were landing: still unsaved under its new name.
+                    refreshPresentation()
+                    return .saved
+                }
+                destination = url
+            }
+            if !reason.isUserSave, isOwnFile, document.languageIdentifier != languageBefore {
+                document.languageIdentifier = languageBefore
+            }
+            finishSave(
+                of: document, at: destination, live: live,
+                languageIsStable: !reason.isUserSave && isOwnFile, wrote: commitCheck?.written
+            )
+            if reason.isUserSave { scheduleBuildAfterSave() }
+            return .saved
         }
-        if !reason.isUserSave, urlBefore == destination, document.languageIdentifier != languageBefore {
-            document.languageIdentifier = languageBefore
-        }
-        finishSave(of: document, at: destination, live: live, languageIsStable: !reason.isUserSave && urlBefore == destination)
-        if reason.isUserSave { scheduleBuildAfterSave() }
-        return .saved
+        // Something keeps rewriting the file. The banner says so, and the text stays unsaved.
+        if let path = document.url?.standardizedFileURL.path { diskSync.noteConflict(path: path) }
+        return .conflict
     }
+
+    /// How often a save starts over because the file changed while it was being made.
+    static let maximumSaveAttempts = 3
 
     /// What follows every write: history, recents, git, blame, the language services.
     private func finishSave(
         of document: WorkbenchDocument,
         at url: URL,
         live: (pane: EditorPane, host: IDEEditorPaneHost)?,
-        languageIsStable: Bool
+        languageIsStable: Bool,
+        wrote: DiskSnapshot?
     ) {
         localHistory.recordSaved(url)
         if let live {
@@ -187,7 +245,7 @@ extension IDEWorkspace {
         recents.recordFile(url)
         gitStatus.refresh()
         refreshPresentation()
-        noteDocumentSaved(url)
+        noteDocumentSaved(url, wrote: wrote)
     }
 
     /// Saves every document with unsaved changes, once each even when several panes show it.
@@ -197,7 +255,7 @@ extension IDEWorkspace {
             // The document may have been closed or saved while an earlier one was being written.
             guard document.isDirty else { continue }
             switch await saveDocument(document, reason: reason) {
-            case .saved where document.isDirty: report.failures.append(document.displayName)
+            case .saved where document.isDirty: report.changedDuringSave.append(document.displayName)
             case .saved: report.saved += 1
             case .clean: break
             case .skippedUntitled: report.untitled.append(document.displayName)
@@ -230,6 +288,9 @@ extension IDEWorkspace {
         if !report.untitled.isEmpty { lines.append("Not named yet: \(report.untitled.joined(separator: ", "))") }
         if !report.conflicts.isEmpty { lines.append("Changed on disk: \(report.conflicts.joined(separator: ", "))") }
         if !report.failures.isEmpty { lines.append("Could not be written: \(report.failures.joined(separator: ", "))") }
+        if !report.changedDuringSave.isEmpty {
+            lines.append("Edited during the save: \(report.changedDuringSave.joined(separator: ", "))")
+        }
         let saved = report.saved == 0 ? "Nothing was saved" : "Saved \(report.saved) file\(report.saved == 1 ? "" : "s")"
         notifications.post(saved, detail: lines.joined(separator: "\n"), severity: .warning)
     }
@@ -295,10 +356,11 @@ extension IDEWorkspace {
     func saveAllBeforeRun() async {
         guard hasUnsavedDocuments else { return }
         let report = await saveAll(reason: .beforeRun)
-        guard !report.remaining.filter({ !report.untitled.contains($0) }).isEmpty else { return }
+        let unsaved = report.conflicts + report.failures + report.changedDuringSave
+        guard !unsaved.isEmpty else { return }
         notifications.post(
             "Ran without saving some files",
-            detail: (report.conflicts + report.failures).joined(separator: ", "),
+            detail: unsaved.joined(separator: ", "),
             severity: .warning
         )
     }
@@ -353,7 +415,7 @@ extension IDEWorkspace {
             guard await diskSync.diskChangedSinceLoad(path: path, honoringKeepMine: document.isDirty) else { continue }
             if document.isDirty {
                 diskSync.noteConflict(path: path)
-            } else if (try? await reloadDocumentFromDisk(document)) != nil {
+            } else if (try? await reloadDocumentFromDisk(document, discardingEdits: false)) == true {
                 reloaded += 1
             }
         }
@@ -428,11 +490,11 @@ extension IDEWorkspace {
 
     /// A save drops that file's build-output problems (the in-editor check takes over) and tells
     /// every language service. Java recompiles the open Java files from ``documentsDidSave``.
-    func noteDocumentSaved(_ url: URL?) {
+    func noteDocumentSaved(_ url: URL?, wrote: DiskSnapshot? = nil) {
         if let url {
             problems.clearBuildDiagnostics(for: url)
             Task { await javaSupport.buildDiagnostics.clear(url: url) }
-            diskSync.noteSaved(path: url.standardizedFileURL.path)
+            diskSync.noteSaved(path: url.standardizedFileURL.path, wrote: wrote)
         }
         languages.documentsDidSave(url.map { [$0] } ?? [])
         swiftUIPreview.noteDocumentSaved(url)

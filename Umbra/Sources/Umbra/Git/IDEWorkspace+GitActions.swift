@@ -291,7 +291,7 @@ extension IDEWorkspace {
                     continue
                 }
                 guard document.contentKind == .text, !document.isDirty || discarded else { continue }
-                try? await reloadDocumentFromDisk(document)
+                try? await reloadDocumentFromDisk(document, discardingEdits: discarded)
             }
             for (pane, document) in missing {
                 guard workbench.panes.contains(where: { $0.id == pane.id }),
@@ -308,6 +308,7 @@ extension IDEWorkspace {
         document.rangeReader = loaded.rangeReader
         document.text = loaded.text
         document.encoding = loaded.encoding
+        document.isContentUnavailable = false
         // A reload can cross a size tier either way (the file grew, or Enable Anyway).
         if loaded.largeFileNotice != document.largeFileNotice {
             document.largeFileNotice = loaded.largeFileNotice

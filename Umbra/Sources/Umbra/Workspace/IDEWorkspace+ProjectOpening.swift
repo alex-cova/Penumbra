@@ -49,10 +49,18 @@ extension IDEWorkspace {
     /// Replaces this window's project and tabs with `url`, after confirming if anything is unsaved.
     func replaceProject(with url: URL) {
         guard IDEAgentCloseConfirmation(presenter: alertPresenter).confirmStopping(agent) else { return }
-        guard confirmDiscardingUnsavedChanges(
-            messageText: "Open another folder in this window?",
-            confirmButtonTitle: "Replace"
-        ) else { return }
+        guard hasUnsavedDocuments else {
+            finishReplacingProject(with: url)
+            return
+        }
+        // The same question as Close Folder: closing the old project must offer to save it.
+        Task { @MainActor [weak self] in
+            guard let self, await self.confirmClosingFolder(), !self.isTornDown else { return }
+            self.finishReplacingProject(with: url)
+        }
+    }
+
+    private func finishReplacingProject(with url: URL) {
         closeAllOpenDocuments()
         dismissProjectChrome()
         stopProjectActivity()
@@ -165,7 +173,7 @@ extension IDEWorkspace {
         case .discard:
             return true
         case .save:
-            return await saveForClosing(workbench.allDocuments().filter(\.isDirty))
+            return await saveForClosing(workbench.allDocuments())
         }
     }
 

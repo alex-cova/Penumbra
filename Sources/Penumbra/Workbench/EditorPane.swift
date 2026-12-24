@@ -93,6 +93,11 @@ public final class EditorPane: Identifiable, @unchecked Sendable {
             slot.pendingState = document.pendingState
             slot.isFileBacked = document.isFileBacked
             slot.rangeReader = document.rangeReader
+            // Or the reused tab would save this file in the previous one's encoding.
+            slot.encoding = document.encoding
+            slot.contentKind = document.contentKind
+            slot.largeFileNotice = document.largeFileNotice
+            slot.isContentUnavailable = document.isContentUnavailable
             temporaryDocumentID = slot.id
             selectDocument(slot.id)
             return slot

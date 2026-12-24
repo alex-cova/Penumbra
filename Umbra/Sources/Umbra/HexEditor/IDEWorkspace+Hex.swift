@@ -426,6 +426,7 @@ extension IDEWorkspace {
         if encoding == nil, let preferredEncoding, preferredEncoding != .utf8 {
             attempts = [preferredEncoding, nil]
         }
+        diskSync.noteLoading(path: url.standardizedFileURL.path)
         var loaded: WorkbenchDocument?
         for (index, attempt) in attempts.enumerated() {
             do {
