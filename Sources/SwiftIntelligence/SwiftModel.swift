@@ -248,6 +248,45 @@ public struct SwiftFileModel: Sendable {
         return copy
     }
 
+    /// Equal for two versions of a file that declare and import the same things in the same order,
+    /// wherever they sit in the text. Code in another file resolves the same way against both.
+    var surfaceFingerprint: Int {
+        var hasher = Hasher()
+        hasher.combine(imports.count)
+        for item in imports {
+            hasher.combine(item.module)
+            hasher.combine(item.isTestable)
+            hasher.combine(item.isExported)
+            hasher.combine(item.isScoped)
+        }
+        hasher.combine(declaresOperators)
+        func combine(_ declarations: [Declaration]) {
+            hasher.combine(declarations.count)
+            for declaration in declarations {
+                hasher.combine(declaration.name)
+                hasher.combine(declaration.nameBytes.isEmpty)
+                hasher.combine(declaration.kind)
+                hasher.combine(declaration.access)
+                hasher.combine(declaration.isStatic)
+                hasher.combine(declaration.isOverride)
+                hasher.combine(declaration.inherits)
+                hasher.combine(declaration.typeName)
+                hasher.combine(declaration.typeText)
+                hasher.combine(declaration.parameters)
+                hasher.combine(declaration.generics)
+                hasher.combine(declaration.attributes)
+                hasher.combine(declaration.isTopLevel)
+                hasher.combine(declaration.isConstant)
+                hasher.combine(declaration.hasInitializer)
+                hasher.combine(declaration.isComputed)
+                hasher.combine(declaration.valueChain?.withoutPositions)
+                combine(declaration.members)
+            }
+        }
+        combine(declarations)
+        return hasher.finalize()
+    }
+
     public func topLevelDeclarations(named name: String) -> [Declaration] {
         declarations.filter { $0.name == name && $0.kind != .extension }
     }

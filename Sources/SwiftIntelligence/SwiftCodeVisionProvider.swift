@@ -34,6 +34,18 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
     private let index: SwiftIndex
     private let optionsSource: @Sendable () -> SwiftCodeVisionOptions
     private var cache: [String: [CodeVisionEntry]] = [:]
+    /// What the other files say about one file's declarations. Most edits change a body, which
+    /// leaves every count from outside the file as it was; without this each pause in typing read
+    /// and parsed again every file that mentions one of the names.
+    private struct ExternalCounts {
+        var stamp: SwiftIndex.ExternalStamp
+        /// The declarations the ordinals count, for a file the index does not follow.
+        var surface: Int
+        /// By the declaration's place in ``declarations(in:)``, which an edit inside a body keeps.
+        var counts: [Int: Count] = [:]
+    }
+    private var externalCounts: [URL: ExternalCounts] = [:]
+    private static let maxExternalFiles = 64
 
     public init(index: SwiftIndex, options: @escaping @Sendable () -> SwiftCodeVisionOptions = { .init() }) {
         self.index = index
@@ -45,6 +57,8 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
         /// The type it is a member of; nil at the top level.
         var owner: String?
         var ownerKind: SwiftFileModel.Kind?
+        /// Its place among the file's declarations.
+        var ordinal = 0
     }
 
     /// The types and functions of a file, in order. Extensions, initializers and properties get no
@@ -54,7 +68,7 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
         func visit(_ declarations: [SwiftFileModel.Declaration], owner: String?, kind: SwiftFileModel.Kind?) {
             for declaration in declarations where result.count < maxAnchors {
                 if !declaration.nameBytes.isEmpty, declaration.kind.isNominalType || declaration.kind == .function {
-                    result.append(Declared(declaration: declaration, owner: owner, ownerKind: kind))
+                    result.append(Declared(declaration: declaration, owner: owner, ownerKind: kind, ordinal: result.count))
                 }
                 if declaration.kind.isNominalType || declaration.kind == .extension {
                     visit(declaration.members, owner: declaration.name, kind: declaration.kind)
@@ -125,14 +139,13 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
         return count == 0 ? "no usages" : count == 1 ? "1 usage" : "\(count) usages"
     }
 
-    /// Counts for all of `declared` in one pass: each file is parsed once and each use of one of
-    /// their names resolved once. Keyed by the declaration's name offset.
+    /// Counts for all of `declared`, keyed by the declaration's name offset. The file itself is
+    /// counted again every time; the rest of the project only when it, or what `url` declares, changed.
     private func usageCounts(_ declared: [Declared], current: SwiftParsed, url: URL?) async -> [Int: Count] {
         guard !declared.isEmpty else { return [:] }
         var counts: [Int: Count] = [:]
         var byIdentity: [String: Int] = [:]
         var byName: [String: [Int]] = [:]
-        var shared = Set<String>()
         for item in declared {
             let declaration = item.declaration
             let offset = declaration.nameBytes.lowerBound
@@ -140,8 +153,6 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
             byIdentity[SwiftResolver.Target.declarationIdentity(
                 url: url, nameBytes: declaration.nameBytes, name: declaration.name)] = offset
             byName[declaration.name, default: []].append(offset)
-            // A local or private declaration cannot be named from another file.
-            if declaration.access > .fileprivate { shared.insert(declaration.name) }
         }
 
         func merge(_ tally: Tally) {
@@ -154,8 +165,42 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
         }
 
         merge(await tally(current, url: url, names: Set(byName.keys)))
+        let outside = await externalUsageCounts(declared, surface: current.model.surfaceFingerprint, url: url)
+        for item in declared {
+            guard let external = outside[item.ordinal] else { continue }
+            let offset = item.declaration.nameBytes.lowerBound
+            counts[offset]?.found += external.found
+            if external.isPartial { counts[offset]?.isPartial = true }
+        }
+        return counts
+    }
+
+    /// What the files other than `url` add, by ordinal. Each file is parsed once and each use of one
+    /// of the names resolved once.
+    private func externalUsageCounts(_ declared: [Declared], surface: Int, url: URL?) async -> [Int: Count] {
+        let generation = await index.generation
+        var known: [Int: Count] = [:]
+        var stamp: SwiftIndex.ExternalStamp?
+        if let url {
+            let current = await index.externalStamp(for: url)
+            stamp = current
+            if let cached = externalCounts[url], cached.stamp == current, cached.surface == surface { known = cached.counts }
+        }
+        var found: [Int: Count] = [:]
+        var byIdentity: [String: Int] = [:]
+        var byName: [String: [Int]] = [:]
+        // A local or private declaration cannot be named from another file.
+        for item in declared where item.declaration.access > .fileprivate && known[item.ordinal] == nil {
+            let declaration = item.declaration
+            found[item.ordinal] = Count()
+            byIdentity[SwiftResolver.Target.declarationIdentity(
+                url: url, nameBytes: declaration.nameBytes, name: declaration.name)] = item.ordinal
+            byName[declaration.name, default: []].append(item.ordinal)
+        }
+        guard !found.isEmpty else { return known }
+
         var files: [URL: Set<String>] = [:]
-        for name in shared {
+        for name in byName.keys {
             for file in await index.candidateFiles(mentioning: name) where file != url?.standardizedFileURL {
                 files[file, default: []].insert(name)
             }
@@ -163,13 +208,26 @@ public actor SwiftCodeVisionProvider: CodeVisionProviding {
         let ordered = files.keys.sorted { $0.path < $1.path }
         for file in ordered.prefix(Self.maxFiles) {
             if Task.isCancelled { break }
-            guard let source = await index.source(for: file), let parsed = SwiftAnalysis.parse(source) else { continue }
-            merge(await tally(parsed, url: file, names: files[file] ?? []))
+            guard let source = await index.source(for: file), let parsed = SwiftAnalysis.parseTransient(source) else { continue }
+            let tally = await tally(parsed, url: file, names: files[file] ?? [])
+            for identity in tally.identities {
+                if let ordinal = byIdentity[identity] { found[ordinal]?.found += 1 }
+            }
+            for name in tally.unresolved {
+                for ordinal in byName[name] ?? [] { found[ordinal]?.isPartial = true }
+            }
         }
         for file in ordered.dropFirst(Self.maxFiles) {
             for name in files[file] ?? [] {
-                for offset in byName[name] ?? [] { counts[offset]?.isPartial = true }
+                for ordinal in byName[name] ?? [] { found[ordinal]?.isPartial = true }
             }
+        }
+        let counts = known.merging(found) { _, new in new }
+        // A declaration is recognised by its offset while files are read, so a count that raced an
+        // edit may have missed it: such a count is shown once, never kept.
+        if let url, let stamp, !Task.isCancelled, await index.generation == generation {
+            if externalCounts[url] == nil, externalCounts.count >= Self.maxExternalFiles { externalCounts.removeAll() }
+            externalCounts[url] = ExternalCounts(stamp: stamp, surface: surface, counts: counts)
         }
         return counts
     }

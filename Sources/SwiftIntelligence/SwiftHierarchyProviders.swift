@@ -120,7 +120,7 @@ public struct SwiftCallHierarchyProvider: CallHierarchyProviding {
         if let url = payload.url { candidates.insert(url.standardizedFileURL) }
         for url in candidates.sorted(by: { $0.path < $1.path }).prefix(400) {
             if Task.isCancelled { break }
-            guard let source = await index.source(for: url), let parsed = SwiftAnalysis.parse(source) else { continue }
+            guard let source = await index.source(for: url), let parsed = SwiftAnalysis.parseTransient(source) else { continue }
             let resolver = SwiftResolver(index: index, model: parsed.model, url: url)
             for use in parsed.model.uses where use.isCall && use.name == payload.name {
                 guard let target = await resolver.target(forNameAt: use.bytes), target.identity == identity,
@@ -137,7 +137,7 @@ public struct SwiftCallHierarchyProvider: CallHierarchyProviding {
     public func callees(of item: HierarchyItem, file: URL?) async -> [HierarchyItem] {
         guard let payload = item.payload as? SwiftHierarchyPayload, let url = payload.url,
               let nameBytes = payload.nameBytes,
-              let source = await index.source(for: url), let parsed = SwiftAnalysis.parse(source),
+              let source = await index.source(for: url), let parsed = SwiftAnalysis.parseTransient(source),
               let declaration = parsed.model.declaration(atNameBytes: nameBytes) else { return [] }
         let resolver = SwiftResolver(index: index, model: parsed.model, url: url)
         var items: [HierarchyItem] = []

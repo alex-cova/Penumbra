@@ -42,7 +42,7 @@ public struct SwiftReferenceFinder: Sendable {
         candidates.remove(currentURL?.standardizedFileURL ?? URL(fileURLWithPath: "/"))
         for url in candidates.sorted(by: { $0.path < $1.path }).prefix(maximumFiles) {
             if Task.isCancelled { break }
-            guard let source = await index.source(for: url), let parsed = SwiftAnalysis.parse(source) else { continue }
+            guard let source = await index.source(for: url), let parsed = SwiftAnalysis.parseTransient(source) else { continue }
             let found = await ranges(in: parsed, url: url, name: name, identity: identity, includeDeclaration: true)
             if !found.isEmpty { results.append(FileReferences(url: url, text: parsed.text, ranges: found)) }
         }
