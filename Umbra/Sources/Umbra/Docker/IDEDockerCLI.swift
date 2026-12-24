@@ -45,7 +45,7 @@ struct IDEDockerCLI {
         if !override.isEmpty {
             let path = (override as NSString).expandingTildeInPath
             guard path.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: path) else {
-                throw Failure("The Docker executable in Settings → Docker must be an executable file at an absolute path.")
+                throw Failure("The Docker executable set in Settings ▸ Docker cannot be run. Enter the full path of the docker program, such as /usr/local/bin/docker.")
             }
             return Self(executable: URL(fileURLWithPath: path))
         }

@@ -13,9 +13,9 @@ enum DAPClientError: Error, CustomStringConvertible, Sendable {
 
     var description: String {
         switch self {
-        case .timeout(let label): "timed out waiting for \(label)"
+        case .timeout(let label): "the debugger did not answer in time (\(label))"
         case .failed(let message): message
-        case .disconnected: "lldb-dap closed the stream"
+        case .disconnected: "the debugger stopped unexpectedly"
         }
     }
 }

@@ -121,7 +121,7 @@ final class IDEDebuggerController {
             ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
         Task {
             guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-                dap.noteFailure("lldb-dap was not found.")
+                dap.noteFailure(IDEMissingTool.lldb)
                 return
             }
             await dap.attach(

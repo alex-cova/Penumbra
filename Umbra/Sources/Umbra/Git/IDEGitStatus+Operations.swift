@@ -122,7 +122,7 @@ extension IDEGitStatusModel {
 
     /// The merge tool's Apply: writes `contents` and stages the file. Returns git's complaint, or nil.
     func resolveConflict(relativePath: String, contents: Data) async -> String? {
-        guard let rootURL else { return "This folder is not a git repository." }
+        guard let rootURL else { return "This folder is not a Git repository." }
         do {
             let repo = try await IDEGitSupport.repository(for: rootURL, existing: repository)
             try await repo.resolve(path: relativePath, with: contents)

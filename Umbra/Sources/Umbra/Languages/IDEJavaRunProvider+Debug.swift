@@ -44,7 +44,7 @@ extension IDEJavaRunProvider {
             let maxLanguageLevel = self.maxLanguageLevel
             Task { [self] in
                 guard let jdk = await java.jdk.resolve(minimumFeatureVersion: maxLanguageLevel)?.installation else {
-                    host.reportRunProblem("No JDK found for debugging.")
+                    host.reportRunProblem(IDEMissingTool.jdk)
                     return
                 }
                 host.runConfigurationStore.setLast(configuration, forProject: root)
@@ -97,7 +97,7 @@ extension IDEJavaRunProvider {
                 var chain: Set<UUID> = [configuration.id]
                 guard await prepareLaunch(configuration, progress: progress, chain: &chain), launchEpoch == epoch else { return }
                 guard let jdk = await resolveRunJDK(for: configuration) else {
-                    host.reportRunProblem("No JDK found for debugging.")
+                    host.reportRunProblem(IDEMissingTool.jdk)
                     return
                 }
                 guard let classpath = runtimeClasspath(forFile: URL(fileURLWithPath: sourceFile)) else {
@@ -183,7 +183,7 @@ extension IDEJavaRunProvider {
             let maxLanguageLevel = self.maxLanguageLevel
             Task { [self] in
                 guard let jdk = await java.jdk.resolve(minimumFeatureVersion: maxLanguageLevel)?.installation else {
-                    host.reportRunProblem("No JDK found for debugging.")
+                    host.reportRunProblem(IDEMissingTool.jdk)
                     return
                 }
                 host.runConfigurationStore.setLast(configuration, forProject: root)
@@ -259,7 +259,7 @@ extension IDEJavaRunProvider {
         let maxLanguageLevel = self.maxLanguageLevel
         Task { [self] in
             guard let jdk = await java.jdk.resolve(minimumFeatureVersion: maxLanguageLevel)?.installation else {
-                host.reportRunProblem("No JDK found for debugging.")
+                host.reportRunProblem(IDEMissingTool.jdk)
                 return
             }
             let debugger = host.debugger

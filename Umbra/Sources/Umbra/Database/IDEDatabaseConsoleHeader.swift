@@ -24,10 +24,10 @@ struct IDEDatabaseConsoleHeader: View {
                     }
                     if binding != nil {
                         Divider()
-                        Button("Unbind Data Source", action: unbind)
+                        Button("Disconnect This Console", action: unbind)
                     }
                 } label: {
-                    Label(connection?.name ?? (binding == nil ? "Bind Data Source" : "Data Source Removed"), systemImage: "cylinder")
+                    Label(connection?.name ?? (binding == nil ? "Choose Data Source" : "Data Source Removed"), systemImage: "cylinder")
                 }
                 .fixedSize()
                 .disabled(support.isRunning)

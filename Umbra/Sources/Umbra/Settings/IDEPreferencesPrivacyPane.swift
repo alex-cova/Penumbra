@@ -27,7 +27,7 @@ struct IDEPreferencesPrivacyPane: View {
             "PostHog",
             footer: settings.bundledAPIKey == nil
                 ? "Events go to the PostHog project whose project API key is set here."
-                : "This build comes with a project API key. A key typed here replaces it."
+                : "Umbra already has a project API key. A key you enter here replaces it."
         ) {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text("Project API Key")

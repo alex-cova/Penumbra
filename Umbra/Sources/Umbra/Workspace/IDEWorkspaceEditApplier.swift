@@ -34,7 +34,7 @@ extension IDEWorkspaceEditHost {
     func isComposingText(in url: URL) -> Bool { false }
 
     func createFile(at: URL, contents: String) throws {
-        throw IDEWorkspaceEditApplier.Failure.invalidEdit("this host cannot create files")
+        throw IDEWorkspaceEditApplier.Failure.invalidEdit("new files cannot be created here.")
     }
 }
 
@@ -58,7 +58,7 @@ struct IDEWorkspaceEditApplier {
             case .alreadyExists: return "A file already exists at that path."
             case .notUTF8: return "The file isn't UTF-8 text."
             case .noProject: return "Open a project folder to edit files that aren't open."
-            case .invalidEdit(let detail): return "The rename is inconsistent: \(detail)"
+            case .invalidEdit(let detail): return "Nothing was changed: \(detail)"
             case .moveNotSupported: return "Moving a file to another folder isn't supported."
             case .deleteFailed(let detail): return detail
             }
@@ -79,13 +79,13 @@ struct IDEWorkspaceEditApplier {
             for issue in issues {
                 switch issue {
                 case .overlappingEdits(let url, _, _), .invalidRange(let url, _):
-                    result.failures[url] = Failure.invalidEdit("overlapping or inverted edits").localizedDescription
+                    result.failures[url] = Failure.invalidEdit("two of the edits change the same text. Save the file and try again.").localizedDescription
                 case .duplicateFileRenameSource(let url), .duplicateFileRenameTarget(let url):
-                    result.failures[url] = Failure.invalidEdit("conflicting file renames").localizedDescription
+                    result.failures[url] = Failure.invalidEdit("two of the files would get the same name, or one would be renamed twice.").localizedDescription
                 case .duplicateFileDeletion(let url):
-                    result.failures[url] = Failure.invalidEdit("conflicting file deletions").localizedDescription
+                    result.failures[url] = Failure.invalidEdit("a file would be deleted twice.").localizedDescription
                 case .duplicateFileCreation(let url):
-                    result.failures[url] = Failure.invalidEdit("a file is created twice").localizedDescription
+                    result.failures[url] = Failure.invalidEdit("a file would be created twice.").localizedDescription
                 }
             }
             return result

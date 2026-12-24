@@ -110,7 +110,7 @@ private struct IDERunInputBar: View {
             Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            TextField("Input for the program — Return sends, ⌃D ends input", text: $text)
+            TextField("Type input for the program. Return sends it, ⌃D ends input.", text: $text)
                 .textFieldStyle(.plain)
                 .font(IDEAppearance.Typography.monoSmall)
                 .focused($isFocused)

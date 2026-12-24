@@ -47,7 +47,7 @@ struct IDEGitStagingView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 status
             } else {
-                IDEEmptyState(symbol: "tray", title: "No repository status yet")
+                IDEEmptyState(symbol: "tray", title: "Reading the repository…")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

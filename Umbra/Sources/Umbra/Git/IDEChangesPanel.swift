@@ -200,7 +200,7 @@ struct IDEChangesPanel: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            Text(gitStatus.networkProgress?.phase ?? "Talking to the remote…")
+            Text(gitStatus.networkProgress?.phase ?? "Contacting the remote…")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .lineLimit(1)

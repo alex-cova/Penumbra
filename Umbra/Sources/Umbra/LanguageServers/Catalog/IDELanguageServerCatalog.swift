@@ -18,8 +18,8 @@ enum IDELanguageServerCatalog {
             prerequisite: "Node.js",
             installInstructions: ["npm install -g intelephense"],
             installURL: "https://intelephense.com",
-            licence: "Proprietary, free tier. Premium features (rename, references across files, …) need a licence key the user buys.",
-            notes: "Set the licence key through the server's own `intelephense.licenceKey` setting.",
+            licence: "Proprietary, with a free tier. Rename and some other features need a paid license key.",
+            notes: "Set the license key through the server's own `intelephense.licenceKey` setting.",
             diagnosticSource: DiagnosticSourceID(rawValue: "php-lsp")
         ),
         IDELanguageServerSpec(
@@ -31,7 +31,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["rustup component add rust-analyzer", "brew install rust-analyzer"],
             installURL: "https://rust-analyzer.github.io/book/installation.html",
             licence: "MIT OR Apache-2.0",
-            notes: "Indexes the Cargo workspace on start; first diagnostics wait for `cargo check`.",
+            notes: "Indexes the Cargo workspace when it starts. The first problems appear after `cargo check` finishes.",
             diagnosticSource: DiagnosticSourceID(rawValue: "rust-analyzer")
         ),
         IDELanguageServerSpec(
@@ -44,7 +44,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["dotnet tool install --global csharp-ls"],
             installURL: "https://github.com/razzmatazz/csharp-language-server",
             licence: "MIT",
-            notes: "Community Roslyn-based server, a single stdio binary. Microsoft's Roslyn language server and OmniSharp need extra launch plumbing and are not used.",
+            notes: "A community server built on Microsoft's Roslyn compiler.",
             diagnosticSource: DiagnosticSourceID(rawValue: "csharp-lsp")
         ),
         IDELanguageServerSpec(
@@ -56,8 +56,8 @@ enum IDELanguageServerCatalog {
             prerequisite: "JDK 17+",
             installInstructions: ["brew install JetBrains/utils/kotlin-lsp"],
             installURL: "https://github.com/Kotlin/kotlin-lsp",
-            licence: "JetBrains' official server, alpha. Read the repository's licence before redistributing.",
-            notes: "Independent of Umbra's native Java engine: a Gradle or Maven project with Kotlin sources gets both.",
+            licence: "See the project's repository. This is JetBrains' own server, in alpha.",
+            notes: "Runs beside Umbra's own Java support, so a project can mix Java and Kotlin.",
             diagnosticSource: DiagnosticSourceID(rawValue: "kotlin-lsp")
         ),
         IDELanguageServerSpec(
@@ -70,7 +70,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["cs install metals", "brew install coursier/formulas/coursier && cs setup"],
             installURL: "https://scalameta.org/metals/docs/editors/new-editor",
             licence: "Apache-2.0",
-            notes: "Imports the build on first open, which can take minutes. The editor stays responsive meanwhile.",
+            notes: "Imports the build the first time you open a project, which can take minutes. You can keep editing meanwhile.",
             initializationOptions: #"{"isHttpEnabled":false,"statusBarProvider":"off"}"#,
             diagnosticSource: DiagnosticSourceID(rawValue: "metals")
         ),
@@ -94,7 +94,7 @@ enum IDELanguageServerCatalog {
             prerequisite: "Terraform CLI (for provider schemas)",
             installInstructions: ["brew install hashicorp/tap/terraform-ls"],
             installURL: "https://github.com/hashicorp/terraform-ls",
-            licence: "MPL-2.0 (HashiCorp relicensed other products; confirm the repository before redistributing).",
+            licence: "MPL-2.0",
             diagnosticSource: DiagnosticSourceID(rawValue: "terraform-ls")
         ),
         IDELanguageServerSpec(
@@ -107,7 +107,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["gem install ruby-lsp", "bundle add ruby-lsp --group development"],
             installURL: "https://shopify.github.io/ruby-lsp/",
             licence: "MIT",
-            notes: "Ruby LSP builds its own composed Bundler environment under `.ruby-lsp/` in the project.",
+            notes: "Creates a `.ruby-lsp/` folder in the project for the gems it needs.",
             initializationOptions: #"{"enabledFeatures":{"diagnostics":true,"formatting":true}}"#,
             diagnosticSource: DiagnosticSourceID(rawValue: "ruby-lsp")
         ),
@@ -119,8 +119,8 @@ enum IDELanguageServerCatalog {
             prerequisite: "R with the `languageserver` package",
             installInstructions: ["brew install r", #"R -e 'install.packages("languageserver")'"#],
             installURL: "https://github.com/REditorSupport/languageserver",
-            licence: "GPL-3.0 (run as a separate process; nothing is linked into Umbra).",
-            notes: "A missing `languageserver` package makes R exit; the status then reads restarting, then the server is parked by the restart limit.",
+            licence: "GPL-3.0",
+            notes: "If the server keeps restarting, check that the R package `languageserver` is installed.",
             diagnosticSource: DiagnosticSourceID(rawValue: "r-languageserver")
         ),
         IDELanguageServerSpec(
@@ -131,7 +131,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["brew install lua-language-server"],
             installURL: "https://luals.github.io/#install",
             licence: "MIT",
-            notes: "Without `.luarc.json` it analyses the opened folder as a Lua 5.4 workspace.",
+            notes: "Without a `.luarc.json` file, it treats the folder as Lua 5.4.",
             diagnosticSource: DiagnosticSourceID(rawValue: "lua-ls")
         ),
         IDELanguageServerSpec(
@@ -155,7 +155,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["brew tap dart-lang/dart && brew install dart"],
             installURL: "https://dart.dev/get-dart",
             licence: "BSD-3-Clause",
-            notes: "The server is a subcommand of the SDK's `dart`, not a separate binary.",
+            notes: "Included in the Dart SDK, so there is nothing else to install.",
             diagnosticSource: DiagnosticSourceID(rawValue: "dart-analysis")
         ),
         IDELanguageServerSpec(
@@ -168,7 +168,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["xcode-select --install", "brew install llvm"],
             installURL: "https://clangd.llvm.org/installation",
             licence: "Apache-2.0 with LLVM exceptions",
-            notes: "One clangd serves both languages in a workspace. It needs `compile_commands.json` for accurate results (CMake: `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`).",
+            notes: "Serves both C and C++. It needs `compile_commands.json` for accurate results (CMake: `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`).",
             diagnosticSource: DiagnosticSourceID(rawValue: "clangd")
         ),
         IDELanguageServerSpec(
@@ -181,7 +181,7 @@ enum IDELanguageServerCatalog {
             installInstructions: ["npm install -g bash-language-server", "brew install shellcheck shfmt"],
             installURL: "https://github.com/bash-lsp/bash-language-server",
             licence: "MIT",
-            notes: "Extensionless scripts with a shebang are not detected as shell files by Umbra yet.",
+            notes: "Applies to files with a shell extension such as .sh, not to scripts without an extension.",
             diagnosticSource: DiagnosticSourceID(rawValue: "bash-language-server")
         ),
     ]

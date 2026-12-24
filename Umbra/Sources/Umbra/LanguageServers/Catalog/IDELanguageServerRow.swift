@@ -43,7 +43,7 @@ struct IDELanguageServerRow: View {
                         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                             if let prerequisite = spec.prerequisite { Text("Needs: \(prerequisite)").font(IDEAppearance.Typography.caption) }
                             ForEach(spec.installInstructions, id: \.self) { Text($0).font(.caption.monospaced()).textSelection(.enabled) }
-                            Text("Licence: \(spec.licence)").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
+                            Text("License: \(spec.licence)").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                             if !spec.notes.isEmpty { Text(spec.notes).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted) }
                             if let url = URL(string: spec.installURL) { Link("Documentation", destination: url).font(IDEAppearance.Typography.caption) }
                         }

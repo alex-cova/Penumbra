@@ -73,7 +73,7 @@ extension IDEWorkspace {
         let pane = workbench.activePane
         guard let document = pane.selectedDocument, document.contentKind == .text, let url = document.url,
               gitStatus.repositoryRelativePath(for: url.standardizedFileURL.path) != nil else {
-            showGitNotice("No Change", "The active file is not in a git repository.")
+            showGitNotice("No Change", "The active file is not in a Git repository.")
             return
         }
         let textView = host(for: pane.id).textView

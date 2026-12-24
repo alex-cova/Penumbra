@@ -101,7 +101,7 @@ private struct IDEGeneratePromptView: View {
     private func fieldList(for option: CodeGenerationOption) -> some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             if option.fields.isEmpty {
-                Text("No fields — an empty constructor will be generated.")
+                Text("This class has no fields. An empty constructor will be generated.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }

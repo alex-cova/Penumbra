@@ -30,7 +30,7 @@ extension IDEWorkspace {
     /// Lists the commits that touched the active file, in the bottom panel's History tab.
     func showFileHistory() {
         guard let url = activeFileInRepository() else {
-            showGitNotice("No File History", "The active file is not in a git repository.")
+            showGitNotice("No File History", "The active file is not in a Git repository.")
             return
         }
         gitStatus.showFileHistory(path: url.path)
@@ -51,7 +51,7 @@ extension IDEWorkspace {
             return
         }
         guard let url = activeFileInRepository() else {
-            showGitNotice("No Git Blame", "The active file is not in a git repository.")
+            showGitNotice("No Git Blame", "The active file is not in a Git repository.")
             return
         }
         blame.toggle(for: url)
@@ -113,7 +113,7 @@ extension IDEWorkspace {
     /// Staged and unstaged changes and unsaved edits are all discarded; nothing can bring them back.
     func revertActiveFile() {
         guard let url = activeFileInRepository() else {
-            showGitNotice("Nothing to Discard", "The active file is not in a git repository.")
+            showGitNotice("Nothing to Discard", "The active file is not in a Git repository.")
             return
         }
         let name = url.lastPathComponent

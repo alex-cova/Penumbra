@@ -101,7 +101,7 @@ extension IDESwiftRunProvider {
                 workspace.notifications.post("Coverage failed", detail: message, category: .general, severity: .error, action: .showCoverage)
             }
             guard let swift = IDESwiftPMProjectSystem.resolveSwift(environment: environment) else {
-                return fail("No swift found on PATH.")
+                return fail(IDEMissingTool.swift)
             }
             var request = SubprocessRequest(executable: swift, arguments: SwiftCoverageCommand.codecovPathArguments)
             request.workingDirectory = root
@@ -189,7 +189,7 @@ extension IDESwiftRunProvider {
             prepare: { [weak self] session in
                 let xcrun = URL(fileURLWithPath: "/usr/bin/xcrun")
                 guard FileManager.default.isExecutableFile(atPath: xcrun.path) else {
-                    session.fail("xcrun was not found. Profiling Swift needs Xcode's command line tools (xctrace).")
+                    session.fail(IDEMissingTool.xctrace)
                     return
                 }
                 session.onFinished = { [weak self] session in

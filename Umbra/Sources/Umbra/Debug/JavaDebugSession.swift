@@ -599,8 +599,8 @@ final class JavaDebugSession {
     static func message(for error: Error) -> String {
         switch error as? JavaDebugProcessError {
         case .launchFailed(let message): return message
-        case .disconnected: return "The debugger is no longer connected."
-        case .adapterNotFound: return "The debug adapter was not found."
+        case .disconnected: return "The debugger is no longer connected. Start debugging again."
+        case .adapterNotFound: return "Umbra's Java debugger is missing from the app. Reinstall Umbra to restore it."
         case nil: return error.localizedDescription
         }
     }
@@ -656,7 +656,7 @@ final class JavaDebugSession {
         classpath: [URL],
         keepTrying: @MainActor () -> Bool
     ) async throws {
-        var lastError: Error = JavaDebugProcessError.launchFailed("could not attach")
+        var lastError: Error = JavaDebugProcessError.launchFailed("Could not attach to the program.")
         for attempt in 0..<maxAttempts {
             // Stopped, or a newer session replaced this one's adapter.
             guard inputHandle != nil, !Task.isCancelled else { throw JavaDebugProcessError.disconnected }

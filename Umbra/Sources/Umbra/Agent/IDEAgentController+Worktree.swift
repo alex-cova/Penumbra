@@ -10,7 +10,7 @@ extension IDEAgentController {
     func startWorktreeConversation(title: String) {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let host, let root = host.agentProjectRoot else {
-            selected.appendNotice("Open a project folder first; a worktree needs a git repository.")
+            selected.appendNotice("Open a project folder first; a worktree needs a Git repository.")
             return
         }
         let reusable = selected.isEmpty && !selected.isRunning && selected.rootOverride == nil
@@ -73,7 +73,7 @@ extension IDEAgentController {
         Task {
             defer { target.changingWorktree = false }
             guard let repository = await GitRepository.discover(from: root) else {
-                target.appendError("This project is not inside a git repository.")
+                target.appendError("This project is not inside a Git repository.")
                 return
             }
             guard target.rootOverride == path, projectRoot == root,

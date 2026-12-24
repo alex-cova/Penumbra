@@ -73,7 +73,7 @@ struct IDEGitHubToolWindow: View {
                 }
             }
             if accounts.service == nil {
-                Text("GitHub sign-in isn’t configured for this build.")
+                Text(IDEGitHubSettingsText.signInUnavailable)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             } else if accounts.identities.isEmpty {
                 Text(accounts.loadError ?? "Connect a GitHub account to load repository details.")

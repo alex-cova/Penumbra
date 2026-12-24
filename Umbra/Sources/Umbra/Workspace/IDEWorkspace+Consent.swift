@@ -75,7 +75,7 @@ extension IDEWorkspace {
         guard !hasPresentedMetalFailure else { return }
         hasPresentedMetalFailure = true
         var alert = IDEAlert.notice(
-            "Metal rendering failed", detail: "\(reason)\n\nEditors cannot draw text until you restart Umbra. Save your work first.",
+            "Umbra Can't Display Text", detail: "Save your work, then quit and reopen Umbra to continue editing.\n\nThe graphics system reported: \(reason)",
             style: .warning)
         Task { await alertPresenter.present(&alert, in: window) }
     }

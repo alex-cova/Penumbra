@@ -95,7 +95,7 @@ final class IDEDiffController {
     /// The active file against HEAD, a branch or a tag.
     func openWorkingTreeDiff(against revision: GitRevision, title: String) {
         guard let url = activeFileForDiff, let relative = host?.gitStatus.repositoryRelativePath(for: url.path) else {
-            host?.showGitNotice("No Diff", "The active file is not in a git repository.")
+            host?.showGitNotice("No Diff", "The active file is not in a Git repository.")
             return
         }
         openDiff(.workingTree(path: url.path, relativePath: relative, against: revision, revisionTitle: title))

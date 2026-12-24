@@ -76,7 +76,7 @@ final class IDEGitCloneModel {
         task = Task { [weak self] in
             do {
                 try await GitRepository.checkRemote(url: address, network: network, runner: IDEGitSupport.runner)
-                self?.checkResult = "The repository answers."
+                self?.checkResult = "Connected. You can clone this repository."
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.error = IDEGitSupport.describe(error)

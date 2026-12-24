@@ -128,8 +128,7 @@ struct IDESwiftUIPreviewSettingsPage: View {
         IDESettingsSection(
             "About This Feature",
             footer: "A preview builds your project and runs its code in a process of its own, and an iOS preview runs it in the "
-                + "iOS Simulator, which shares this Mac's file system and network. It needs a build of Umbra that is not "
-                + "sandboxed, so it is not part of a Mac App Store build."
+                + "iOS Simulator, which shares this Mac's files and network. Preview only projects you trust."
         ) {
             EmptyView()
         }

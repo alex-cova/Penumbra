@@ -79,7 +79,7 @@ struct IDEPreferencesEditorPane: View {
                 Button("Reveal Queries Folder") {
                     IDEUserFiles.reveal(IDEUserFiles.queriesDirectory)
                 }
-                .help("Put <language>/highlights.scm here to change how a language is coloured. Restart Umbra to apply.")
+                .help("Put <language>/highlights.scm here to change how a language is colored. Restart Umbra to apply.")
             }
         }
 

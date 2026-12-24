@@ -26,7 +26,7 @@ public enum GitError: Error, Sendable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .gitNotFound: return "git was not found at /usr/bin/git."
-        case .notARepository: return "This folder is not a git repository."
+        case .notARepository: return "This folder is not a Git repository."
         case .invalidBranchName: return "Enter a valid branch name."
         case .timedOut(let limit): return "git took longer than \(limit.formatted(.units(allowed: [.minutes, .seconds], width: .wide))) and was stopped."
         case .invalidRequest(let message): return message

@@ -51,7 +51,7 @@ struct IDEPreferencesTerminalPane: View {
     private var colorsSection: some View {
         IDESettingsSection(
             "Colors",
-            footer: "Follow the UI theme uses the interface colours and the standard ANSI palette. Custom lets you set all of them."
+            footer: "Follow the UI theme uses the interface colors and the standard ANSI palette. Custom lets you set all of them."
         ) {
             IDESettingsPicker("Colors", selection: $preferences.terminal.usesCustomColors) {
                 Text("Follow UI Theme").tag(false)

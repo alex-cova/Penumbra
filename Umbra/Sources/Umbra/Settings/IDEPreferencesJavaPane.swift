@@ -128,7 +128,7 @@ private struct IDEJavaCoverageSection: View {
         IDESettingsSection(
             "Coverage",
             footer: "Run ▸ Run with Coverage starts the program or the tests with the JaCoCo agent and paints the lines the run executed. Editing a " +
-                "file removes its colours, since they describe the text that ran."
+                "file removes its colors, since they describe the text that ran."
         ) {
             IDESettingsToggle("Show Coverage in the Editor", isOn: $preferences.javaCoverageShowsInEditor)
                 .onChange(of: preferences.javaCoverageShowsInEditor) {
@@ -153,7 +153,7 @@ private struct IDEJavaCoverageSection: View {
             IDESettingsToggle(
                 "Clear Coverage on the Next Run",
                 isOn: $preferences.javaCoverageClearsOnRun,
-                detail: "Off keeps the previous colours until the new report is ready."
+                detail: "Off keeps the previous colors until the new report is ready."
             )
             IDESettingsToggle("Open the Coverage Tab After a Run", isOn: $preferences.javaCoverageOpensWindow)
         }
@@ -344,7 +344,7 @@ private struct IDEJavaAnalysisSection: View {
             IDESettingsToggle(
                 "Semantic Highlighting",
                 isOn: $preferences.semanticHighlighting,
-                detail: "Colours types, methods, fields, parameters, and locals by role."
+                detail: "Colors types, methods, fields, parameters, and locals by role."
             )
             .onChange(of: preferences.semanticHighlighting) {
                 workspace.semanticHighlightingPreferenceChanged()

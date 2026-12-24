@@ -54,7 +54,7 @@ private struct IDESwiftServerSettings: View {
         ) {
             IDESettingsToggle("Use SourceKit-LSP", isOn: $enabled)
             IDESettingsToggle(
-                "Semantic colours from SourceKit-LSP", isOn: $semanticColours,
+                "Semantic Colors from SourceKit-LSP", isOn: $semanticColours,
                 detail: "Painted over Umbra's own. Takes effect in windows opened afterwards.")
             IDEServerPathField(title: "sourcekit-lsp", path: $path)
         }

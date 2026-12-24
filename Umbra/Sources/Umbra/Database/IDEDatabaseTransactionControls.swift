@@ -16,12 +16,12 @@ struct IDEDatabaseTransactionControls: View {
             if state.isOpen {
                 Button(connection.isProduction == true ? "Commit Production Transaction" : "Commit") { perform(.commit) }
                     .disabled(state == .aborted)
-                Button("Rollback", role: .destructive) { perform(.rollback) }
+                Button("Roll Back", role: .destructive) { perform(.rollback) }
                 Divider()
                 Button("Create Savepoint") { perform(.savepoint) }.disabled(state == .aborted)
                 ForEach(support.databaseSavepoints[connection.id] ?? [], id: \.self) { name in
                     Menu(name) {
-                        Button("Rollback to Savepoint") { perform(.rollbackTo(name)) }
+                        Button("Roll Back to Savepoint") { perform(.rollbackTo(name)) }
                         Button("Release Savepoint") { perform(.release(name)) }.disabled(state == .aborted)
                     }
                 }

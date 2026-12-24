@@ -298,7 +298,7 @@ final class IDENpmProjectSystem: IDEProjectSystem {
                 guard answer else {
                     self.console.reset()
                     self.console.appendNote("Project: \(root.path)")
-                    self.console.appendNote("Not run: the project is not trusted")
+                    self.console.appendNote("Not run: the project is not trusted. Run it again to be asked.")
                     self.console.markFinished()
                     self.onActivity?()
                     return
@@ -315,7 +315,7 @@ final class IDENpmProjectSystem: IDEProjectSystem {
             self.onActivity?()
             guard let executable = Self.resolveExecutable(named: self.packageManager.executableName, environment: environment)
                     ?? Self.resolveExecutable(named: "npm", environment: environment) else {
-                self.console.appendNote("No \(self.packageManager.executableName) found on PATH")
+                self.console.appendNote(IDEMissingTool.packageManager(self.packageManager.executableName))
                 self.console.markFinished()
                 return
             }
@@ -697,7 +697,7 @@ struct IDENpmSidebarPanel: View {
                 }
             }
             if case .untrusted = workspace.npm.syncState {
-                Text("This folder is not trusted.")
+                Text("This folder is not trusted, so nothing was run. Run a task to be asked again.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                     .padding(.horizontal, IDEAppearance.Spacing.lg)

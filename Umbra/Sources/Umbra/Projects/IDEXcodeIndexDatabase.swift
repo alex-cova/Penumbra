@@ -70,7 +70,7 @@ enum IDEXcodeIndexDatabase {
     static func generate(root: URL, caches: URL? = nil, environment: [String: String]? = nil) async -> Outcome {
         guard let project = IDEXcodeProjectModel.findProject(in: root) else { return .unavailable("No Xcode project in this folder.") }
         guard let xcodebuild = IDEXcodeProjectSystem.resolveXcodebuild(environment: environment) else {
-            return .unavailable("xcodebuild was not found.")
+            return .unavailable(IDEMissingTool.xcodebuild)
         }
         // Index settings are asked for one project at a time; a workspace's are put together.
         var projects = IDEXcodeProjectModel.workspaceProjects(in: root)

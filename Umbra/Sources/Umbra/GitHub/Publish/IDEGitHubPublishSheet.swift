@@ -16,7 +16,7 @@ struct IDEGitHubPublishSheet: View {
                 .font(IDEAppearance.Typography.sectionHeader)
                 .accessibilityAddTraits(.isHeader)
             if accounts.service == nil {
-                note("GitHub sign-in isn’t configured for this build.")
+                note(IDEGitHubSettingsText.signInUnavailable)
             } else if accounts.identities.isEmpty {
                 note(accounts.loadError ?? "Connect a GitHub account to publish.")
                 Button("Open GitHub Settings…") {
