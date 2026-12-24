@@ -20,6 +20,8 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
     // swiftlint:enable implicitly_unwrapped_optional
     private var savedKeymap: Any?
     private var savedPasteboard: [NSPasteboardItem] = []
+    /// The view that took the last press.
+    private var pressedView: NSView?
 
     private static let wide = "String wide = \"" + (1 ..< 90).map { "word\($0)" }.joined(separator: " ") + "\";"
     private static let source = """
@@ -88,7 +90,7 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         window?.close()
         workspace?.teardown()
         try? FileManager.default.removeItem(at: root)
-        (window, workspace, textView) = (nil, nil, nil)
+        (window, workspace, textView, pressedView) = (nil, nil, nil, nil)
         IDEWorkspace.isSessionPersistenceEnabled = true
         try await super.tearDown()
     }
@@ -202,6 +204,8 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         click(starts[2], .option)
         for _ in 0 ..< 12 { key("\u{F703}", 0x7C, .shift) }
         let pieces = selected
+        // Indexed below: a short array must fail this test, not end the process and the 4,000 tests after it.
+        guard pieces.count == 3 else { return XCTFail("three carets were placed, but the selections are \(pieces)") }
         XCTAssertEqual(pieces.filter { $0.contains("\n") }.count, 1, "\(pieces)")
         menuAction("copy:")
 
@@ -259,9 +263,23 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         return input.convert(NSPoint(x: rect.minX + 1, y: rect.midY), to: nil)
     }
 
+    /// Delivers a mouse event the way the window does: a press goes to the view the hit test finds, and the
+    /// drags and the release go to that same view. `NSWindow.sendEvent` would do the same, but on a hosted CI
+    /// runner these presses never reached the editor through it, while its key events did.
     private func send(_ type: NSEvent.EventType, at point: NSPoint, clicks: Int = 1, _ flags: NSEvent.ModifierFlags = []) {
-        window.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!)
+        let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+        if type == .leftMouseDown {
+            guard let content = window.contentView, let frameView = content.superview else { return XCTFail("the window has no content") }
+            pressedView = content.hitTest(frameView.convert(point, from: nil))
+            XCTAssertTrue(pressedView?.isDescendant(of: textView) == true, "the press at \(point) reached \(pressedView.map { String(describing: $0) } ?? "nothing"), not the editor")
+        }
+        switch type {
+        case .leftMouseDown: pressedView?.mouseDown(with: event)
+        case .leftMouseDragged: pressedView?.mouseDragged(with: event)
+        case .leftMouseUp: pressedView?.mouseUp(with: event)
+        default: XCTFail("\(type) is not a mouse event these tests send")
+        }
     }
 
     private func press(_ location: Int, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
