@@ -1,5 +1,5 @@
 import AppKit
-@testable import Penumbra
+@_spi(Benchmarks) @testable import Penumbra
 import XCTest
 
 /// Random sequences of editing commands. There is no model of what each command does (the scenario tests say
