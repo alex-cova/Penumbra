@@ -1,6 +1,6 @@
 # Umbra
 
-Umbra is a lightweight macOS code editor — Sublime Text–class basics without the weight of a full IDE. It is built on the [Penumbra](https://github.com/alex-cova/Penumbra) text engine (tree-sitter highlighting, multi-cursor editing, optional Metal rendering) and ships as a native AppKit app from this repository.
+Umbra is a lightweight macOS code editor — Sublime Text–class basics without the weight of a full IDE. It is built on the [Penumbra](https://github.com/alex-cova/Penumbra) text engine (tree-sitter highlighting, multi-cursor editing, Metal rendering) and ships as a native AppKit app from this repository.
 
 ## Download
 
@@ -18,7 +18,7 @@ Release builds check for updates automatically (Application menu ▸ Check for U
 - Tree-sitter syntax highlighting (Swift, JS/TS, Python, JSON, YAML, HTML, Markdown, and more)
 - Line numbers, code folding, word wrap, minimap
 - Multi-cursor editing, column selection, find/replace
-- Optional Metal renderer for large documents
+- Metal text rendering
 
 **Project & files**
 - Open Folder with a file-tree explorer sidebar
@@ -27,7 +27,7 @@ Release builds check for updates automatically (Application menu ▸ Check for U
 - Git status in the explorer, plus a source-control panel (stage, commit, diff, history) backed by the `GitIntelligence` package
 - `.http` request files: the in-app HTTP client (`Umbra/Sources/Umbra/HTTP/`) sends the request at the caret and shows the response in the bottom panel
 
-**Intelligence (no LSP)**
+**Intelligence**
 - Symbol index–driven completion, hover, and diagnostics
 - Go to Symbol (⌘R) and symbol-based go to definition
 - Snippet and in-buffer word completion
@@ -56,7 +56,7 @@ Umbra uses the **Sublime** keymap by default (change in Settings → Keymap).
 | ⌘R | Go to symbol |
 | ⌘F / ⌘⌥F | Find / Replace |
 | ⌘\\ | Split editor right |
-| ⌘B | Toggle sidebar |
+| ⌘0 | Toggle sidebar |
 | ⌘, | Settings |
 
 ## Windows and projects
@@ -191,6 +191,7 @@ Editor state is saved under `~/Library/Application Support/com.umbra.editor/`:
 
 ## System requirements
 
+- A Mac with Apple silicon
 - macOS 26.0 or later
 - Xcode 27 or later to build from source
 

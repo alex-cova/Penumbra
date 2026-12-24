@@ -66,7 +66,7 @@ Keys stay in the Keychain, and nothing leaves the Mac without your consent.
 ./Scripts/build-app.sh       # release app bundle in dist/
 ```
 
-Releases are `Umbra-<version>-macOS.zip` on [GitHub Releases](https://github.com/alex-cova/Penumbra/releases). Building Umbra needs macOS 26 and Xcode 26+ (Swift 6.2). Signing, notarization, Sparkle updates, shortcuts and day-to-day usage: [Umbra/README.md](Umbra/README.md).
+Releases are `Umbra-<version>-macOS.zip` on [GitHub Releases](https://github.com/alex-cova/Penumbra/releases). Umbra runs on Macs with Apple silicon and macOS 26 or later. Building it needs Xcode 27 or later. Signing, notarization, Sparkle updates, shortcuts and day-to-day usage: [Umbra/README.md](Umbra/README.md).
 
 ---
 

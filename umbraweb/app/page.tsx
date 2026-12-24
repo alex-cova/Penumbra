@@ -191,7 +191,7 @@ export default function Home() {
       </section>
       <section id="install">
         <h2>Get Umbra</h2>
-        <p>Requires macOS 26. Unzip the release and move Umbra.app to Applications.</p>
+        <p>Requires macOS 26 and Apple silicon. Unzip the release and move Umbra.app to Applications.</p>
         <Download/>
         <InstallCmd/>
         <a href={repo + "#build-from-source"}>Build from source ↗</a>
