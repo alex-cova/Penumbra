@@ -460,6 +460,7 @@ extension IDEWorkspace: IDEPaletteHost {
         palette.commandRegistry.register(
             paletteGitHubRunCommands() + paletteGitChangeCommands() + paletteViewDebugCommands()
         )
+        palette.commandRegistry.register(paletteMenuCommands())
         syncHexPaletteCommands()
     }
 
