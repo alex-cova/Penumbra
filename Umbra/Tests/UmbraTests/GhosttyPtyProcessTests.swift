@@ -344,4 +344,31 @@ final class GhosttyPtyProcessTests: XCTestCase {
         vt.write(Data(sink.text().utf8))
         XCTAssertTrue(vt.plainText()?.contains("VT-FLOW-9") ?? false)
     }
+
+    /// A paste into a program that is not reading fills the tty's queue; the caller is the main thread.
+    func testInputNeverBlocksWhenNothingReadsIt() {
+        let sink = Sink()
+        let process = startedProcess(sink: sink)
+        process.write(Data("stty raw -echo; echo re\"\"ady; sleep 3; echo count=$(( $(head -c 200000 | wc -c) )); stty sane\n".utf8))
+        XCTAssertTrue(waitForOutput(sink, containing: "ready"))
+        let started = Date()
+        for _ in 0..<20 { process.write(Data(repeating: UInt8(ascii: "x"), count: 10_000)) }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+        XCTAssertTrue(waitForOutput(sink, containing: "count=200000"), "every byte arrives once the program reads")
+        process.terminate()
+    }
+
+    func testAProcessWithUnreadInputCanStillBeEnded() {
+        let sink = Sink()
+        let process = startedProcess(sink: sink)
+        process.write(Data("stty raw -echo; echo re\"\"ady; sleep 60\n".utf8))
+        XCTAssertTrue(waitForOutput(sink, containing: "ready"))
+        let started = Date()
+        process.write(Data(repeating: UInt8(ascii: "x"), count: 100_000))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+        process.terminate()
+        let deadline = Date().addingTimeInterval(10)
+        while sink.exitCodes.isEmpty, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertEqual(sink.exitCodes.count, 1)
+    }
 }
