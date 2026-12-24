@@ -1,3 +1,4 @@
+import LanguageSyntax
 import XCTest
 @testable import TypeScriptIntelligence
 
@@ -174,5 +175,44 @@ final class TypeScriptIndexIncrementalTests: XCTestCase {
             if step % 6 == 5 { await assertAgreesWithAFreshIndex(index, "after step \(step)") }
         }
         await assertAgreesWithAFreshIndex(index, "after the last step")
+    }
+
+    // MARK: - Reading one file's model
+
+    private actor Buffers {
+        var texts: [URL: String] = [:]
+        func set(_ text: String?, for url: URL) { texts[url.standardizedFileURL] = text }
+        func text(for url: URL) -> String? { texts[url] }
+    }
+
+    func testAnImportedFileIsNotParsedForEveryQuestion() async throws {
+        let a = try write("a.ts", "export class Alpha { run(): void {} }\nexport function use() { return new Alpha(); }")
+        let index = TypeScriptIndex()
+        await index.setRoot(root)
+        let buffers = Buffers()
+        await index.setOpenBufferLookup { await buffers.text(for: $0) }
+
+        var parses = SyntaxParseStatistics.counts
+        let closed = await index.model(for: a)
+        XCTAssertEqual(closed?.declarations.map(\.name), ["Alpha", "use"])
+        XCTAssertEqual((SyntaxParseStatistics.counts - parses).total, 0, "the index has it")
+
+        await buffers.set("export class Alpha { walk(): void {} }", for: a)
+        parses = SyntaxParseStatistics.counts
+        for _ in 0..<3 {
+            let open = await index.model(for: a)
+            XCTAssertEqual(open?.declarations.first?.members.map(\.name), ["walk"])
+            let resolved = await index.resolvedExport(named: "Alpha", in: a)
+            XCTAssertEqual(resolved?.declaration.members.map(\.name), ["walk"])
+        }
+        XCTAssertEqual((SyntaxParseStatistics.counts - parses).total, 1)
+
+        await buffers.set("export class Alpha { swim(): void {} }", for: a)
+        let edited = await index.model(for: a)
+        XCTAssertEqual(edited?.declarations.first?.members.map(\.name), ["swim"])
+
+        await buffers.set(nil, for: a)
+        let closedAgain = await index.model(for: a)
+        XCTAssertEqual(closedAgain?.declarations.first?.members.map(\.name), ["run"])
     }
 }

@@ -113,6 +113,40 @@ final class LSPWorkspaceSyncBridgeTests: XCTestCase {
         XCTAssertEqual(changes.first?.version, 2)
     }
 
+    func testEditsWithinTheIntervalGoInOneBatchBeforeAFullChange() async {
+        let events = EventLog()
+        let service = LSPDocumentSyncService(batchInterval: 30, handlers: LSPDocumentSyncHandlers(
+            onIncrementalChanges: { await events.append("edits " + $0.map(\.text).joined()) },
+            onFullChange: { _, version in await events.append("full \(version)") }
+        ))
+        let document = makeDocument(text: "abc")
+        let range = LSPRange(start: LSPPosition(line: 0, character: 0), end: LSPPosition(line: 0, character: 0))
+        for (index, text) in ["a", "b", "c"].enumerated() {
+            await service.enqueueChange(documentID: document.id, range: range, text: text, version: index + 1)
+            // Room for anything the edit started to run, which used to send it straight away.
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await service.notifyFullChange(document, version: 4)
+        let sent = await events.entries
+        XCTAssertEqual(sent, ["edits abc", "full 4"])
+    }
+
+    func testAnIntervalSendsItsEditsWithoutWaitingForAPause() async {
+        let events = EventLog()
+        let service = LSPDocumentSyncService(batchInterval: 0.05) { await events.append($0.map(\.text).joined()) }
+        let range = LSPRange(start: LSPPosition(line: 0, character: 0), end: LSPPosition(line: 0, character: 0))
+        let id = DocumentID()
+        var typed = 0
+        while await events.entries.isEmpty, typed < 500 {
+            await service.enqueueChange(documentID: id, range: range, text: "x", version: typed)
+            typed += 1
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let sent = await events.entries
+        XCTAssertFalse(sent.isEmpty)
+        XCTAssertGreaterThan(sent.first?.count ?? 0, 1)
+    }
+
     func testElidedDocumentStillOpens() async {
         let opened = LockedBox<Document>()
         let barrier = HandlerBarrier(expected: 1)
@@ -153,6 +187,11 @@ final class LSPWorkspaceSyncBridgeTests: XCTestCase {
         XCTAssertTrue(opened.value?.contentSnapshot.isElided ?? false)
         XCTAssertEqual(opened.value?.substring(utf16Offset: 0, length: 6), "elided")
     }
+}
+
+private actor EventLog {
+    private(set) var entries: [String] = []
+    func append(_ entry: String) { entries.append(entry) }
 }
 
 private actor HandlerBarrier {

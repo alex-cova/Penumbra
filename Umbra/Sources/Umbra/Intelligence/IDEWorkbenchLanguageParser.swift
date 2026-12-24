@@ -21,6 +21,13 @@ final class IDEWorkbenchLanguageParser: LanguageParser, @unchecked Sendable {
         return await parser.parse(document: document)
     }
 
+    /// The document may have changed language while it was open, so every parser is told.
+    func forget(_ documentID: DocumentID) async {
+        for parser in lock.withLock({ Array(parsers.values) }) {
+            await parser.forget(documentID)
+        }
+    }
+
     private func parser(for identifier: String) -> TreeSitterLanguageParser? {
         lock.lock()
         defer { lock.unlock() }

@@ -66,6 +66,69 @@ final class SymbolIndexTests: XCTestCase {
         let results = await index.symbols(in: documentID)
         XCTAssertEqual(results.count, 1)
     }
+
+    // MARK: Lookup order and limits
+
+    private func index(_ names: [String]) async -> SymbolIndex {
+        let index = SymbolIndex()
+        let documentID = DocumentID()
+        await index.index(names.map { makeSymbol(name: $0, kind: .word, documentID: documentID) }, for: documentID)
+        return index
+    }
+
+    /// Which names fill a `limit` must not depend on the order they were indexed in.
+    func testPrefixSearchOrderIsIndependentOfInsertionOrder() async {
+        let names = ["apex", "apple", "application", "apt", "arc", "axe"]
+        let forward = await index(names)
+        let backward = await index(names.reversed())
+        let first = await forward.search(prefix: "ap").map(\.name)
+        let second = await backward.search(prefix: "ap").map(\.name)
+        XCTAssertEqual(first, ["apt", "apex", "apple", "application"])
+        XCTAssertEqual(first, second)
+        let limited = await backward.search(prefix: "ap", limit: 2).map(\.name)
+        XCTAssertEqual(limited, ["apt", "apex"])
+    }
+
+    func testExactSearchExcludesLongerNamesAndPrefixes() async {
+        let index = await index(["get", "getName", "ge"])
+        let found = await index.search(exact: "get").map(\.name)
+        XCTAssertEqual(found, ["get"])
+        let prefix = await index.search(exact: "g")
+        XCTAssertTrue(prefix.isEmpty)
+        let missing = await index.search(exact: "missing")
+        XCTAssertTrue(missing.isEmpty)
+    }
+
+    func testLimitedPrefixSearchReturnsShortestNamesFirst() async {
+        let index = await index(["abcdef", "ab", "abcd"])
+        let two = await index.search(prefix: "a", limit: 2).map(\.name)
+        XCTAssertEqual(two, ["ab", "abcd"])
+        let none = await index.search(prefix: "a", limit: 0)
+        XCTAssertTrue(none.isEmpty)
+        let all = await index.search(prefix: "a", limit: 10)
+        XCTAssertEqual(all.count, 3)
+        let any = await index.search(matching: "", limit: 1).map(\.name)
+        XCTAssertEqual(any, ["ab"])
+    }
+
+    func testPredicateIsAppliedBeforeLimit() async {
+        let index = await index(["a", "ab", "abc"])
+        let byPrefix = await index.search(prefix: "a", limit: 1, where: { $0.name == "abc" }).map(\.name)
+        XCTAssertEqual(byPrefix, ["abc"])
+        let byMatch = await index.search(matching: "a", limit: 1, where: { $0.name == "abc" }).map(\.name)
+        XCTAssertEqual(byMatch, ["abc"])
+    }
+
+    /// Better matches come first and fill the limit; equal ones are in name order.
+    func testMatchingSearchKeepsTheBestMatches() async {
+        let index = await index(["getName", "names", "Name", "name", "nameTag"])
+        let all = await index.search(matching: "name").map(\.name)
+        XCTAssertEqual(all, ["name", "Name", "nameTag", "names", "getName"])
+        let three = await index.search(matching: "name", limit: 3).map(\.name)
+        XCTAssertEqual(three, ["name", "Name", "nameTag"])
+        let none = await index.search(matching: "name", limit: 0)
+        XCTAssertTrue(none.isEmpty)
+    }
 }
 
 private func makeSymbol(name: String, kind: SymbolKind, documentID: DocumentID) -> Symbol {

@@ -16,6 +16,7 @@ final class IDETypeScriptSupport {
     let semanticTokens = TypeScriptSemanticTokenProvider()
     /// Source files the last index walk skipped for being over the size limit.
     @ObservationIgnored var onOversizedFiles: (@MainActor ([URL]) -> Void)?
+    private let forgetParse: @Sendable (URL) async -> Void
     private var rebuild: Task<Void, Never>?
     private let activity: IDEIndexActivity
 
@@ -24,6 +25,7 @@ final class IDETypeScriptSupport {
         let index = TypeScriptIndex()
         let cache = TypeScriptAnalysis.makeCache()
         self.index = index
+        forgetParse = { await TypeScriptAnalysis.forget($0, cache: cache) }
         completion = TypeScriptCompletionProvider(cache: cache, index: index)
         hover = TypeScriptHoverProvider(cache: cache, index: index)
         navigation = TypeScriptNavigationProvider(cache: cache, index: index)
@@ -73,6 +75,11 @@ final class IDETypeScriptSupport {
         let sources = urls.filter { TypeScriptPaths.isSourceFile($0) }
         guard !sources.isEmpty else { return }
         Task { await index.applyFileChanges(sources) }
+    }
+
+    /// No tab shows the file any more, so nothing will ask for its syntax tree.
+    func fileDidClose(_ url: URL) {
+        Task { [forgetParse] in await forgetParse(url) }
     }
 
     func cancelIndexing() {

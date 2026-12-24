@@ -72,7 +72,10 @@ final class PipeReader: @unchecked Sendable {
 final class PipeWriter: @unchecked Sendable {
     private let fd: Int32
     private let source: DispatchSourceWrite
+    /// What is queued, from ``sent`` on. A pipe takes some tens of kilobytes at a time, so removing
+    /// each piece from the front would move the rest of a large input once per piece.
     private var pending: Data
+    private var sent = 0
     private var closeWhenDrained: Bool
     private var finished = false
     /// A write source that is resumed fires whenever the pipe has room, which is always while
@@ -99,6 +102,11 @@ final class PipeWriter: @unchecked Sendable {
     /// Queues `data` behind what is waiting. Ignored once the pipe is closed or the child stopped reading.
     func append(_ data: Data) {
         guard !finished, !closeWhenDrained, !data.isEmpty else { return }
+        // Reclaims what was written once it is most of the buffer, so each byte moves at most once.
+        if sent > pending.count / 2 {
+            pending = Data(pending.dropFirst(sent))
+            sent = 0
+        }
         pending.append(data)
         resumeSource()
     }
@@ -115,10 +123,14 @@ final class PipeWriter: @unchecked Sendable {
     private func pump() {
         while !finished, !pending.isEmpty {
             let written = pending.withUnsafeBytes { raw in
-                write(fd, raw.baseAddress!, raw.count)
+                write(fd, raw.baseAddress! + sent, raw.count - sent)
             }
             if written > 0 {
-                pending.removeSubrange(pending.startIndex..<pending.startIndex + written)
+                sent += written
+                if sent == pending.count {
+                    pending = Data()
+                    sent = 0
+                }
             } else if written < 0, errno == EINTR {
                 continue
             } else if written < 0, errno == EAGAIN {

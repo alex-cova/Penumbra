@@ -141,7 +141,7 @@ struct SwiftQuickFixes {
             target = (url, parsed, ownFile)
         } else {
             guard let ref = refs.first(where: { $0.declaration.kind.isNominalType }),
-                  let source = await index.source(for: ref.url), let other = SwiftAnalysis.parse(source),
+                  let source = await index.source(for: ref.url), let other = SwiftAnalysis.parseTransient(source),
                   let declaration = other.model.declaration(atNameBytes: ref.declaration.nameBytes) else { return nil }
             target = (ref.url, other, declaration)
         }

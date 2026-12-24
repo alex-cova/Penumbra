@@ -58,6 +58,21 @@ final class InteractiveInputTests: XCTestCase {
         XCTAssertEqual(String(decoding: result.stdout.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines), "400000")
     }
 
+    /// The pipe takes the input in many pieces, and more is queued while some of it is on its way.
+    func testInputSentInPiecesArrivesInOrder() async throws {
+        let handle = try SubprocessRunner.start(interactive("cat"))
+        var expected = Data()
+        for piece in 0..<40 {
+            let data = Data((0..<50_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ piece) })
+            expected.append(data)
+            handle.write(data)
+            if piece % 8 == 7 { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        handle.closeInput()
+        let result = await handle.result
+        XCTAssertEqual(result.stdout.data, expected)
+    }
+
     func testWritingAfterTheChildExitedDoesNothing() async throws {
         let handle = try SubprocessRunner.start(interactive("exit 3"))
         let result = await handle.result

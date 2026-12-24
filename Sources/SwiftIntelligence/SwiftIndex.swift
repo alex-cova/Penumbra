@@ -154,8 +154,7 @@ public actor SwiftIndex {
             }
             storage.recordPending(standardized, model)
             bufferHashes[standardized] = nil
-            remove(standardized)
-            if let model { add(standardized, model) }
+            replace(standardized, with: model)
         }
     }
 
@@ -168,8 +167,7 @@ public actor SwiftIndex {
         if bufferHashes[standardized] == key, storage.file(at: standardized) != nil { return }
         guard let parsed = SwiftAnalysis.parse(text) else { return }
         bufferHashes[standardized] = key
-        remove(standardized)
-        add(standardized, parsed.model)
+        replace(standardized, with: parsed.model)
     }
 
     public func contains(_ url: URL) -> Bool {
@@ -179,6 +177,22 @@ public actor SwiftIndex {
     public var fileCount: Int { storage.fileCount }
     /// Moves on with every change to the indexed files, for results worth caching.
     public private(set) var generation = 0
+    /// How much of ``generation`` each file's own changes account for.
+    private var changesByFile: [URL: Int] = [:]
+    private var surfaceGeneration = 0
+
+    /// What a result about `file` that was read from the *other* files depends on.
+    struct ExternalStamp: Sendable, Equatable {
+        /// Moves on when any file declares something else, `file` included; not when code only
+        /// changes inside a body or moves to another offset.
+        var surface: Int
+        /// Moves on with every change to a file other than `file`.
+        var otherFiles: Int
+    }
+
+    func externalStamp(for file: URL) -> ExternalStamp {
+        ExternalStamp(surface: surfaceGeneration, otherFiles: generation - changesByFile[file.standardizedFileURL, default: 0])
+    }
 
     /// A walk of the project is running, so the index is empty or still holds the previous project.
     public var isBuilding: Bool { storage.isBuilding }
@@ -415,6 +429,9 @@ public actor SwiftIndex {
     // MARK: Publishing
 
     private func clearTables() {
+        generation += 1
+        surfaceGeneration += 1
+        changesByFile = [:]
         exportScan = nil
         aliasesByTarget = nil
         typesByName = [:]
@@ -434,9 +451,21 @@ public actor SwiftIndex {
         for (url, model) in models { add(url, model) }
     }
 
+    private func replace(_ url: URL, with model: SwiftFileModel?) {
+        let previous = storage.file(at: url)?.surfaceFingerprint
+        remove(url)
+        if let model { add(url, model) }
+        if model?.surfaceFingerprint != previous { surfaceGeneration += 1 }
+    }
+
+    private func noteChange(of url: URL) {
+        generation += 1
+        changesByFile[url, default: 0] += 1
+    }
+
     private func add(_ url: URL, _ full: SwiftFileModel) {
         let model = full.indexed()
-        generation += 1
+        noteChange(of: url)
         storage.insert(url, model)
         surfaceCache = [:]
         let module = moduleResolver?(url)
@@ -456,7 +485,7 @@ public actor SwiftIndex {
 
     private func remove(_ url: URL) {
         guard case .removed(_, let old)? = storage.remove(url) else { return }
-        generation += 1
+        noteChange(of: url)
         surfaceCache = [:]
         moduleByFile[url] = nil
         symbolsByFile[url] = nil

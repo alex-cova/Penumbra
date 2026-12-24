@@ -131,6 +131,15 @@ public struct TypeScriptFileModel: Sendable {
     public var errors: [SyntaxError]
     public var identifiers: Set<String>
 
+    /// What the project index keeps of a file. The uses are most of a model, and a query that needs
+    /// them parses the file it is about.
+    func indexed() -> TypeScriptFileModel {
+        var copy = self
+        copy.uses = []
+        copy.errors = []
+        return copy
+    }
+
     public func binding(named name: String, at byte: Int) -> Binding? {
         let matches = bindings.filter { $0.name == name && $0.scopeStart <= byte && byte < $0.scopeEnd }
         return TypeScriptFileModel.innermost(matches, at: byte)

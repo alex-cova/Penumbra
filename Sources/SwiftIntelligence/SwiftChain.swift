@@ -6,8 +6,8 @@ import Foundation
 ///
 /// `items.first!.name(label: 1)` is the base `items` with steps `.member("first")`, `.unwrap`,
 /// `.member("name")` and `.call(labels: ["label"])`.
-public struct SwiftChain: Sendable, Equatable {
-    public enum Base: Sendable, Equatable {
+public struct SwiftChain: Sendable, Hashable {
+    public enum Base: Sendable, Hashable {
         /// An identifier and where it was written, which decides the binding it names.
         case name(String, at: Int)
         case selfValue
@@ -21,7 +21,7 @@ public struct SwiftChain: Sendable, Equatable {
         case unknown
     }
 
-    public enum Step: Sendable, Equatable {
+    public enum Step: Sendable, Hashable {
         case member(String)
         /// An application; the labels of its arguments (`"_"` for an unlabelled one).
         case call(labels: [String])
@@ -35,6 +35,12 @@ public struct SwiftChain: Sendable, Equatable {
     public var steps: [Step]
 
     public static let unknown = SwiftChain(base: .unknown, steps: [])
+
+    /// The chain as written, wherever it is written.
+    var withoutPositions: SwiftChain {
+        guard case .name(let name, _) = base else { return self }
+        return SwiftChain(base: .name(name, at: 0), steps: steps)
+    }
 
     /// The identifier at the start, if the chain is just a name.
     public var isBareName: Bool {

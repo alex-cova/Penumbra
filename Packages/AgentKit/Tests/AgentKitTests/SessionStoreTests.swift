@@ -96,6 +96,37 @@ private func snapshot(_ root: String = "/proj/a", title: String = "Fix the build
         #expect(store.listAll(reusing: first).map(\.title) == ["second title"])
     }
 
+    @Test func listReadsAgainOnlyWhatWasWrittenSince() throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var item = snapshot("/proj/a", title: "first", at: Date(timeIntervalSince1970: 1_000.75))
+        item.host = Data(#"{"cost":1.5}"#.utf8)
+        try store.save(item)
+        // What a save remembers is what a reader of the file finds.
+        #expect(store.list(projectRoot: "/proj/a") == SessionStore(directory: directory).list(projectRoot: "/proj/a"))
+
+        // The bytes change under the same file number, size and time, which no writer does: the title
+        // that comes back shows the file was not read.
+        let url = store.projectDirectory(for: "/proj/a").appendingPathComponent("\(item.id.uuidString).json")
+        let modified = Date(timeIntervalSince1970: 2_000)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        #expect(store.list(projectRoot: "/proj/a").map(\.title) == ["first"])
+        let text = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "\"first\"", with: "\"other\"")
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Data(text.utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        #expect(store.list(projectRoot: "/proj/a").map(\.title) == ["first"])
+        #expect(SessionStore(directory: directory).list(projectRoot: "/proj/a").map(\.title) == ["other"])
+
+        // Another process saves the same conversation, then removes it.
+        item.title = "third"
+        try SessionStore(directory: directory).save(item)
+        #expect(store.list(projectRoot: "/proj/a").map(\.title) == ["third"])
+        SessionStore(directory: directory).delete(item.id, projectRoot: "/proj/a")
+        #expect(store.list(projectRoot: "/proj/a").isEmpty)
+    }
+
     @Test func listCountsUserMessagesAndReadsCostFromTheHostBlob() throws {
         let (store, directory) = makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }

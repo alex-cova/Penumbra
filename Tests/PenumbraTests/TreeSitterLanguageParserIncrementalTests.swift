@@ -89,6 +89,19 @@ final class TreeSitterLanguageParserIncrementalTests: XCTestCase {
         XCTAssertGreaterThan(reused, 100, "the edits should have been reparsed incrementally")
     }
 
+    func testAClosedDocumentIsForgotten() async {
+        let parser = TreeSitterLanguageParser(language: makeJavaScript())
+        let closing = DocumentID()
+        _ = await parser.parse(document: document(base, id: closing, version: 1))
+        _ = await parser.parse(document: document(base, id: DocumentID(), version: 1))
+        await parser.forget(closing)
+        let cached = await parser.cachedDocumentCount
+        XCTAssertEqual(cached, 1)
+        _ = await parser.parse(document: document(base, id: closing, version: 1))
+        let parses = await parser.fullParseCount
+        XCTAssertEqual(parses, 3)
+    }
+
     func testTheCacheIsBounded() async {
         let parser = TreeSitterLanguageParser(language: makeJavaScript())
         let saved = TreeSitterLanguageParser.maxEntries

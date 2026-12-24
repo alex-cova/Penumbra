@@ -34,6 +34,8 @@ struct IDESwiftLanguageService: LanguageService {
         await index?.setOpenBufferLookup(nil)
         await MainActor.run { support?.setIndentUnitProvider(nil) }
         await MainActor.run { support?.cancelIndexing() }
+        // The window closed with its documents open. Another window parses its own again once.
+        await SwiftAnalysis.forgetAll()
     }
 
     @MainActor func projectDidChange(root: URL?) {

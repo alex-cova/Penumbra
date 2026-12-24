@@ -18,4 +18,10 @@ public protocol SyntaxTree: Sendable {
 /// Parses a document into a language-neutral syntax tree.
 public protocol LanguageParser: Sendable {
     func parse(document: Document) async -> SyntaxTree
+    /// The document closed: a parser that keeps trees between calls lets go of this one's.
+    func forget(_ documentID: DocumentID) async
+}
+
+public extension LanguageParser {
+    func forget(_ documentID: DocumentID) async {}
 }

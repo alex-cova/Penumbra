@@ -7,7 +7,7 @@ public struct TypeScriptSemanticTokenProvider: SemanticTokenProviding {
 
     public func semanticHighlights(forSource source: String) async -> [SemanticHighlight]? {
         if Task.isCancelled { return nil }
-        guard let parsed = TypeScriptAnalysis.parse(source) else { return nil }
+        guard let parsed = TypeScriptAnalysis.parseShared(source) else { return nil }
         var tokens: [SemanticHighlight] = []
         var seen = Set<Int>()
         func add(bytes: Range<Int>, name: String?) {

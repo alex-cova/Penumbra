@@ -51,6 +51,8 @@ actor IDELocalHistoryStore {
     private(set) var events: [IDELocalHistoryEvent] = []
     /// The newest known content hash of each path (`nil` once deleted).
     private var known: [String: String?] = [:]
+    /// An event is in ``events`` that could not be written; the next write puts down all of them.
+    private var indexIsBehind = false
     private let fileManager = FileManager.default
 
     private var indexURL: URL { directory.appendingPathComponent("index.jsonl") }
@@ -226,24 +228,54 @@ actor IDELocalHistoryStore {
         return data.split(separator: UInt8(ascii: "\n")).compactMap { try? decoder.decode(IDELocalHistoryEvent.self, from: Data($0)) }
     }
 
+    /// Adds one line, so a save costs one line however long the history is. A write cut short (a crash,
+    /// a full disk) can only tear the last line: the next one starts on a line of its own and
+    /// `loadIndex` skips the torn one.
     private func appendToIndex(_ event: IDELocalHistoryEvent) {
-        // The event is already in `events`. Rewriting the whole index atomically keeps a crash from
-        // tearing the last line. `loadIndex` still skips a torn line left by an older build.
-        _ = event
-        rewriteIndex()
+        guard !indexIsBehind, let line = indexLine(event), let file = try? FileHandle(forUpdating: indexURL) else {
+            rewriteIndex()
+            return
+        }
+        defer { try? file.close() }
+        do {
+            var data = Data()
+            let end = try file.seekToEnd()
+            if end > 0 {
+                try file.seek(toOffset: end - 1)
+                if try file.read(upToCount: 1) != Self.newline { data.append(Self.newline) }
+            }
+            data.append(line)
+            try file.write(contentsOf: data)
+        } catch {
+            indexIsBehind = true
+        }
     }
 
-    private func rewriteIndex() {
+    private static let newline = Data([UInt8(ascii: "\n")])
+
+    private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }()
+
+    private func indexLine(_ event: IDELocalHistoryEvent) -> Data? {
+        (try? encoder.encode(event)).map { $0 + Self.newline }
+    }
+
+    /// Writes every event again: the first one, after pruning, or after an event could not be added.
+    private func rewriteIndex() {
         var data = Data()
         for event in events {
-            guard var line = try? encoder.encode(event) else { continue }
-            line.append(UInt8(ascii: "\n"))
-            data.append(line)
+            if let line = indexLine(event) { data.append(line) }
         }
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try? data.write(to: indexURL, options: .atomic)
+        do {
+            try data.write(to: indexURL, options: .atomic)
+            indexIsBehind = false
+        } catch {
+            indexIsBehind = true
+        }
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: indexURL.path)
     }
 }

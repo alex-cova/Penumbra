@@ -92,6 +92,10 @@ public actor TreeSitterLanguageParser: LanguageParser {
         return extraction
     }
 
+    public func forget(_ documentID: DocumentID) {
+        remove(documentID)
+    }
+
     /// Approximate memory of an extraction, for cap accounting.
     private static func footprint(of extraction: TreeSitterSyntaxTree) -> Int {
         var bytes = 0
