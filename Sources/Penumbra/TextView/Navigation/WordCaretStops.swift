@@ -98,7 +98,7 @@ enum WordCaretStops {
         return text[index]
     }
 
-    private static func isExtender(_ unit: UInt16) -> Bool {
+    static func isExtender(_ unit: UInt16) -> Bool {
         // Nothing below the combining diacritical marks extends a character.
         guard unit >= 0x0300, let scalar = Unicode.Scalar(unit) else {
             return false

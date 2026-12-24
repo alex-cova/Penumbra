@@ -630,7 +630,7 @@ extension TextInputView {
     }
 
     private func wordRange(at index: Int) -> NSRange? {
-        range(of: .word, at: index)
+        WordSelection.unit(touching: index, in: stringView)
     }
 
     private func paragraphRange(at index: Int) -> NSRange? {

@@ -121,8 +121,7 @@ private extension OccurrenceHighlightController {
             return nil
         }
         if selectedRange.length == 0 {
-            guard let tokenizer,
-                  let wordRange = SelectNextOccurrence.wordRange(at: selectedRange.location, documentLength: documentLength, tokenizer: tokenizer),
+            guard let wordRange = WordSelection.word(touching: selectedRange.location, in: stringView),
                   wordRange.length >= minimumLength,
                   let word = stringView.substring(in: wordRange),
                   isHighlightable(word) else {
