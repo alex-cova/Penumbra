@@ -291,7 +291,7 @@ extension IDEWorkspace {
                     continue
                 }
                 guard document.contentKind == .text, !document.isDirty || discarded else { continue }
-                try? await reloadDocumentFromDisk(document, discardingEdits: discarded)
+                _ = try? await reloadDocumentFromDisk(document, discardingEdits: discarded)
             }
             for (pane, document) in missing {
                 guard workbench.panes.contains(where: { $0.id == pane.id }),
