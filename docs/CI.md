@@ -28,7 +28,11 @@ Cutting a release: [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 fails twice fails the job, as do a crash, a hang or a Swift Testing failure, which are not retried.
 
 The jobs run in parallel. Caches hold only downloads (SwiftPM repositories, cloned packages, the JaCoCo
-jars), never build products.
+jars, the JDK), never build products.
+
+The JDK of `library-tests` is pinned in `Scripts/ci-install-jdk.sh` and comes from the cache or Adoptium's
+GitHub release, checked against its checksum. No step asks Adoptium's own site, so its outages do not
+fail the job.
 
 ## What keeps the tests deterministic and free
 

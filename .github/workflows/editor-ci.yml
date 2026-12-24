@@ -64,6 +64,9 @@ jobs:
       - name: Check the retry of failed tests
         run: Scripts/tests/ci-retry-failed-test.sh
 
+      - name: Check the JDK install survives a site outage
+        run: Scripts/tests/ci-install-jdk-test.sh
+
       # Tests that need the database containers must never run here.
       - name: Check live database tests stay off CI
         run: Scripts/tests/refuse-live-database-test.sh
@@ -207,10 +210,25 @@ jobs:
       - uses: ./.github/actions/xcode27-setup
 
       # The Java suites index and compile against this JDK (JAVA_HOME); the runner's own is not fixed.
-      - uses: actions/setup-java@v4
+      # The cached archive is used first, so neither Adoptium nor its GitHub release has to be up.
+      - name: Restore JDK download
+        id: jdk-cache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: '24'
+          path: ~/Library/Caches/umbra-ci-jdk
+          key: jdk-${{ runner.os }}-${{ hashFiles('Scripts/ci-install-jdk.sh') }}
+
+      - name: Install JDK
+        run: Scripts/ci-install-jdk.sh
+
+      # Saved now and not at the end of the job, which a failing test would skip.
+      - name: Save JDK download
+        if: steps.jdk-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/umbra-ci-jdk
+          key: ${{ steps.jdk-cache.outputs.cache-primary-key }}
 
       - name: Cache SwiftPM downloads
         uses: actions/cache@v4
