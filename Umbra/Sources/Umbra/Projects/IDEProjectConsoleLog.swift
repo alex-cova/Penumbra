@@ -78,8 +78,18 @@ struct IDEProjectConsoleLog {
         append(.note(text))
     }
 
+    /// Several notes as one change, so a view redraws once.
+    mutating func appendNotes(_ notes: [String]) {
+        append(contentsOf: notes.map(Line.note))
+    }
+
     mutating func appendProcessLine(_ line: IDEProjectOutputLine) {
         append(.process(line))
+    }
+
+    /// One read of a process's pipe as one change: a view redraws once, and a full log is trimmed once.
+    mutating func appendProcessLines(_ lines: [IDEProjectOutputLine]) {
+        append(contentsOf: lines.map(Line.process))
     }
 
     mutating func appendProcessLine(_ line: GradleOutputLine) {
@@ -93,7 +103,11 @@ struct IDEProjectConsoleLog {
     }
 
     private mutating func append(_ line: Line) {
-        lines.append(line)
+        append(contentsOf: CollectionOfOne(line))
+    }
+
+    private mutating func append(contentsOf added: some Collection<Line>) {
+        lines.append(contentsOf: added)
         guard lines.count > Self.maxLines else { return }
         let overflow = lines.count - Self.maxLines
         lines.removeFirst(overflow)

@@ -69,7 +69,10 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
     @ObservationIgnored var onModelChanged: (@MainActor (JavaGradleProjectModel?) -> Void)?
     /// Live output of the most recent (or in-progress) sync or task run -- backs the "Gradle" console
     /// tab in the bottom panel. Reset at the start of every sync.
-    private(set) var console = IDEProjectConsoleLog()
+    private(set) var console = IDEProjectConsoleLog() {
+        didSet { consoleStatus.follow(console) }
+    }
+    let consoleStatus = IDEProjectConsoleStatus()
     /// Set when the content of a Gradle build file differs from what the last sync (or the project
     /// open) saw, outside of a sync. A save of an unchanged file, `touch` and attribute writes don't
     /// count, and reverting an edit clears it. Cleared by Reload or Dismiss.
@@ -214,9 +217,7 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
     /// Adds several lines as one change, so a view redraws once.
     func appendConsoleNotes(_ notes: [String]) {
         guard !notes.isEmpty else { return }
-        var console = console
-        for note in notes { console.appendNote(note) }
-        self.console = console
+        console.appendNotes(notes)
     }
 
     // MARK: - Lifecycle

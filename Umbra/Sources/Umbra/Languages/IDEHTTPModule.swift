@@ -124,7 +124,7 @@ private struct IDEHTTPCommands: View {
         Button("Stop", action: { workspace?.httpSupport.cancel() })
             .disabled(!(workspace?.httpSupport.isSending ?? false))
         Button("Show Response", action: { workspace?.showHTTPResponse() })
-            .disabled((workspace?.httpSupport.responseLog.lines.isEmpty ?? true) && !(workspace?.httpSupport.showsBenchmark ?? false))
+            .disabled(!(workspace?.httpSupport.hasResponseLines ?? false) && !(workspace?.httpSupport.showsBenchmark ?? false))
         Button("Compare with Previous", action: { workspace?.compareHTTPResponseWithPrevious() })
             .disabled(!(workspace?.httpSupport.canCompareWithPrevious ?? false))
         Button("Compare with Saved File", action: { workspace?.compareHTTPResponseWithSavedFile() })

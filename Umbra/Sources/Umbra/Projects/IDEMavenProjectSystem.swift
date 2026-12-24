@@ -46,7 +46,10 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
     /// Maven's own trust question. `environment.requestTrust` is worded for Gradle and is not used.
     @ObservationIgnored var trustPrompt: (@MainActor (URL) async -> Bool)?
 
-    private(set) var console = IDEProjectConsoleLog()
+    private(set) var console = IDEProjectConsoleLog() {
+        didSet { consoleStatus.follow(console) }
+    }
+    let consoleStatus = IDEProjectConsoleStatus()
     private(set) var isRunningGoals = false
     private(set) var runningGoals: [String] = []
     /// True while the first read of a folder is in flight and no model has been published.
@@ -168,9 +171,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
 
     func appendConsoleNotes(_ notes: [String]) {
         guard !notes.isEmpty else { return }
-        var console = console
-        for note in notes { console.appendNote(note) }
-        self.console = console
+        console.appendNotes(notes)
     }
 
     func claim(root: URL) -> IDEProjectClaim? {

@@ -323,6 +323,35 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(workspace.position.selectionLength, 17)
     }
 
+    /// Build output belongs to the console alone: the panel that holds it (with the shells, Problems and
+    /// History) and the tab strip are not evaluated for a line.
+    func testBuildOutputDoesNotReEvaluateTheBottomPanel() async throws {
+        let syncs = IDEPreferences.shared.javaGradleAutoSync
+        IDEPreferences.shared.javaGradleAutoSync = false
+        defer { IDEPreferences.shared.javaGradleAutoSync = syncs }
+        try "plugins { id 'java' }".write(
+            to: directory.appendingPathComponent("build.gradle"), atomically: true, encoding: .utf8)
+        workspace.projectSystems.projectDidChange(root: directory)
+        try XCTSkipUnless(workspace.gradle.isActive, "the folder was not recognized as a Gradle project")
+        workspace.gradle.appendConsoleNote("first")
+        workspace.bottomTabs.show(.gradle)
+        await settle(1)
+
+        let views = ["IDETerminalPanel", "IDETerminalTabsBar", "IDERootView"]
+        let before = IDEBodyDiagnostics.counts
+        let contentBefore = IDEBodyDiagnostics.count("IDEBottomTabContributionView")
+        for index in 0..<40 {
+            workspace.gradle.appendConsoleNote("line \(index)")
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await settle()
+        for view in views {
+            XCTAssertLessThanOrEqual(
+                IDEBodyDiagnostics.count(view) - (before[view] ?? 0), 1, "\(view) follows the build output")
+        }
+        XCTAssertGreaterThan(IDEBodyDiagnostics.count("IDEBottomTabContributionView"), contentBefore, "the console must still follow it")
+    }
+
     /// Baseline for the events that legitimately change the chrome, to see what each costs.
     func testStructuralChangesAndWhatTheyCost() async throws {
         let first = try write("First.java", lines: 200)

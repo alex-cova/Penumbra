@@ -26,7 +26,7 @@ extension IDEWorkspace: IDEBottomPanelHost {
         case .testResults: testResults.hasContent || gradle.isActive
         case .gradle: gradle.showsConsole
         case .maven: maven.showsConsole
-        case .http: statusLanguage == "http" || httpSupport.isSending || !httpSupport.responseLog.lines.isEmpty
+        case .http: statusLanguage == "http" || httpSupport.isSending || httpSupport.hasResponseLines
         default: languageModuleBottomTabs().contains { $0.tab == tab }
         }
     }

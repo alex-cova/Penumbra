@@ -4,6 +4,7 @@ struct IDETerminalTabsBar: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDETerminalTabsBar")
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: IDEAppearance.Spacing.xs) {
                 ForEach(workspace.bottomPanel.tabs) { tab in
@@ -71,7 +72,7 @@ struct IDETerminalTabsBar: View {
             ))))
         }
         for contribution in workspace.languageModuleBottomTabs() {
-            items.append(StripItem(id: contribution.tab.id, order: contribution.order, view: contribution.item(workspace)))
+            items.append(StripItem(id: contribution.tab.id, order: contribution.order, view: AnyView(IDEBottomTabContributionView(build: contribution.item))))
         }
         return items.sorted { $0.order < $1.order }
     }
