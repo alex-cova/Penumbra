@@ -209,7 +209,10 @@ final class IDEWindowModeController {
             return
         }
         current = .editor
-        if host.bottomPanel.isExpanded { host.terminal.toggleBottomPanelExpanded() }
+        // Set directly, not through `toggleBottomPanelExpanded`: its `withAnimation` renders the pending mode
+        // change halfway, and the panel could then miss the collapse and stay over the editor. The root view
+        // animates `isExpanded` by itself.
+        host.bottomPanel.isExpanded = false
         host.refreshEditorKeyLoop()
         if focusEditor { host.focusActiveEditor() }
     }
