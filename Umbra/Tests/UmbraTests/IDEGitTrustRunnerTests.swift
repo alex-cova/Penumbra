@@ -29,6 +29,7 @@ final class IDEGitTrustRunnerTests: XCTestCase {
         try await git("init", "-q")
         try await git("config", "user.name", "Test")
         try await git("config", "user.email", "test@example.invalid")
+        try await git("config", "commit.gpgsign", "false")
         try write("* filter=evil\n", to: ".gitattributes")
         try write("one\n", to: "a.txt")
         try await git("add", ".")
