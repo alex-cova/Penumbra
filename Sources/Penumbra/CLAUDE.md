@@ -72,7 +72,6 @@ Loaded when working under `Sources/Penumbra`. Feature catalog and behaviour note
 - Programmatic search API (`SearchQuery`) with contains, full-word, starts/ends-with, and regex modes; case sensitivity and scoped range.
 - Regex capture-group replacements (`$0`, `$1`, …) and batch replace (`BatchReplaceSet`).
 - Built-in find/replace panel (`FindPanelController`, `showFindPanel`/`hideFindPanel`/`toggleFindPanel`). The bar (`FindPanelBarView`) is IntelliJ/Zed-style: a chevron shows the replace row, Match Case / Whole Word / Regex sit inside the find field, then the count (red with a red field border when nothing matches), prev/next, Wrap Around and close; Return in the replace field replaces the current match. Tests: `FindPanelBarViewTests`, `FindPanelControllerTests`.
-- `UIFindInteraction` integration for system find UI.
 - Highlighted-range navigation (`selectNextHighlightedRange`, looping modes).
 - Find-panel matches (typing, Next/Previous, ⌘G) and `#` palette matches are revealed with `TextView.scrollRangeToCenterIfNeeded(_:)`: an off-screen match is centered below the find bar, an on-screen one doesn't move the view. Document edits while the panel is open never scroll (`FindPanelController.scheduleFind(reveal:)`).
 
