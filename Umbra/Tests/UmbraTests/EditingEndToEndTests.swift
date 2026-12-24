@@ -55,6 +55,9 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
     override func setUp() async throws {
         try await super.setUp()
         IDEWorkspace.isSessionPersistenceEnabled = false
+        // `IDERootView` bootstraps the workspace again when it appears, and on a machine that never
+        // finished the guide that would put it over the editor.
+        IDEWorkspace.suppressesFirstRunGuide = true
         savedKeymap = UserDefaults.standard.object(forKey: "com.umbra.editor.keymapPreset")
         savedPasteboard = (NSPasteboard.general.pasteboardItems ?? []).map { item in
             let copy = NSPasteboardItem()
@@ -67,7 +70,6 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         try Self.source.write(to: file, atomically: true, encoding: .utf8)
         workspace = IDEWorkspace()
         workspace.bootstrap()
-        workspace.showsFirstRunGuide = false
         // Off the screen: the editor only does its work in a window.
         window = NSWindow(contentRect: NSRect(x: -4_000, y: -4_000, width: 1_200, height: 900),
                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -91,6 +93,7 @@ final class EditingEndToEndTests: XCTestCase, @unchecked Sendable {
         workspace?.teardown()
         try? FileManager.default.removeItem(at: root)
         (window, workspace, textView, pressedView) = (nil, nil, nil, nil)
+        IDEWorkspace.suppressesFirstRunGuide = false
         IDEWorkspace.isSessionPersistenceEnabled = true
         try await super.tearDown()
     }

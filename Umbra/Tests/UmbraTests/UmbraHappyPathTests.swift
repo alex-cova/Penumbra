@@ -25,6 +25,9 @@ final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
         try XCTSkipUnless(
             FileManager.default.isExecutableFile(atPath: "/usr/bin/swift"), "No Swift toolchain on this machine")
         IDEWorkspace.isSessionPersistenceEnabled = false
+        // `IDERootView` bootstraps the workspace again when it appears, and on a machine that never
+        // finished the guide that would put it over the editor.
+        IDEWorkspace.suppressesFirstRunGuide = true
         // The real path: the build reports files under it, and the editor must agree on the name.
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("umbra-happy-\(UUID().uuidString)", isDirectory: true)
@@ -35,7 +38,6 @@ final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
         IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
         workspace = IDEWorkspace()
         workspace.bootstrap()
-        workspace.showsFirstRunGuide = false
         // The editor only does its work in a window; this one is off the screen.
         window = NSWindow(
             contentRect: NSRect(x: -4_000, y: -4_000, width: 1_200, height: 800),
@@ -57,6 +59,7 @@ final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
             IDESharedServices.shared.swiftPMTrust.setTrusted(false, for: root)
             try? FileManager.default.removeItem(at: root)
         }
+        IDEWorkspace.suppressesFirstRunGuide = false
         IDEWorkspace.isSessionPersistenceEnabled = true
         try await super.tearDown()
     }

@@ -21,13 +21,15 @@ final class IDEReloadFocusTests: XCTestCase, @unchecked Sendable {
     override func setUp() async throws {
         try await super.setUp()
         IDEWorkspace.isSessionPersistenceEnabled = false
+        // `IDERootView` bootstraps the workspace again when it appears, and on a machine that never
+        // finished the guide that would put it over the editor.
+        IDEWorkspace.suppressesFirstRunGuide = true
         root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-focus-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         file = root.appendingPathComponent("notes.txt")
         try "before".write(to: file, atomically: true, encoding: .utf8)
         workspace = IDEWorkspace()
         workspace.bootstrap()
-        workspace.showsFirstRunGuide = false
         window = NSWindow(contentRect: NSRect(x: -4_000, y: -4_000, width: 1_200, height: 900),
                           styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -50,6 +52,7 @@ final class IDEReloadFocusTests: XCTestCase, @unchecked Sendable {
         workspace?.teardown()
         try? FileManager.default.removeItem(at: root)
         (window, workspace, textView, field) = (nil, nil, nil, nil)
+        IDEWorkspace.suppressesFirstRunGuide = false
         IDEWorkspace.isSessionPersistenceEnabled = true
         try await super.tearDown()
     }
