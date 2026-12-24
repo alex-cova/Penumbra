@@ -26,13 +26,20 @@ extension IDEAgentController {
                     target.changingWorktree = false
                 }
             }
-            let repository = await GitRepository.discover(from: root)
+            let repository = await GitRepository.discover(from: root, runner: host.agentGitRunner())
             guard target.conversationID == identity, conversations.contains(where: { $0 === target }),
                   projectRoot == root else { return }
             guard let repository else {
                 target.appendNotice("This folder isn't a Git repository. No worktree created. Start a new thread to continue.")
                 return
             }
+            // Filling the new folder runs the repository's checkout hook and filters.
+            guard await host.agentConfirmGitTrust(repository) else {
+                target.appendNotice("This repository was not trusted. No worktree created. Start a new thread to continue.")
+                return
+            }
+            guard target.conversationID == identity, conversations.contains(where: { $0 === target }),
+                  projectRoot == root else { return }
             do {
                 let (path, branch) = try await worktreeStore.create(
                     repository: repository, title: name.isEmpty ? "worktree" : name)
@@ -72,7 +79,7 @@ extension IDEAgentController {
         target.changingWorktree = true
         Task {
             defer { target.changingWorktree = false }
-            guard let repository = await GitRepository.discover(from: root) else {
+            guard let repository = await GitRepository.discover(from: root, runner: host.agentGitRunner()) else {
                 target.appendError("This project is not inside a git repository.")
                 return
             }

@@ -54,7 +54,7 @@ extension IDEGitStatusModel {
         else { return }
         // A repository that names programs (ssh command, credential helper) and is not trusted yet
         // is not fetched behind the user's back; a fetch they start asks first.
-        if !gitTrust.isTrusted(repo.root), !(await repo.executableExposure()).isEmpty { return }
+        if !gitTrust.isTrusted(repo.root), (try? await repo.executableExposure())?.isEmpty != true { return }
         guard rootGeneration == generation, !Task.isCancelled else { return }
         // Batch mode: no askpass, so nothing can open a sheet while the user is doing something else.
         // A remote that never answers must not leave a fetch hanging for the life of the window.

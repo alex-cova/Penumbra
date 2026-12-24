@@ -90,30 +90,14 @@ final class IDEGitTrustRunnerTests: XCTestCase {
         try await git("worktree", "add", "-q", linked.path)
         try appendToConfig(Data(filterSection.utf8))
 
-        let config = try XCTUnwrap(IDEGitTrustRunner.configFile(for: linked))
-        XCTAssertEqual(config.resolvingSymlinksInPath().path, root.appendingPathComponent(".git/config").resolvingSymlinksInPath().path)
         let diff = try await diffAfterAnEdit(in: linked)
         XCTAssertTrue(diff.contains("+two"))
         XCTAssertFalse(filterRan)
     }
 
-    func testAFolderWithoutARepositoryHasNoConfig() {
-        XCTAssertNil(IDEGitTrustRunner.configFile(for: directory))
-    }
-
-    // MARK: Known defects
-
-    // D-6 in docs/overnight/regression-prevention/REPORT.md: the runner looks for filters in `.git/config` only,
-    // so git finds these and Umbra does not. Each one fails today: the program runs in a repository nobody has
-    // trusted. Run them with UMBRA_KNOWN_DEFECTS=1, and drop the skip once it is fixed.
-    private func skipKnownDefect() throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["UMBRA_KNOWN_DEFECTS"] == "1", "Known defect D-6; set UMBRA_KNOWN_DEFECTS=1 to reproduce it"
-        )
-    }
+    // MARK: Filters outside `.git/config`
 
     func testAFilterInAnIncludedFileIsBlanked() async throws {
-        try skipKnownDefect()
         try write(filterSection, to: ".git/extra")
         try appendToConfig(Data("[include]\n\tpath = extra\n".utf8))
         try await diffAfterAnEdit()
@@ -122,7 +106,6 @@ final class IDEGitTrustRunnerTests: XCTestCase {
 
     /// The config file that names the included one does not change here, so an answer cached for it is stale.
     func testAFilterAddedLaterToAnIncludedFileIsBlanked() async throws {
-        try skipKnownDefect()
         try write("", to: ".git/extra")
         try appendToConfig(Data("[include]\n\tpath = extra\n".utf8))
         try await diffAfterAnEdit()
@@ -132,7 +115,6 @@ final class IDEGitTrustRunnerTests: XCTestCase {
     }
 
     func testAFilterInTheWorktreesOwnConfigIsBlanked() async throws {
-        try skipKnownDefect()
         try await git("config", "extensions.worktreeConfig", "true")
         try write(filterSection, to: ".git/config.worktree")
         try await diffAfterAnEdit()
@@ -141,9 +123,46 @@ final class IDEGitTrustRunnerTests: XCTestCase {
 
     /// One Latin-1 letter in a comment makes the file unreadable as UTF-8, which reads as "no filters".
     func testAFilterInAConfigThatIsNotUTF8IsBlanked() async throws {
-        try skipKnownDefect()
         try appendToConfig(Data([0x23, 0x20, 0xE9, 0x0A]) + Data(filterSection.utf8))
         try await diffAfterAnEdit()
         XCTAssertFalse(filterRan)
+    }
+
+    func testAFilterInASubmoduleIsBlanked() async throws {
+        let library = directory.appendingPathComponent("library", isDirectory: true)
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        try await git("init", "-q", in: library)
+        try "* filter=evil\n".write(to: library.appendingPathComponent(".gitattributes"), atomically: true, encoding: .utf8)
+        try "one\n".write(to: library.appendingPathComponent("b.txt"), atomically: true, encoding: .utf8)
+        try await git("add", ".", in: library)
+        try await git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "first", in: library)
+        try await git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library.path, "sub")
+        let config = root.appendingPathComponent(".git/modules/sub/config")
+        try (Data(contentsOf: config) + Data(filterSection.utf8)).write(to: config)
+
+        try write("two\n", to: "sub/b.txt")
+        let status = try await runner.run(["status", "--porcelain"], in: root, stdin: nil, environment: nil, onProgress: nil).text
+        XCTAssertTrue(status.contains("sub"), status)
+        XCTAssertFalse(filterRan)
+    }
+
+    /// The Git console hides queries by their first argument and shows the rest as the user would type them.
+    func testTheCommandItselfIsPassedOnUnchanged() async throws {
+        let recorder = RecordingObserver()
+        let runner = IDEGitTrustRunner(base: SystemGitRunner(observer: recorder), trust: trust)
+        _ = try await runner.run(["--no-optional-locks", "status"], in: root, stdin: nil, environment: nil, onProgress: nil)
+        _ = try await runner.run(["add", "a.txt"], in: root, stdin: nil, environment: nil, onProgress: nil)
+        XCTAssertEqual(recorder.shown, ["git add a.txt"])
+    }
+}
+
+private final class RecordingObserver: GitCommandObserving, @unchecked Sendable {
+    private let lock = NSLock()
+    private var records: [GitCommandRecord] = []
+
+    var shown: [String] { lock.withLock { records.filter { !$0.isReadOnly }.map(\.commandLine) } }
+
+    func gitCommandFinished(_ record: GitCommandRecord) {
+        lock.withLock { records.append(record) }
     }
 }

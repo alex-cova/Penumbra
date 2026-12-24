@@ -119,9 +119,7 @@ final class GitUntrustedConfigTests: XCTestCase {
         try? FileManager.default.removeItem(at: markers)
         try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
 
-        let overrides = await plain.filterOverrides()
-        XCTAssertFalse(overrides.isEmpty)
-        let guarded = plain.withRunner(GitConfigOverridingRunner(base: runner, overrides: overrides))
+        let guarded = plain.withRunner(GitUntrustedTestRunner())
         let entries = try await guarded.status()
         XCTAssertEqual(entries.map(\.path), ["f.txt"])
         try assertNothingRan("status with filters blanked")

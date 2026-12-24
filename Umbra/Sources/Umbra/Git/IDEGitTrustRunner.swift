@@ -3,18 +3,19 @@ import GitIntelligence
 import JavaIntelligence
 
 /// The runner the Git model uses. While a repository is not trusted (`gitTrust`), every command runs
-/// with the filter commands its own config defines blanked out: `git status` and `git diff` run a
-/// file's `filter.<name>.clean` to compare it with the index, so just opening a repository would run
-/// that program. Once the user trusts the repository (the question `confirmTrusted` asks before a
-/// change) the commands run unchanged, so staging applies the real filter.
+/// with the programs its own files name switched off (`GitUntrustedAccess`): `git status` and
+/// `git diff` run a file's `filter.<name>.clean` to compare it with the index, so just opening a
+/// repository would run that program. Once the user trusts the repository (the question
+/// `confirmTrusted` asks before a change) the commands run unchanged, so staging applies the real
+/// filter. When git cannot say what a repository would run, the command fails instead of running.
 ///
-/// A repository with no `[filter` section in its `.git/config` costs one file read per command and
-/// no process; one with filters costs one `git config` per change of that file.
+/// The answer is kept while the config files and the index it came from are unchanged. A repository
+/// whose config includes another file is asked about before every command.
 final class IDEGitTrustRunner: GitRunning, @unchecked Sendable {
     private let base: any GitRunning
     private let trust: ProjectTrustStore
     private let lock = NSLock()
-    private var cache: [String: (stamp: Date?, overrides: [String])] = [:]
+    private var cache: [String: GitUntrustedAccess] = [:]
 
     init(base: any GitRunning, trust: ProjectTrustStore) {
         self.base = base
@@ -25,43 +26,24 @@ final class IDEGitTrustRunner: GitRunning, @unchecked Sendable {
         _ arguments: [String], in directory: URL, stdin: Data?, environment: [String: String]?,
         onProgress: GitProgressHandler?
     ) async throws -> GitOutput {
-        var effective = arguments
-        if !trust.isTrusted(directory) {
-            effective = await overrides(for: directory) + arguments
+        guard !trust.isTrusted(directory), !GitUntrustedAccess.needsNoProtection(arguments) else {
+            return try await base.run(arguments, in: directory, stdin: stdin, environment: environment, onProgress: onProgress)
         }
-        return try await base.run(effective, in: directory, stdin: stdin, environment: environment, onProgress: onProgress)
+        let access = try await access(to: directory, environment: environment)
+        return try await base.run(
+            arguments, in: directory, stdin: stdin,
+            environment: (environment ?? [:]).merging(access.environment) { _, protection in protection }, onProgress: onProgress)
     }
 
-    private func overrides(for directory: URL) async -> [String] {
-        guard let config = Self.configFile(for: directory) else { return [] }
-        let stamp = (try? FileManager.default.attributesOfItem(atPath: config.path)[.modificationDate]) as? Date
+    private func access(to directory: URL, environment: [String: String]?) async throws -> GitUntrustedAccess {
+        // A command with its own index (an agent snapshot) can see other submodules; it is not worth keeping.
+        guard environment?["GIT_INDEX_FILE"] == nil else {
+            return try await GitUntrustedAccess.inspect(directory, runner: base, environment: environment)
+        }
         let key = directory.standardizedFileURL.path
-        if let hit = lock.withLock({ cache[key] }), hit.stamp == stamp { return hit.overrides }
-        let text = (try? String(contentsOf: config, encoding: .utf8))?.lowercased() ?? ""
-        var found: [String] = []
-        // An include can bring a filter section in from another file, so it is asked about too.
-        if text.contains("[filter") || text.contains("[include") {
-            found = await GitRepository(root: directory, runner: base).filterOverrides()
-        }
-        lock.withLock { cache[key] = (stamp, found) }
+        if let known = lock.withLock({ cache[key] }), known.isCurrent { return known }
+        let found = try await GitUntrustedAccess.inspect(directory, runner: base)
+        lock.withLock { cache[key] = found }
         return found
-    }
-
-    /// The `config` file of the repository whose work tree is `directory`: `.git/config`, or for a
-    /// linked worktree (`.git` is a file) the main repository's, through `commondir`.
-    static func configFile(for directory: URL) -> URL? {
-        let dotGit = directory.appendingPathComponent(".git")
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: dotGit.path, isDirectory: &isDirectory) else { return nil }
-        if isDirectory.boolValue { return dotGit.appendingPathComponent("config") }
-        guard let text = try? String(contentsOf: dotGit, encoding: .utf8),
-              let line = text.split(separator: "\n").first(where: { $0.hasPrefix("gitdir:") }) else { return nil }
-        let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
-        let gitDirectory = URL(fileURLWithPath: path, relativeTo: directory).standardizedFileURL
-        if let common = try? String(contentsOf: gitDirectory.appendingPathComponent("commondir"), encoding: .utf8) {
-            let name = common.trimmingCharacters(in: .whitespacesAndNewlines)
-            return URL(fileURLWithPath: name, relativeTo: gitDirectory).standardizedFileURL.appendingPathComponent("config")
-        }
-        return gitDirectory.appendingPathComponent("config")
     }
 }

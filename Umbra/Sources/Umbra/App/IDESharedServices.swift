@@ -32,6 +32,8 @@ final class IDESharedServices {
     /// Which repositories the user trusted to run their own hooks and config-named programs (clean
     /// filters, credential helpers…) when Umbra stages, commits or syncs. Its own file.
     let gitTrust: ProjectTrustStore
+    /// Runs git for whatever has no window's Git model at hand, with the same protection (`IDEGitTrustRunner`).
+    private(set) lazy var protectedGitRunner = IDEGitTrustRunner(base: IDEGitSupport.runner, trust: gitTrust)
     let jdkSelection: JDKSelectionStore
     /// The run configurations kept on this Mac and the ones a project shares in `.umbra/runConfigurations`.
     let runConfigurations: JavaRunConfigurationCatalog

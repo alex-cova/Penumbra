@@ -123,8 +123,15 @@ final class IDEAgentWorkers {
         guard next.writes else {
             return nil
         }
-        guard let repository = await GitRepository.discover(from: root) else {
+        guard let host = agent.host else {
+            throw CheckoutStopped()
+        }
+        guard let repository = await GitRepository.discover(from: root, runner: host.agentGitRunner()) else {
             throw IDEAgentWorktreeStore.Failure.git("A writing worker needs a Git repository.")
+        }
+        // Filling the new folder runs the repository's checkout hook and filters.
+        guard await host.agentConfirmGitTrust(repository) else {
+            throw IDEAgentWorktreeStore.Failure.git("This repository was not trusted to run its hooks and configured programs.")
         }
         if revision == nil { revision = await repository.headCommit() }
         guard let revision else {

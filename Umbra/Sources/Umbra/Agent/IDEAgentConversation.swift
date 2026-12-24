@@ -2829,7 +2829,7 @@ final class IDEAgentConversation: Identifiable {
             currentInstructions: { IDEAgentProjectNotes.current(root: root) },
             instructionsBaseline: projectNotes,
             toolOutputStore: toolOutputs,
-            snapshotter: IDEAgentGitSnapshotter(projectRoot: root),
+            snapshotter: IDEAgentGitSnapshotter(projectRoot: root, runner: git.runner),
             afterEdit: { paths in await box.problemsAfterEdit(relativePaths: paths, timeout: IDEAgentEditProblems.timeout) },
             toolHooks: trustedHooks.isEmpty ? nil : IDEAgentHookHost(entries: trustedHooks, context: hookContext),
             // Attached images resolve to bytes beside the session when a vision model asks for them.

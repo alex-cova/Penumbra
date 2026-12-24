@@ -30,13 +30,13 @@ final class GitExecutableExposureTests: XCTestCase {
         _ = try await runner.run(["config", "--local", key, value], in: directory)
     }
 
-    private func names(_ repo: GitRepository) async -> [String] {
-        await repo.executableExposure().map(\.name)
+    private func names(_ repo: GitRepository) async throws -> [String] {
+        try await repo.executableExposure().map(\.name)
     }
 
     func testAPlainRepositoryExposesNothing() async throws {
         let repo = try await repository()
-        let exposure = await repo.executableExposure()
+        let exposure = try await repo.executableExposure()
         XCTAssertEqual(exposure, [])
     }
 
@@ -47,11 +47,11 @@ final class GitExecutableExposureTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hooks.appendingPathComponent("pre-commit.sample").path)
         try "#!/bin/sh\n".write(to: hooks.appendingPathComponent("commit-msg"), atomically: true, encoding: .utf8)
         let repo = try await repository()
-        let notExecutable = await names(repo)
+        let notExecutable = try await names(repo)
         XCTAssertEqual(notExecutable, [], "git does not run a hook without the execute bit")
 
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hooks.appendingPathComponent("commit-msg").path)
-        let executable = await repo.executableExposure()
+        let executable = try await repo.executableExposure()
         XCTAssertEqual(executable, [GitExecutableExposure(kind: .hook, name: "commit-msg")])
     }
 
@@ -66,11 +66,32 @@ final class GitExecutableExposureTests: XCTestCase {
         try await config("alias.sh", "!echo hi")
         try await config("core.hooksPath", "/tmp/hooks")
         let repo = try await repository()
-        let found = Set(await names(repo).map { $0.lowercased() })
+        let found = Set(try await names(repo).map { $0.lowercased() })
         XCTAssertEqual(found, [
             "core.sshcommand", "filter.lfs.clean", "filter.lfs.smudge", "diff.external", "diff.evil.textconv",
             "merge.mine.driver", "credential.https://example.com.helper", "alias.sh", "core.hookspath"
         ])
+    }
+
+    /// `ext::` addresses and `submodule.<name>.update = !…` are command lines too.
+    func testSettingsThatLetAnAddressOrAnUpdateRunACommandAreListed() async throws {
+        try await config("protocol.ext.allow", "always")
+        try await config("submodule.lib.update", "!/tmp/x")
+        try await config("submodule.other.update", "rebase")
+        try await config("protocol.file.allow", "always")
+        try await config("gpg.ssh.defaultKeyCommand", "/tmp/y")
+        let repo = try await repository()
+        let found = Set(try await names(repo))
+        XCTAssertEqual(found, ["protocol.ext.allow", "submodule.lib.update", "gpg.ssh.defaultkeycommand"])
+    }
+
+    /// `--local` would leave this out.
+    func testConfigFromAnIncludedFileIsListed() async throws {
+        try await config("include.path", "extra")
+        try "[core]\n\tsshCommand = /tmp/x\n".write(to: directory.appendingPathComponent(".git/extra"), atomically: true, encoding: .utf8)
+        let repo = try await repository()
+        let exposure = try await names(repo)
+        XCTAssertEqual(exposure, ["core.sshcommand"])
     }
 
     func testOrdinarySettingsAndPlainAliasesAreNotExposure() async throws {
@@ -79,7 +100,7 @@ final class GitExecutableExposureTests: XCTestCase {
         try await config("alias.st", "status -s")
         try await config("diff.evil.binary", "true")
         let repo = try await repository()
-        let exposure = await names(repo)
+        let exposure = try await names(repo)
         XCTAssertEqual(exposure, [])
     }
 
@@ -96,7 +117,7 @@ final class GitExecutableExposureTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: linked) }
         let found = await GitRepository.discover(from: linked)
         let repo = try XCTUnwrap(found)
-        let exposure = await names(repo)
+        let exposure = try await names(repo)
         XCTAssertEqual(exposure, ["pre-push"])
     }
 }
