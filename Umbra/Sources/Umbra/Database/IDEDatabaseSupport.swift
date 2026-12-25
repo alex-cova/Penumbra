@@ -1157,6 +1157,7 @@ final class IDEDatabaseSupport {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func perform(
         _ action: IDEDatabaseTransactionAction, on session: SQLSession, source: DatabaseConnection
     ) async throws {
