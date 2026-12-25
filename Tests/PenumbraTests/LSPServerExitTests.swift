@@ -68,7 +68,7 @@ final class LSPServerExitTests: XCTestCase {
     func testAClientWhoseServerExitsAtOnceAdvertisesNothingAndDoesNotHang() async {
         for _ in 0 ..< 200 {
             let (read, server) = AsyncStream<Data>.makeStream()
-            let client = LanguageServerClient.make(write: { _ in }, read: read, documentURI: { _ in "file:///tmp/A.swift" })
+            let client = LanguageServerClient.make(write: { _ in }, read: read) { _ in "file:///tmp/A.swift" }
             let exit = Task.detached { server.finish() }
             let features = await client.advertisedFeatures()
             XCTAssertTrue(features.isEmpty)

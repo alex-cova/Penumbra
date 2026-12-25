@@ -55,7 +55,8 @@ actor LSPRequestTransport {
         )
         let relay = Task {
             for await message in framed.dataSequence {
-                if !(await transport.consume(message)) { continuation.yield(message) }
+                let isHandled = await transport.consume(message)
+                if !isHandled { continuation.yield(message) }
             }
             // `messages` stays open: see the note on this type.
             await transport.close()
@@ -90,23 +91,30 @@ actor LSPRequestTransport {
     }
 
     private static func header(of data: Data) -> Header? {
-        guard data.range(of: idBytes) != nil else { return nil }
+        guard has(idBytes, in: data) else {
+            return nil
+        }
         return try? JSONDecoder().decode(Header.self, from: data)
     }
 
+    private static func has(_ bytes: Data, in data: Data) -> Bool {
+        data.range(of: bytes) != nil
+    }
+
     private func fail(_ id: JSONId, reason: any Error) {
-        guard unanswered.remove(id) != nil else { return }
+        guard unanswered.remove(id) != nil else {
+            return
+        }
         let error = AnyJSONRPCResponseError(
             code: JSONRPCErrors.internalError, message: "The language server did not answer: \(reason)"
         )
         let response = JSONRPCResponse<JSONValue>(id: id, content: .failure(error))
-        guard let data = try? JSONEncoder().encode(response) else { return }
-        deliver(data)
+        if let data = try? JSONEncoder().encode(response) { deliver(data) }
     }
 
     /// `initialize` with inlay hint refresh support added to its capabilities; other messages as they are.
     private func advertisingInlayRefresh(in data: Data) throws -> Data {
-        guard data.range(of: Self.initializeBytes) != nil,
+        guard Self.has(Self.initializeBytes, in: data),
               var message = try? JSONDecoder().decode([String: JSONValue].self, from: data),
               message["method"] == .string("initialize"),
               case .hash(var params) = message["params"],
@@ -128,9 +136,9 @@ actor LSPRequestTransport {
         if !unanswered.isEmpty, let header = Self.header(of: data), header.method == nil, let id = header.id {
             unanswered.remove(id)
         }
-        guard data.range(of: Self.prefixBytes) != nil
-                || data.range(of: Self.refreshBytes) != nil
-                || (initializationID != nil && data.range(of: Self.capabilitiesBytes) != nil),
+        guard Self.has(Self.prefixBytes, in: data)
+                || Self.has(Self.refreshBytes, in: data)
+                || (initializationID != nil && Self.has(Self.capabilitiesBytes, in: data)),
               let message = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return false }
         if message["method"] == .string("workspace/inlayHint/refresh"), let id = message["id"] {
             if let response = try? JSONEncoder().encode(["jsonrpc": .string("2.0"), "id": id, "result": .null]) {
