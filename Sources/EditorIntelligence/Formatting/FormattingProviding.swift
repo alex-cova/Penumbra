@@ -10,10 +10,22 @@ public protocol FormattingProviding: Sendable {
     func formatDocument(_ document: Document) async -> [TextEdit]
     /// Edits that reformat `range`; empty when it is already formatted.
     func formatSelection(in document: Document, range: TextRange) async -> [TextEdit]
+    /// Edits that reformat every one of `ranges`, which do not overlap. The edits must not overlap
+    /// either: the editor applies them together. A provider that may change text beside a range has
+    /// to answer this itself; by default each range is formatted on its own.
+    func formatSelections(in document: Document, ranges: [TextRange]) async -> [TextEdit]
 }
 
 public extension FormattingProviding {
     func supportsFormatting(_ document: Document) -> Bool {
         true
+    }
+
+    func formatSelections(in document: Document, ranges: [TextRange]) async -> [TextEdit] {
+        var edits: [TextEdit] = []
+        for range in ranges {
+            edits += await formatSelection(in: document, range: range)
+        }
+        return edits
     }
 }

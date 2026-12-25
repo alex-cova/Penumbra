@@ -14,6 +14,15 @@ final class LanguageServiceRegistryTests: XCTestCase {
         func formatSelection(in document: Document, range: EditorIntelligence.TextRange) async -> [TextEdit] { [edit(tag + "-selection")] }
     }
 
+    /// Formats several ranges in one go.
+    private struct FakeJointFormatting: FormattingProviding {
+        func formatDocument(_ document: Document) async -> [TextEdit] { [] }
+        func formatSelection(in document: Document, range: EditorIntelligence.TextRange) async -> [TextEdit] { [] }
+        func formatSelections(in document: Document, ranges: [EditorIntelligence.TextRange]) async -> [TextEdit] {
+            [edit("together-\(ranges.count)")]
+        }
+    }
+
     private struct FakeActions: CodeActionProviding {
         let titles: [String]
         func codeActions(for document: Document, at position: TextPosition, diagnostics: [Diagnostic]) async -> [CodeAction] {
@@ -127,7 +136,8 @@ final class LanguageServiceRegistryTests: XCTestCase {
         let registry = LanguageServiceRegistry(services: [
             service("declines", ["x"], LanguageProviders(formatting: FakeFormatting(tag: "declines", supports: false))),
             service("takes", ["x"], LanguageProviders(formatting: FakeFormatting(tag: "takes"))),
-            service("other", ["y"], LanguageProviders(formatting: FakeFormatting(tag: "other")))
+            service("other", ["y"], LanguageProviders(formatting: FakeFormatting(tag: "other"))),
+            service("together", ["w"], LanguageProviders(formatting: FakeJointFormatting()))
         ])
         let formatting = registry.formatting
         XCTAssertTrue(formatting.supportsFormatting(document("x")))
@@ -135,6 +145,10 @@ final class LanguageServiceRegistryTests: XCTestCase {
         XCTAssertEqual(whole.map(\.replacement), ["takes"])
         let selection = await formatting.formatSelection(in: document("y"), range: FakeRename.range)
         XCTAssertEqual(selection.map(\.replacement), ["other-selection"])
+        let selections = await formatting.formatSelections(in: document("w"), ranges: [FakeRename.range, FakeRename.range])
+        XCTAssertEqual(selections.map(\.replacement), ["together-2"], "a provider's own answer for several ranges is used")
+        let looped = await formatting.formatSelections(in: document("y"), ranges: [FakeRename.range, FakeRename.range])
+        XCTAssertEqual(looped.map(\.replacement), ["other-selection", "other-selection"])
 
         XCTAssertFalse(formatting.supportsFormatting(document("z")))
         XCTAssertFalse(formatting.supportsFormatting(document(nil)))

@@ -1712,17 +1712,13 @@ public final class EditorIntelligenceController {
         }
         let generation = textView.contentGeneration
         Task { [weak textView] in
-            var allEdits: [EditorIntelligence.TextEdit] = []
-            for range in ranges {
-                let edits = await formattingProvider.formatSelection(in: document, range: range)
-                allEdits.append(contentsOf: edits)
-            }
+            let edits = await formattingProvider.formatSelections(in: document, ranges: ranges)
             await MainActor.run {
                 guard let textView, textView.contentGeneration == generation else {
                     self.showTransientHint("Document changed — formatting skipped")
                     return
                 }
-                self.applyOrExplain(allEdits, in: textView)
+                self.applyOrExplain(edits, in: textView)
             }
         }
     }
@@ -1824,11 +1820,7 @@ public final class EditorIntelligenceController {
             )
         }
         guard let edits = await Self.within(timeout, {
-            var all: [EditorIntelligence.TextEdit] = []
-            for selection in selections {
-                all.append(contentsOf: await formattingProvider.formatSelection(in: document, range: selection))
-            }
-            return all
+            await formattingProvider.formatSelections(in: document, ranges: selections)
         }), !edits.isEmpty, textView.contentGeneration == generation else {
             return false
         }
