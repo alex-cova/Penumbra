@@ -80,6 +80,8 @@ enum IDESwiftTools {
 
     struct Output {
         var succeeded: Bool
+        /// The tool did not take the arguments (exit code 64, `EX_USAGE`).
+        var rejectedArguments: Bool
         var stdout: String
         var stderr: String
     }
@@ -91,6 +93,8 @@ enum IDESwiftTools {
         request.standardInput = .data(Data(input.utf8))
         request.timeout = .seconds(20)
         guard let result = try? await SubprocessRunner.run(request), !Task.isCancelled else { return nil }
-        return Output(succeeded: result.exit.succeeded, stdout: result.stdout.text, stderr: result.stderr.text)
+        return Output(
+            succeeded: result.exit.succeeded, rejectedArguments: result.exit.exitCode == 64,
+            stdout: result.stdout.text, stderr: result.stderr.text)
     }
 }
