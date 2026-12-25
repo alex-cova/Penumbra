@@ -145,6 +145,10 @@ final class EditorIntelligenceControllerInPlaceTests: XCTestCase {
 
         controller.rename()
         await waitForCondition("the prompt") { finish != nil }
+        // The symbol is marked with the prompt; the other places follow when the throwaway plan is ready.
+        await waitForCondition("the other places to be marked") {
+            textView.emphasisManager.getEmphases(for: EmphasisGroup.refactoring).count > 1
+        }
 
         XCTAssertEqual(provider.renameNames.count, 1, "one throwaway plan to find the occurrences")
         XCTAssertNotEqual(provider.renameNames.first, "Foo")

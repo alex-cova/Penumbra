@@ -32,8 +32,26 @@ final class OverlayScrollerTests: XCTestCase {
         textView.setState(TextViewState(text: text, theme: DefaultTheme()))
         textView.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        textView.layoutIfNeeded()
+        waitForContentSize(of: textView)
         return textView
+    }
+
+    /// Layout measures the document and applies the size in a later main-queue block, and laying out at that
+    /// size can change it again. A fixed run-loop time can end before that block runs on a busy machine, with
+    /// the scrollers still collapsed, so wait until a block queued after it has run and the size stayed the same.
+    @MainActor
+    private func waitForContentSize(of textView: TextView, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(10)
+        var size = CGSize.zero
+        repeat {
+            size = textView.contentSize
+            textView.layoutIfNeeded()
+            let turn = expectation(description: "main queue turn")
+            DispatchQueue.main.async { turn.fulfill() }
+            wait(for: [turn], timeout: 10)
+            textView.layoutIfNeeded()
+        } while (textView.contentSize == .zero || textView.contentSize != size) && Date() < deadline
+        XCTAssertNotEqual(textView.contentSize, .zero, "the document was never measured", file: file, line: line)
     }
 
     private var tallDocument: String {
