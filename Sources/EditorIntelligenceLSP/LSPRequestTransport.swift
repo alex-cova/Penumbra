@@ -6,13 +6,22 @@ import LanguageServerProtocol
 /// cancel (its request continuation ignores task cancellation, so a superseded completion kept
 /// running on the server) and the parameterless inlay refresh request it cannot decode.
 /// Cancelling the calling task sends `$/cancelRequest` and stops waiting.
+///
+/// It also answers the requests LanguageClient sends when the server exits or cannot be written to.
+/// `JSONRPCSession` (0.9.2) fails a request once when its input ends and again when that request's
+/// write then fails, and resuming a continuation twice traps. So its input is never ended and its
+/// requests' writes never throw: each one gets a single response, the server's or an error made here.
 actor LSPRequestTransport {
     private static let requestPrefix = "umbra-request:"
     private static let prefixBytes = Data(requestPrefix.utf8)
     private static let refreshBytes = Data("inlayHint".utf8)
     private static let capabilitiesBytes = Data("\"capabilities\"".utf8)
     private static let initializeBytes = Data("\"initialize\"".utf8)
+    /// A quote inside a JSON string is escaped, so this only matches a key or a whole value.
+    private static let idBytes = Data("\"id\"".utf8)
     private let write: DataChannel.WriteHandler
+    /// Hands a message to LanguageClient as if the server had sent it.
+    private let deliver: @Sendable (Data) -> Void
     private let onRefresh: (@Sendable () -> Void)?
     private var pending: [String: CheckedContinuation<Data, any Error>] = [:]
     /// Ids of the pending requests that count against ``maximumLimitedRequests``.
@@ -21,22 +30,88 @@ actor LSPRequestTransport {
     /// server piles these up; past the limit a new one fails at once instead of queueing.
     static let maximumLimitedRequests = 64
     private var initializationID: JSONValue?
+    /// LanguageClient's requests that have had no response yet.
+    private var unanswered: Set<JSONId> = []
     private var isClosed = false
     private(set) var resolvesHints = false
 
-    init(write: @escaping DataChannel.WriteHandler, onRefresh: (@Sendable () -> Void)?) {
+    init(
+        write: @escaping DataChannel.WriteHandler,
+        deliver: @escaping @Sendable (Data) -> Void = { _ in },
+        onRefresh: (@Sendable () -> Void)?
+    ) {
         self.write = write
+        self.deliver = deliver
         self.onRefresh = onRefresh
     }
 
+    /// A transport over the framed connection, and the channel LanguageClient speaks through it.
+    static func connect(
+        _ framed: DataChannel, onRefresh: (@Sendable () -> Void)?
+    ) -> (transport: LSPRequestTransport, channel: DataChannel) {
+        let (messages, continuation) = AsyncStream<Data>.makeStream()
+        let transport = LSPRequestTransport(
+            write: framed.writeHandler, deliver: { continuation.yield($0) }, onRefresh: onRefresh
+        )
+        let relay = Task {
+            for await message in framed.dataSequence {
+                if !(await transport.consume(message)) { continuation.yield(message) }
+            }
+            // `messages` stays open: see the note on this type.
+            await transport.close()
+        }
+        continuation.onTermination = { _ in relay.cancel() }
+        return (transport, DataChannel(writeHandler: { try await transport.forward($0) }, dataSequence: messages))
+    }
+
+    /// Sends a message from LanguageClient. Throws only for a notification or a reply; a request that
+    /// cannot be sent is answered with an error instead.
     func forward(_ data: Data) async throws {
+        guard let header = Self.header(of: data), header.method != nil, let id = header.id else {
+            guard !isClosed else { throw Failure.closed }
+            try await write(data)
+            return
+        }
+        unanswered.insert(id)
+        guard !isClosed else {
+            fail(id, reason: Failure.closed)
+            return
+        }
+        do {
+            try await write(advertisingInlayRefresh(in: data))
+        } catch {
+            fail(id, reason: error)
+        }
+    }
+
+    private struct Header: Decodable {
+        let id: JSONId?
+        let method: String?
+    }
+
+    private static func header(of data: Data) -> Header? {
+        guard data.range(of: idBytes) != nil else { return nil }
+        return try? JSONDecoder().decode(Header.self, from: data)
+    }
+
+    private func fail(_ id: JSONId, reason: any Error) {
+        guard unanswered.remove(id) != nil else { return }
+        let error = AnyJSONRPCResponseError(
+            code: JSONRPCErrors.internalError, message: "The language server did not answer: \(reason)"
+        )
+        let response = JSONRPCResponse<JSONValue>(id: id, content: .failure(error))
+        guard let data = try? JSONEncoder().encode(response) else { return }
+        deliver(data)
+    }
+
+    /// `initialize` with inlay hint refresh support added to its capabilities; other messages as they are.
+    private func advertisingInlayRefresh(in data: Data) throws -> Data {
         guard data.range(of: Self.initializeBytes) != nil,
               var message = try? JSONDecoder().decode([String: JSONValue].self, from: data),
               message["method"] == .string("initialize"),
               case .hash(var params) = message["params"],
               case .hash(var capabilities) = params["capabilities"] else {
-            try await write(data)
-            return
+            return data
         }
         initializationID = message["id"]
         var workspace: [String: JSONValue] = [:]
@@ -45,11 +120,14 @@ actor LSPRequestTransport {
         capabilities["workspace"] = .hash(workspace)
         params["capabilities"] = .hash(capabilities)
         message["params"] = .hash(params)
-        try await write(JSONEncoder().encode(message))
+        return try JSONEncoder().encode(message)
     }
 
     /// Returns true for messages handled here and leaves other protocol traffic to LanguageClient.
     func consume(_ data: Data) async -> Bool {
+        if !unanswered.isEmpty, let header = Self.header(of: data), header.method == nil, let id = header.id {
+            unanswered.remove(id)
+        }
         guard data.range(of: Self.prefixBytes) != nil
                 || data.range(of: Self.refreshBytes) != nil
                 || (initializationID != nil && data.range(of: Self.capabilitiesBytes) != nil),
@@ -138,6 +216,7 @@ actor LSPRequestTransport {
         for continuation in requests.values {
             continuation.resume(throwing: Failure.closed)
         }
+        for id in unanswered { fail(id, reason: Failure.closed) }
     }
 
     private func cancel(_ id: String, reason: any Error) async {

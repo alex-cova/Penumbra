@@ -379,7 +379,8 @@ let package = Package(
             "TypeScriptIntelligence",
             "HexKit",
             "GitIntelligence",
-            .product(name: "LanguageServerProtocol", package: "LanguageServerProtocol")
+            .product(name: "LanguageServerProtocol", package: "LanguageServerProtocol"),
+            .product(name: "JSONRPC", package: "JSONRPC")
         ], exclude: ["Fixtures/SwiftProfiling", "Fixtures/SwiftCoverage", "Fixtures/SwiftCorpus", "Fixtures/SwiftParityCorpus", "Fixtures/TypeScriptCorpus", "Fixtures/SwiftViews", "Fixtures/JavaDifferential"], resources: [.copy("Fixtures/Java"), .copy("Fixtures/JavaBytecode"), .copy("Fixtures/Gradle"), .copy("Fixtures/JavaCompletionCorpus"), .copy("Fixtures/JavaNavigationCorpus"), .copy("Fixtures/JUnit"), .copy("Fixtures/JavaCoverage"), .copy("Fixtures/JavaProfiling"), .copy("Fixtures/JavaParityCorpus"), .copy("Fixtures/JavaCommandCorpus"), .copy("Fixtures/JavaGenericAudit"), .copy("Fixtures/JavaReceiverAudit"), .copy("Fixtures/XcodeTests"), .copy("MermaidCorpus")], swiftSettings: swift6)
     ]
 )
