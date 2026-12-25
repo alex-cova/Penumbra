@@ -169,7 +169,7 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         let chat = workspace.agent.selected
         chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Explain the rounding."))
         chat.handle(.textDelta("One.\nTwo.\nThree.\nFour."))
-        try? await Task.sleep(for: .milliseconds(150))
+        await waitFor("the first text to reach the transcript") { chat.entries.last?.kind == .assistant }
         XCTAssertEqual(chat.transcriptChanges.replyExcerpt, "One. Two. Three.")
 
         final class Flag: @unchecked Sendable { var changes = 0 }
@@ -187,6 +187,9 @@ final class IDEAgentStreamingCostTests: XCTestCase {
             chat.handle(.textDelta(" More text."))
             try? await Task.sleep(for: .milliseconds(80))
         }
+        await waitFor("the rest of the text to reach the transcript") {
+            chat.entries.last?.text.hasSuffix(String(repeating: " More text.", count: 5)) == true
+        }
         XCTAssertGreaterThan(chat.entries.last?.text.count ?? 0, length, "the text did stream")
         XCTAssertEqual(flag.changes, 0)
 
@@ -195,6 +198,14 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         chat.appendEntryForTesting(card)
         XCTAssertEqual(flag.changes, 1)
         XCTAssertEqual(IDEAIChangedFiles.summarize(chat.transcriptChanges.cards).map(\.path), ["A.swift"])
+    }
+
+    /// Streamed text reaches the transcript in a flush that is only scheduled when it arrives, and a busy machine
+    /// can run it later than any fixed pause.
+    private func waitFor(_ message: String, timeout: Double = 15, _ condition: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(condition(), "timed out waiting for \(message)")
     }
 
     private func streamChunks(
