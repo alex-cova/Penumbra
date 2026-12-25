@@ -66,6 +66,24 @@ final class SemanticHighlightStoreTests: XCTestCase {
         XCTAssertTrue(store.lineRanges(affectedByReplacing: highlights).isEmpty)
     }
 
+    /// A large Java file has tens of thousands of highlights, and the comparison runs on the main actor after
+    /// every typing pause. Comparing each one with all the others took 37 s here in a Debug build.
+    func testReplacingManyHighlightsDoesNotCompareEachWithAllOthers() {
+        let store = SemanticHighlightStore()
+        let previous = (0..<20_000).map { highlight($0 * 10, 4) }
+        store.set(previous)
+        var updated = previous
+        updated[10_000] = highlight(100_000, 4, "method")
+
+        var affected: [NSRange] = []
+        let elapsed = ContinuousClock().measure {
+            affected = store.lineRanges(affectedByReplacing: updated)
+        }
+
+        XCTAssertEqual(affected, [NSRange(location: 100_000, length: 4), NSRange(location: 100_000, length: 4)])
+        XCTAssertLessThan(elapsed, .seconds(3))
+    }
+
     @MainActor
     func testTextViewAcceptsSemanticHighlightsAndSurvivesEdits() {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))

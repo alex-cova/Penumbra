@@ -77,13 +77,11 @@ final class SemanticHighlightStore: @unchecked Sendable {
         if previous.isEmpty {
             return sorted.map(\.range)
         }
-        var affected: [NSRange] = []
-        for highlight in sorted where !previous.contains(highlight) {
-            affected.append(highlight.range)
-        }
-        for highlight in previous where !sorted.contains(highlight) {
-            affected.append(highlight.range)
-        }
-        return affected
+        // Sets, not `contains` on the arrays: this runs on the main actor after every typing pause, and
+        // comparing each highlight with all the others froze the editor on a large file.
+        let previousSet = Set(previous)
+        let sortedSet = Set(sorted)
+        return sorted.filter { !previousSet.contains($0) }.map(\.range)
+            + previous.filter { !sortedSet.contains($0) }.map(\.range)
     }
 }
