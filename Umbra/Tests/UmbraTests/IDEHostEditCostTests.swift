@@ -88,7 +88,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         workspace.sidebar.isSidebarVisible = false
         placeCaretInsideMethod(1_100)
 
-        let cost = try await measure("typing_structure_hidden") {
+        let cost = try await measure("typing_structure_hidden", exportBound: Bounds.exportsPerTypingBurst) {
             self.type(characters: 120)
         }
 
@@ -107,7 +107,9 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         try await settle("initial Structure outline") { self.hasCurrentOutline }
         placeCaretInsideMethod(1_100)
 
-        let cost = try await measure("typing_structure_showing", requiresOutline: true) {
+        let cost = try await measure(
+            "typing_structure_showing", exportBound: Bounds.exportsPerTypingBurst, requiresOutline: true
+        ) {
             self.type(characters: 120)
         }
 
@@ -129,7 +131,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         try await settle("initial Structure outline") { self.hasCurrentOutline }
         let start = (fixture as NSString).range(of: "method1100(").location
 
-        let cost = try await measure("arrow_structure_showing") {
+        let cost = try await measure("arrow_structure_showing", exportBound: Bounds.exportsPerCaretBurst) {
             for step in 0..<200 {
                 self.moveCaret(to: start + step)
                 try? await Task.sleep(nanoseconds: 15_000_000)
@@ -146,7 +148,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         workspace.sidebar.isSidebarVisible = false
         let start = (fixture as NSString).range(of: "method1100(").location
 
-        let cost = try await measure("arrow_structure_hidden") {
+        let cost = try await measure("arrow_structure_hidden", exportBound: Bounds.exportsPerCaretBurst) {
             for step in 0..<200 {
                 self.moveCaret(to: start + step)
                 try? await Task.sleep(nanoseconds: 15_000_000)
@@ -227,6 +229,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
     /// Runs `drive`, waits for the work it caused to finish, and returns what that work cost.
     private func measure(
         _ name: String,
+        exportBound: Int,
         requiresOutline: Bool = false,
         _ drive: @MainActor () async -> Void
     ) async throws -> Cost {
@@ -248,6 +251,9 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
             if Thread.isMainThread { copyStacks.add(Thread.callStackSymbols) }
         }
         defer { PieceTreeCopyStatistics.setObserver(nil) }
+        let exportStacks = ExportStacks()
+        DocumentTextExportStatistics.setObserver { exportStacks.add($0, symbols: Thread.callStackSymbols) }
+        defer { DocumentTextExportStatistics.setObserver(nil) }
         await drive()
         let driveElapsed = ContinuousClock.now - driveStart
         try await settle(name) { !requiresOutline || self.hasCurrentOutline }
@@ -272,6 +278,10 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         // A bound on main-thread copies failing on CI alone is only readable with the callers.
         if cost.mainBufferCopies > 0 {
             print("HOSTCOPIES \(name)\n" + copyStacks.dump())
+        }
+        // The same for a text exported more often than the bound allows.
+        if cost.exportedTexts > exportBound {
+            print("HOSTEXPORTS \(name)\n" + exportStacks.dump())
         }
         return cost
     }
@@ -376,18 +386,5 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         }
         source += "}\n"
         return source
-    }
-}
-
-private final class CopyStacks: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stacks: [[String]] = []
-
-    func add(_ symbols: [String]) {
-        lock.withLock { stacks.append(Array(symbols.dropFirst(2).prefix(25))) }
-    }
-
-    func dump() -> String {
-        lock.withLock { stacks.map { $0.joined(separator: "\n") }.joined(separator: "\n---\n") }
     }
 }

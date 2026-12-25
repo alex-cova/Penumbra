@@ -48,10 +48,33 @@ public struct DocumentTextExport: Sendable {
 
     public func materializeUTF16Text() -> String {
         Self.exportMaterializations.withLock { $0 += 1 }
+        DocumentTextExportStatistics.note(.built)
         if let snapshot {
             return snapshot.substring(utf16Offset: 0, length: snapshot.utf16Length)
         }
         return fallback
+    }
+}
+
+/// Lets a benchmark see who turned a document into a string. Nothing observes it otherwise.
+@_spi(Benchmarks) public enum DocumentTextExportStatistics {
+    public enum Event: Sendable {
+        /// ``TextView/materializedText(priority:)`` is about to build the shared text. The build runs in a
+        /// task of its own, so only here is the caller that wanted the text on the stack.
+        case sharedTextRequested
+        /// A document was turned into a string: one per ``DocumentTextExport/materializedExportCount``.
+        case built
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var observer: (@Sendable (Event) -> Void)?
+
+    public static func setObserver(_ observer: (@Sendable (Event) -> Void)?) {
+        lock.withLock { self.observer = observer }
+    }
+
+    static func note(_ event: Event) {
+        lock.withLock { observer }?(event)
     }
 }
 
@@ -248,6 +271,7 @@ public struct DocumentTextExport: Sendable {
         if let shared = stringView.sharedMaterialization, shared.generation == generation {
             task = shared.task
         } else {
+            DocumentTextExportStatistics.note(.sharedTextRequested)
             let export = exportDocumentText()
             task = Task.detached(priority: priority) { export.materializeUTF16Text() }
             stringView.sharedMaterialization = documentLength <= Self.maximumSharedMaterializedUnits ? (generation, task) : nil
