@@ -30,7 +30,9 @@ struct IDESwiftExternalFormattingProvider: FormattingProviding {
     /// One run for all the ranges: swift-format may also change a line beside a range (the rest of a
     /// multi-line string, the indentation of the next line), so the edits of separate runs could overlap.
     func formatSelections(in document: Document, ranges: [EditorIntelligence.TextRange]) async -> [TextEdit] {
-        guard !ranges.isEmpty else { return [] }
+        guard !ranges.isEmpty else {
+            return []
+        }
         if let edits = await swiftFormat(document, ranges: ranges) { return edits }
         return await builtIn.formatSelections(in: document, ranges: ranges)
     }
@@ -76,7 +78,9 @@ struct IDESwiftExternalFormattingProvider: FormattingProviding {
     /// ends at the start of a line does not include that line. A multi-line string is taken whole: with only
     /// its closing `"""` in range swift-format would move that and not the text, which changes the string.
     static func lineRanges(_ ranges: [EditorIntelligence.TextRange], in text: String) -> [Range<Int>] {
-        guard !ranges.isEmpty else { return [] }
+        guard !ranges.isEmpty else {
+            return []
+        }
         let source = text as NSString
         let bytes = Array(text.utf8)
         func lines(_ range: Range<Int>) -> Range<Int> {
@@ -109,7 +113,9 @@ struct IDESwiftExternalFormattingProvider: FormattingProviding {
 
     /// The UTF-8 ranges of the string literals that span lines, in order.
     private static func multilineStrings(in text: String) -> [Range<Int>] {
-        guard text.contains("\"\"\""), let tree = SwiftAnalysis.parse(text)?.tree else { return [] }
+        guard text.contains("\"\"\""), let tree = SwiftAnalysis.parse(text)?.tree else {
+            return []
+        }
         let types: Set<String> = ["multi_line_string_literal", "raw_string_literal"]
         var result: [Range<Int>] = []
         var stack = [tree.rootNode]
@@ -133,7 +139,9 @@ struct IDESwiftExternalFormattingProvider: FormattingProviding {
         return IDEDiffComputer.lineChunks(left: left, right: right, maximumMiddle: 2_000).flatMap { chunk -> [TextEdit] in
             // The last line has no line break of its own, so a run that reaches it takes the one before.
             func range(_ lines: Range<Int>, of side: IDEDiffText) -> NSRange {
-                guard lines.upperBound == side.lineCount, lines.lowerBound > 0 else { return side.range(ofLines: lines) }
+                guard lines.upperBound == side.lineCount, lines.lowerBound > 0 else {
+                    return side.range(ofLines: lines)
+                }
                 let start = NSMaxRange(side.lines[lines.lowerBound - 1])
                 return NSRange(location: start, length: side.utf16Length - start)
             }

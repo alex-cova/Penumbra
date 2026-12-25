@@ -29,7 +29,9 @@ struct RoutedFormatting: FormattingProviding {
     }
 
     func formatSelections(in document: Document, ranges: [TextRange]) async -> [TextEdit] {
-        guard let provider = provider(for: document) else { return [] }
+        guard let provider = provider(for: document) else {
+            return []
+        }
         return await provider.formatSelections(in: document, ranges: ranges)
     }
 }
