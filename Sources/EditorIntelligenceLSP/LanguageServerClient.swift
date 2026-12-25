@@ -152,17 +152,7 @@ public actor LanguageServerClient: LSPClient {
         onDiagnostics: (@Sendable (String, Int) -> Void)? = nil
     ) -> LanguageServerClient {
         let framed = DataChannel(writeHandler: write, dataSequence: read).withMessageFraming()
-        let transport = LSPRequestTransport(write: framed.writeHandler, onRefresh: onInlayHintsChanged)
-        let (messages, continuation) = AsyncStream<Data>.makeStream()
-        let relay = Task {
-            for await message in framed.dataSequence {
-                if !(await transport.consume(message)) { continuation.yield(message) }
-            }
-            await transport.close()
-            continuation.finish()
-        }
-        continuation.onTermination = { _ in relay.cancel() }
-        let channel = DataChannel(writeHandler: { try await transport.forward($0) }, dataSequence: messages)
+        let (transport, channel) = LSPRequestTransport.connect(framed, onRefresh: onInlayHintsChanged)
         let connection = JSONRPCServerConnection(dataChannel: channel, addMessageFraming: false)
         let server = InitializingServer(server: connection) {
             let folders = workspaceRoot.map {
