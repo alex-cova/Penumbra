@@ -9,7 +9,9 @@ import Penumbra
 /// registers them here. They share one trailing delay (an immediate request, such as opening a
 /// file, does not wait unless a pause is already pending), one copy of the text, and then run
 /// visible work before the rest. A newer
-/// keystroke cancels the pause and anything it already started.
+/// keystroke cancels the pause and anything it already started. A request for text that did not
+/// change (a caret move, new gutter markers) never cancels a settle that is running: it joins it, so
+/// the work that settle still owes is not lost.
 ///
 /// The text is the buffer's shared ``TextView/materializedText(priority:)``. Callers that parse
 /// Java of that exact string share ``JavaParseMemo``; this type does not know about languages.
@@ -19,7 +21,7 @@ final class DocumentSettleCoordinator {
     struct Snapshot: Sendable {
         let text: String
         let generation: UInt64
-        /// UTF-16 offset of the caret when the text was captured.
+        /// UTF-16 offset of the caret when the work started.
         let caretUTF16: Int
     }
 
@@ -42,7 +44,34 @@ final class DocumentSettleCoordinator {
         var consumers: [(id: String, consumer: Consumer)] = []
     }
 
+    /// A settle doing its work, and what it still has to do, for one version of one buffer.
+    @MainActor
+    private final class Run {
+        let buffer: ObjectIdentifier
+        let generation: UInt64
+        var consumers: [(id: String, consumer: Consumer)]
+        var task: Task<Void, Never>?
+
+        init(textView: TextView, consumers: [(id: String, consumer: Consumer)]) {
+            buffer = textView.stringViewObjectIdentifier
+            generation = textView.contentGeneration
+            self.consumers = consumers
+        }
+
+        func isCurrent(for textView: TextView) -> Bool {
+            buffer == textView.stringViewObjectIdentifier && generation == textView.contentGeneration
+        }
+
+        /// The next work to do: visible before the rest, then in registration order.
+        func takeNext() -> Consumer? {
+            guard let phase = consumers.map(\.consumer.phase).min(),
+                  let index = consumers.firstIndex(where: { $0.consumer.phase == phase }) else { return nil }
+            return consumers.remove(at: index).consumer
+        }
+    }
+
     private var batches: [ObjectIdentifier: Batch] = [:]
+    private var runs: [ObjectIdentifier: Run] = [:]
     private let timers: KeyedDebouncer<ObjectIdentifier>
 
     init(timer: DebounceTimer = .system) {
@@ -53,7 +82,8 @@ final class DocumentSettleCoordinator {
 
     /// Whether a settle is waiting or running for this editor.
     func isPending(for textView: TextView) -> Bool {
-        timers.isPending(ObjectIdentifier(textView))
+        let key = ObjectIdentifier(textView)
+        return timers.isPending(key) || runs[key] != nil
     }
 
     /// Register `work` for `textView`'s next settle. The same `id` replaces its previous work
@@ -67,6 +97,9 @@ final class DocumentSettleCoordinator {
         _ work: @escaping @MainActor (TextView, Snapshot) async -> Void
     ) {
         let key = ObjectIdentifier(textView)
+        cancelStaleRun(key, textView: textView)
+        // Replaced before it started: only the new work is wanted.
+        runs[key]?.consumers.removeAll { $0.id == id }
         var batch = batches[key] ?? Batch(delay: delay)
         let consumer = Consumer(phase: phase, run: work)
         if let index = batch.consumers.firstIndex(where: { $0.id == id }) {
@@ -84,13 +117,14 @@ final class DocumentSettleCoordinator {
         batches[key] = batch
         guard restart else { return }
         timers.schedule(key, after: batch.delay) { [weak self, weak textView] in
-            await self?.fire(key, textView: textView)
+            self?.fire(key, textView: textView)
         }
     }
 
     /// Drop one consumer. The pause is cancelled when it was the last one.
     func cancel(_ id: String, for textView: TextView) {
         let key = ObjectIdentifier(textView)
+        runs[key]?.consumers.removeAll { $0.id == id }
         guard var batch = batches[key] else { return }
         batch.consumers.removeAll { $0.id == id }
         if batch.consumers.isEmpty {
@@ -104,21 +138,43 @@ final class DocumentSettleCoordinator {
     func cancelAll() {
         batches.removeAll()
         timers.cancelAll()
+        for run in runs.values { run.task?.cancel() }
+        runs.removeAll()
     }
 
-    private func fire(_ key: ObjectIdentifier, textView: TextView?) async {
+    /// Stops a settle whose text is gone: an edit registers its own work again.
+    private func cancelStaleRun(_ key: ObjectIdentifier, textView: TextView) {
+        guard let run = runs[key], !run.isCurrent(for: textView) else { return }
+        run.task?.cancel()
+        runs[key] = nil
+    }
+
+    private func fire(_ key: ObjectIdentifier, textView: TextView?) {
         guard let batch = batches.removeValue(forKey: key), let textView else { return }
+        cancelStaleRun(key, textView: textView)
+        if let run = runs[key] {
+            run.consumers += batch.consumers
+            return
+        }
+        let run = Run(textView: textView, consumers: batch.consumers)
+        runs[key] = run
+        // Its own task, so that scheduling the next pause does not cancel it.
+        run.task = Task {
+            await perform(run, in: textView)
+            if runs[key] === run { runs[key] = nil }
+        }
+    }
+
+    private func perform(_ run: Run, in textView: TextView) async {
         guard let materialized = await textView.snapshotText() else { return }
-        guard !Task.isCancelled, textView.contentGeneration == materialized.generation else { return }
+        guard !Task.isCancelled, run.isCurrent(for: textView) else { return }
         snapshotCount += 1
-        let snapshot = Snapshot(
-            text: materialized.text,
-            generation: materialized.generation,
-            caretUTF16: textView.selectedRange.location
-        )
-        let ordered = batch.consumers.map(\.consumer).sorted { $0.phase < $1.phase }
-        for consumer in ordered {
-            guard !Task.isCancelled, textView.contentGeneration == snapshot.generation else { return }
+        while !Task.isCancelled, run.isCurrent(for: textView), let consumer = run.takeNext() {
+            let snapshot = Snapshot(
+                text: materialized.text,
+                generation: materialized.generation,
+                caretUTF16: textView.selectedRange.location
+            )
             await consumer.run(textView, snapshot)
         }
     }

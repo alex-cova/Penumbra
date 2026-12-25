@@ -141,4 +141,25 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
             workspace.structure.store.root?.children.contains { $0.title.contains("three") } == true
         }
     }
+
+    /// The index of the JDK lands while the first outline is being built, and refreshes the gutter
+    /// markers. That used to cancel the build, and nothing asked for the outline again.
+    func testNewGutterMarkersWhileTheTreeIsBuiltDoNotLoseIt() async throws {
+        let methods = (0..<3_000).map { "    int method\($0)(int a) { return a + \($0); }\n" }.joined()
+        let url = directory.appendingPathComponent("Big.java")
+        try "class Big {\n\(methods)}\n".write(to: url, atomically: true, encoding: .utf8)
+        await workspace.openDocument(from: url)
+        let textView = workspace.host(for: workspace.workbench.activePaneID).textView
+        await eventually("opening never settled", seconds: 60) { !workspace.documentSettle.isPending(for: textView) }
+
+        let before = workspace.structure.refreshesStarted
+        workspace.sidebar.showSidebarTab(.structure)
+        // A tight wait: the markers have to arrive before the build ends.
+        let deadline = Date().addingTimeInterval(60)
+        while workspace.structure.refreshesStarted == before, Date() < deadline { await Task.yield() }
+        XCTAssertNil(workspace.structure.store.root, "the build ended before the markers were refreshed")
+        workspace.javaGutterIconsPreferenceChanged()
+
+        await eventually("the outline was lost", seconds: 60) { workspace.structure.store.root != nil }
+    }
 }

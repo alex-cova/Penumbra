@@ -101,4 +101,64 @@ final class DocumentSettleCoordinatorTests: XCTestCase {
         await waitFor("the pause ran") { ran }
         XCTAssertEqual(settle.snapshotCount, 1)
     }
+
+    /// A request that arrives while a settle is running (a caret move, new gutter markers) must not lose
+    /// the work that settle had not finished: nothing asks for it again.
+    func testARequestDuringARunningSettleKeepsItsUnfinishedWork() async {
+        let settle = DocumentSettleCoordinator()
+        let textView = makeTextView("file")
+        let gate = AsyncStream<Void>.makeStream()
+        var started = 0
+        var finished: [String] = []
+        settle.schedule(textView: textView, id: "structure", phase: .visible, after: .zero) { _, _ in
+            started += 1
+            if started == 1 {
+                for await _ in gate.stream { break }
+            }
+            if !Task.isCancelled {
+                finished.append("structure")
+            }
+        }
+        settle.schedule(textView: textView, id: "language", phase: .language, after: .zero) { _, _ in
+            finished.append("language")
+        }
+        await waitFor("the first settle started") { started == 1 }
+
+        settle.schedule(textView: textView, id: "markers", phase: .visible, after: .zero) { _, _ in
+            finished.append("markers")
+        }
+        gate.continuation.finish()
+
+        await waitFor("work of the running settle was lost, only \(finished) finished") { finished.count == 3 }
+        XCTAssertEqual(finished, ["structure", "markers", "language"])
+        XCTAssertEqual(started, 1, "text that did not change needs no second run")
+        XCTAssertEqual(settle.snapshotCount, 1)
+        await waitFor("the settle ended") { !settle.isPending(for: textView) }
+    }
+
+    /// An edit still stops the settle of the old text: its work is registered again by the edit.
+    func testAnEditCancelsTheRunningSettle() async {
+        let settle = DocumentSettleCoordinator()
+        let textView = makeTextView("file")
+        let gate = AsyncStream<Void>.makeStream()
+        var started = false
+        var finished: [String] = []
+        settle.schedule(textView: textView, id: "structure", phase: .visible, after: .zero) { _, _ in
+            started = true
+            for await _ in gate.stream { break }
+            finished.append("old structure cancelled:\(Task.isCancelled)")
+        }
+        settle.schedule(textView: textView, id: "language", phase: .language, after: .zero) { _, snapshot in
+            finished.append("old language:\(snapshot.text)")
+        }
+        await waitFor("the first settle started") { started }
+
+        textView.insertText("x")
+        settle.schedule(textView: textView, id: "structure", phase: .visible, after: .milliseconds(20)) { _, snapshot in
+            finished.append("structure:\(snapshot.text)")
+        }
+
+        await waitFor("the edit's settle ran") { !settle.isPending(for: textView) }
+        XCTAssertEqual(finished, ["old structure cancelled:true", "structure:\(textView.text)"])
+    }
 }
