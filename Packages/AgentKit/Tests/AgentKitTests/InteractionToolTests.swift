@@ -223,6 +223,19 @@ final class Locked<Value>: @unchecked Sendable {
     var value: Value {
         get { lock.lock(); defer { lock.unlock() }; return stored }
         set { lock.lock(); stored = newValue; lock.unlock() }
+        // Without this, `value.append(_:)` is a get and then a set, and two tests that run at once can lose one.
+        _modify { lock.lock(); defer { lock.unlock() }; yield &stored }
+    }
+}
+
+@Suite struct LockedTests {
+    /// A lost append releases a `TempProject`, which deletes its folder while its test still reads from it.
+    @Test func changesInPlaceFromManyThreadsAreAllKept() {
+        for _ in 0..<200 {
+            let list = Locked<[Int]>([])
+            DispatchQueue.concurrentPerform(iterations: 100) { list.value.append($0) }
+            #expect(list.value.sorted() == Array(0..<100))
+        }
     }
 }
 
