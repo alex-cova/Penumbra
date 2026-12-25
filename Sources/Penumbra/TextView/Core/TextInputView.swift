@@ -982,8 +982,12 @@ final class TextInputView: EditorView {
         multiSelectionController.hasMultipleSelections
     }
 
+    /// The text view was scrolled after the selection last changed, so the caret reveal which that
+    /// change queued is out of date.
+    var hasScrolledSinceSelectionChange = false
     private var _selectedRange: NSRange? {
         didSet {
+            hasScrolledSinceSelectionChange = false
             if _selectedRange != oldValue {
                 caretIsBeforeInlayHint = false
                 if !isApplyingMultipleSelectionUpdate,
@@ -3136,6 +3140,7 @@ extension TextInputView {
             // e.g. a block selection collapsing to nothing off the end of the document.
             _selectedRange = primary
         } else {
+            hasScrolledSinceSelectionChange = false
             layoutManager.selectedRange = _selectedRange
             layoutManager.setNeedsLayoutLineSelection()
             selectionOverlayController.selectionDidChange()

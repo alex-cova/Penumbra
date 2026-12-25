@@ -667,6 +667,7 @@ public struct DocumentTextExport: Sendable {
         set {
             let oldValue = super.contentOffset
             super.contentOffset = newValue
+            textInputView.hasScrolledSinceSelectionChange = true
             guard newValue != oldValue else {
                 return
             }
@@ -3338,7 +3339,7 @@ extension TextView {
             scrollRangeToVisible(range)
             return
         }
-        contentOffset = offset
+        adjustContentOffset(to: offset)
     }
 
     /// Reveals `range` the way search does: when the line holding its start is already inside
@@ -3539,7 +3540,7 @@ private extension TextView {
                     let oldContentOffset = self.contentOffset
                     if self.contentSize != preferred {
                         self.contentSize = preferred
-                        self.contentOffset = oldContentOffset
+                        self.adjustContentOffset(to: oldContentOffset)
                     }
                     self.clampContentOffsetToContent(includingHorizontal: !isScrolling)
                     self.setNeedsLayout()
@@ -3564,7 +3565,15 @@ private extension TextView {
         guard clampedX != contentOffset.x || clampedY != contentOffset.y else {
             return
         }
-        contentOffset = CGPoint(x: clampedX, y: clampedY)
+        adjustContentOffset(to: CGPoint(x: clampedX, y: clampedY))
+    }
+
+    /// Moves the offset for the view's own reasons (a clamp, revealing a range) rather than as a
+    /// scroll request, so a caret reveal still waiting for its turn is not cancelled.
+    private func adjustContentOffset(to offset: CGPoint, animationDuration: TimeInterval = 0) {
+        let hasScrolled = textInputView.hasScrolledSinceSelectionChange
+        setContentOffset(offset, animationDuration: animationDuration)
+        textInputView.hasScrolledSinceSelectionChange = hasScrolled
     }
 
     private func syncContentSizeIfNeeded() {
@@ -3574,7 +3583,7 @@ private extension TextView {
         }
         let preservedOffset = contentOffset
         contentSize = preferred
-        contentOffset = preservedOffset
+        adjustContentOffset(to: preservedOffset)
     }
 
     private func applyEffectiveTextContainerInset() {
@@ -3640,7 +3649,7 @@ private extension TextView {
                 let now = ProcessInfo.processInfo.systemUptime
                 let isRapidMove = now - lastTypewriterCaretMoveTime < 0.12
                 lastTypewriterCaretMoveTime = now
-                setContentOffset(offset, animationDuration: animateTypewriter && !isRapidMove ? 0.12 : 0)
+                adjustContentOffset(to: offset, animationDuration: animateTypewriter && !isRapidMove ? 0.12 : 0)
                 return
             }
         }
@@ -3651,7 +3660,7 @@ private extension TextView {
         let rectMinY = min(lowerBoundRect.minY, upperBoundRect.minY)
         let rectMaxY = max(lowerBoundRect.maxY, upperBoundRect.maxY)
         let rect = CGRect(x: rectMinX, y: rectMinY, width: rectMaxX - rectMinX, height: rectMaxY - rectMinY)
-        contentOffset = contentOffsetForScrollingToVisibleRect(rect)
+        adjustContentOffset(to: contentOffsetForScrollingToVisibleRect(rect))
     }
 
     private func scrollLocationToVisible(_ location: Int, animateTypewriter: Bool = false) {
@@ -3841,7 +3850,12 @@ extension TextView: TextInputViewDelegate {
             // this often fires during layoutSubviews / setState from SwiftUI.
             let location = newRange.location
             DispatchQueue.main.async { [weak self] in
-                self?.scrollLocationToVisible(location, animateTypewriter: true)
+                // A scroll made after the caret moved is the newer request (a restored tab puts the
+                // caret back, then the scroll position); revealing the caret now would undo it.
+                guard let self, !self.textInputView.hasScrolledSinceSelectionChange else {
+                    return
+                }
+                self.scrollLocationToVisible(location, animateTypewriter: true)
             }
         }
         editorDelegate?.textViewDidChangeSelection(self)
@@ -3899,10 +3913,8 @@ extension TextView: TextInputViewDelegate {
             let adjustment = contentOffsetAdjustment
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                self.contentOffset = CGPoint(
-                    x: self.contentOffset.x + adjustment.x,
-                    y: self.contentOffset.y + adjustment.y
-                )
+                let offset = self.contentOffset
+                self.adjustContentOffset(to: CGPoint(x: offset.x + adjustment.x, y: offset.y + adjustment.y))
             }
         }
     }
@@ -4211,7 +4223,7 @@ extension TextView: FindPanelTarget {
             return
         }
         let clampedY = min(max(contentOffset.y - delta, minimumContentOffset.y), maximumContentOffset.y)
-        contentOffset = CGPoint(x: contentOffset.x, y: clampedY)
+        adjustContentOffset(to: CGPoint(x: contentOffset.x, y: clampedY))
         setNeedsLayout()
     }
 
