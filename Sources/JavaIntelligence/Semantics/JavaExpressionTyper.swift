@@ -1403,9 +1403,32 @@ public enum JavaExpressionTyper {
         let bodyLocals = scope + locals
         if body.type == "block" {
             guard let returned = firstReturnExpression(in: body) else { return nil }
-            return await typed(returned, locals: bodyLocals, context: context, index: index)?.type
+            let visible = await blockLambdaLocals(before: returned, in: body, outer: bodyLocals, context: context, index: index)
+            return await typed(returned, locals: visible, context: context, index: index)?.type
         }
         return await typed(body, locals: bodyLocals, context: context, index: index)?.type
+    }
+
+    /// `outer` plus the variables a block lambda declares before `returned`, with their `var`s inferred.
+    private static func blockLambdaLocals(
+        before returned: SyntaxNode, in body: SyntaxNode, outer: [JavaLocalVariable], context: JavaResolutionContext,
+        index: JavaIndex
+    ) async -> [JavaLocalVariable] {
+        let declared = returned.tree.visibleLocals(atByteOffset: returned.startByte).filter { local in
+            (local.declarationEnd ?? 0) > body.startByte
+        }
+        guard !declared.isEmpty else {
+            return outer
+        }
+        // Ordered before the body, so the initializers of its variables see the parameters and outer locals.
+        let visible = outer.map { local in
+            JavaLocalVariable(
+                name: local.name, type: local.type, initializerText: local.initializerText,
+                lambdaOrigin: local.lambdaOrigin, isIterationVariable: local.isIterationVariable,
+                alternativeTypes: local.alternativeTypes, declarationEnd: body.startByte
+            )
+        }
+        return await resolvingVarLocals(declared + visible, context: context, index: index)
     }
 
     /// Names of a lambda's parameters: `x ->`, `(a, b) ->`, `(String s) ->`.
