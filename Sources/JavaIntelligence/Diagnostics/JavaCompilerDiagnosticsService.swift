@@ -238,7 +238,7 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
         var result: [Diagnostic]?
         if let backend = serverBackend,
            let module = JavacInvocationBuilder.serverModule(
-               file: url, text: text, kind: configuration.kind, jdk: configuration.jdk
+               file: url, text: text, kind: configuration.kind, jdk: configuration.jdk, projectRoot: configuration.projectRoot
            ) {
             result = await runOnServer(backend, module: module, url: url, text: text)
             if result == nil, !Task.isCancelled {

@@ -61,8 +61,9 @@ public enum JavacInvocationBuilder {
         let packageName = packageDeclaration(in: text)
         switch kind {
         case .plainFolder:
+            let root = sourceRoot(for: file, packageName: packageName)
             return JavacResolvedSettings(
-                moduleId: "plain", classpath: [], sourcepath: [sourceRoot(for: file, packageName: packageName)],
+                moduleId: "plain:\(root.path)", classpath: [], sourcepath: [root],
                 processorJars: [], languageLevel: nil, packageName: packageName
             )
         case .gradle(let model):
@@ -94,13 +95,19 @@ public enum JavacInvocationBuilder {
     /// the JDK like the CLI path, and every processor the project model resolved on the
     /// processor path (MapStruct/Dagger included, not just Lombok).
     /// `nil` under the same conditions as ``build(file:text:kind:jdk:workDirectory:)``.
-    public static func serverModule(file: URL, text: String, kind: JavacProjectKind, jdk: JDKInstallation) -> JavaAnalysisServerModule? {
+    ///
+    /// The server is shared by every window on the same JDK, so the module id carries `projectRoot`: two
+    /// projects' `::main` must not replace each other's configuration.
+    public static func serverModule(
+        file: URL, text: String, kind: JavacProjectKind, jdk: JDKInstallation, projectRoot: URL? = nil
+    ) -> JavaAnalysisServerModule? {
         guard let settings = resolve(file: file, text: text, kind: kind) else { return nil }
         let classpath = unique(settings.classpath)
         let processorPath = resolvedProcessorJars(settings: settings, classpath: classpath)
         let flags = platformFlags(settings.platform, jdkFeatureVersion: jdk.featureVersion)
         return JavaAnalysisServerModule(
-            moduleId: settings.moduleId, classpath: classpath, sourcepath: unique(settings.sourcepath),
+            moduleId: projectRoot.map { "\($0.standardizedFileURL.path)|\(settings.moduleId)" } ?? settings.moduleId,
+            classpath: classpath, sourcepath: unique(settings.sourcepath),
             release: flags.release,
             processorPath: processorPath, options: flags.options + addModulesOptions(settings.addModules)
         )

@@ -276,3 +276,28 @@ final class JavacInvocationBuilderTests: XCTestCase {
         )
     }
 }
+
+extension JavacInvocationBuilderTests {
+    func testProjectsWithTheSameModuleNamesGetSeparateServerModules() throws {
+        let jdk = try makeJDK(feature: 21)
+        func moduleID(_ root: String) throws -> String {
+            let project = JavaGradleProjectModel.Subproject(
+                path: ":", directory: URL(fileURLWithPath: root),
+                sourceSets: [.init(name: "main", sourceDirs: [URL(fileURLWithPath: "\(root)/src/main/java")])]
+            )
+            return try XCTUnwrap(JavacInvocationBuilder.serverModule(
+                file: URL(fileURLWithPath: "\(root)/src/main/java/Foo.java"), text: "class Foo {}",
+                kind: .gradle(model([project])), jdk: jdk, projectRoot: URL(fileURLWithPath: root)
+            )).moduleId
+        }
+        XCTAssertNotEqual(try moduleID("/p/one"), try moduleID("/p/two"))
+        XCTAssertNotEqual(
+            try XCTUnwrap(JavacInvocationBuilder.serverModule(
+                file: URL(fileURLWithPath: "/a/Foo.java"), text: "class Foo {}", kind: .plainFolder, jdk: jdk
+            )).moduleId,
+            try XCTUnwrap(JavacInvocationBuilder.serverModule(
+                file: URL(fileURLWithPath: "/b/Foo.java"), text: "class Foo {}", kind: .plainFolder, jdk: jdk
+            )).moduleId
+        )
+    }
+}
