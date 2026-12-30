@@ -467,22 +467,78 @@ public final class JavaAnalysisServer {
         for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
             String code = String.valueOf(diagnostic.getCode());
             if (diagnostic.getKind() != Diagnostic.Kind.ERROR
-                    || !(code.startsWith("compiler.err.cant.resolve") || code.startsWith("compiler.err.cant.apply"))) {
+                    || !(code.startsWith("compiler.err.cant.resolve")
+                            || code.startsWith("compiler.err.cant.apply")
+                            || code.startsWith("compiler.err.non-static.cant.be.ref"))) {
                 continue;
             }
             Matcher named = NAMED_CLASS.matcher(diagnostic.getMessage(Locale.ENGLISH));
             while (named.find()) {
                 Path source = sourceOf(module.sourcepath, named.group(1));
-                if (source == null || !included.add(source)) continue;
-                try {
-                    String text = Files.readString(source);
-                    if (text.contains("lombok")) result.add(new MemorySource(source, text));
-                } catch (IOException unreadable) {
-                    // The sourcepath copy stays as javac read it.
+                addLombokSource(source, included, result);
+            }
+            if (code.startsWith("compiler.err.non-static.cant.be.ref")) {
+                // "non-static method shout(...) cannot be referenced from a static context" does not name
+                // the class; read the receiver before the `.` on the error's line instead.
+                for (String receiver : receiverNames(diagnostic)) {
+                    Path source = sourceForReceiver(module, diagnostic, receiver);
+                    if (source != null && addLombokSource(source, included, result)) break;
                 }
             }
         }
         return result;
+    }
+
+    private static boolean addLombokSource(Path source, Set<Path> included, List<MemorySource> result) {
+        if (source == null || !included.add(source)) return false;
+        try {
+            String text = Files.readString(source);
+            if (text.contains("lombok")) {
+                result.add(new MemorySource(source, text));
+                return true;
+            }
+        } catch (IOException unreadable) {
+            // The sourcepath copy stays as javac read it.
+        }
+        return false;
+    }
+
+    private static List<String> receiverNames(Diagnostic<? extends JavaFileObject> diagnostic) {
+        List<String> names = new ArrayList<>();
+        JavaFileObject source = diagnostic.getSource();
+        if (source == null) return names;
+        try {
+            String text = source.getCharContent(true).toString();
+            String[] lines = text.split("\\R", -1);
+            long line = diagnostic.getLineNumber();
+            if (line < 1 || line > lines.length) return names;
+            String code = lines[(int) line - 1];
+            Matcher matcher = Pattern.compile("([A-Z][A-Za-z0-9_$]*)\\s*\\.").matcher(code);
+            long column = diagnostic.getColumnNumber();
+            while (matcher.find()) {
+                if (column <= 0 || matcher.start() <= column - 1) names.add(0, matcher.group(1));
+            }
+        } catch (IOException ignored) {
+            // No text: no receiver to try.
+        }
+        return names;
+    }
+
+    private static Path sourceForReceiver(
+            Module module, Diagnostic<? extends JavaFileObject> diagnostic, String receiver) {
+        JavaFileObject source = diagnostic.getSource();
+        if (source instanceof MemorySource memory && memory.path != null) {
+            Path sibling = memory.path.resolveSibling(receiver + ".java");
+            if (Files.isRegularFile(sibling)) return sibling;
+            String text = memory.getCharContent(true).toString();
+            Matcher imported = Pattern.compile(
+                    "import\\s+(?:static\\s+)?([\\w.$]*\\." + Pattern.quote(receiver) + ")\\s*;").matcher(text);
+            if (imported.find()) {
+                Path found = sourceOf(module.sourcepath, imported.group(1));
+                if (found != null) return found;
+            }
+        }
+        return sourceOf(module.sourcepath, receiver);
     }
 
     private static Path sourceOf(List<Path> sourcepath, String qualifiedName) {
