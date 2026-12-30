@@ -52,8 +52,8 @@ public struct JavaIndexShardWriter {
     /// whose result is `@Nullable`. 6: fields and parameters record theirs too, and the header's list became three (methods,
     /// fields, `@NonNull`-parameter methods). 7: a source stub's result nullness also records what the body of a method
     /// nothing can override shows (`JavaFlowFileFacts.inferredResultNullness`), so every shard of source files is rebuilt. 8: a package-private instance method
-    /// whose body shows a null is recorded as `.nullableIfNotOverridden`, which a caller confirms against the package's classes. 9: a stub's parameter and result nullness also carry the package or type default (`@NullMarked` and kin). 10: a method stub carries its `@Contract` text, and the header lists the methods that have one.
-    public static let formatVersion: UInt32 = 10
+    /// whose body shows a null is recorded as `.nullableIfNotOverridden`, which a caller confirms against the package's classes. 9: a stub's parameter and result nullness also carry the package or type default (`@NullMarked` and kin). 10: a method stub carries its `@Contract` text, and the header lists the methods that have one. 11: a class file's default interface methods are marked, so shards of jars and the JDK are rebuilt.
+    public static let formatVersion: UInt32 = 11
     private static let magic: [UInt8] = Array("PJIX".utf8)
 
     public init() {}

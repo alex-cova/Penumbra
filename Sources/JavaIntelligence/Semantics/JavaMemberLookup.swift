@@ -184,6 +184,8 @@ public enum JavaMemberLookup {
         let receiverAncestors = await memoizedAncestors(of: qualifiedName, memo: &ancestorMemo, index: index)
 
         var seenSignatures = Set<String>()
+        // Where an interface's method sits in `result`, so a class method found later can take its place.
+        var interfaceSlots: [String: Int] = [:]
         var result: [JavaResolvedMember] = []
         var fieldSlots: [String: Int] = [:]
         var ambiguousFields = Set<String>()
@@ -286,7 +288,13 @@ public enum JavaMemberLookup {
                 }
                 let declaredReturn = await attachingOuter(await resolvedDeclaration(method.returnType, in: methodContext, index: index), declaredIn: stub, index: index)
                 let key = "method:\(method.name)(\(substitutedParams.map { erasedKey($0.type) }.joined(separator: ",")))"
-                guard seenSignatures.insert(key).inserted else { continue }
+                let isNew = seenSignatures.insert(key).inserted
+                // A class method beats an interface method of the same signature however far up the class is
+                // (JLS 8.4.8), but the walk can meet the interface first.
+                let replaces = !isNew && stub.kind != .interfaceKind && !implicitObject
+                    && method.modifiers.isDisjoint(with: [.privateFlag, .staticFlag])
+                let replaced = replaces ? interfaceSlots.removeValue(forKey: key) : nil
+                guard isNew || replaced != nil else { continue }
                 let substitutedMethod = JavaMethodStub(
                     name: method.name,
                     typeParameters: method.typeParameters,
@@ -299,7 +307,14 @@ public enum JavaMemberLookup {
                     returnNullness: method.returnNullness,
                     contract: method.contract
                 )
-                result.append(.method(substitutedMethod, declaringClass: currentName))
+                if let replaced {
+                    result[replaced] = .method(substitutedMethod, declaringClass: currentName)
+                } else {
+                    if stub.kind == .interfaceKind {
+                        interfaceSlots[key] = result.count
+                    }
+                    result.append(.method(substitutedMethod, declaringClass: currentName))
+                }
             }
 
             if stub.kind != .interfaceKind, let superclass = stub.superclass {

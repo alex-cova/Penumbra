@@ -64,6 +64,58 @@ final class JavaUnimplementedAbstractMethodTests: XCTestCase {
     }
     """
 
+    // MARK: From the JDK's class files
+
+    /// Class files mark no method `default`; the reader has to work it out, or every JDK default method looks missing.
+    func testAJDKInterfaceAsksOnlyForItsAbstractMethods() async throws {
+        let fixture = JavaReferenceFixture.required(indexingJDK: true)
+        let source = """
+        package p;
+
+        class Items implements Iterable<String> {
+            public java.util.Iterator<String> iterator() { return null; }
+        }
+        """
+        try fixture.add("p/Items.java", source)
+        let environment = try await fixture.build()
+        let tree = try XCTUnwrap(JavaSyntaxParser().parse(source))
+        let context = try XCTUnwrap(JavaInspectionContext(
+            source: source, tree: tree, url: fixture.url("p/Items.java"), index: environment.index
+        ))
+        let found = await JavaInspectionRunner.runTyped(context: context, enabled: [.unimplementedAbstractMethod])
+        XCTAssertTrue(found.isEmpty, "\(found)")
+    }
+
+    /// A method far up the class chain implements an interface added lower down (`Component.getFont` and
+    /// `MenuContainer`, which `Frame` implements).
+    func testASuperclassMethodImplementsAnInterfaceAddedBelowIt() async throws {
+        let root = "public class Root { public String font() { return null; } }"
+        let base = "public class Base extends Root {}"
+        let named = "public interface Named { String font(); }"
+        let middle = "public class Middle extends Base implements Named {}"
+        let found = try await findings("class Leaf extends Middle {}\n", libraries: [root, base, named, middle])
+        XCTAssertTrue(found.isEmpty, "\(found)")
+    }
+
+    func testAJFrameSubclassNeedsNothing() async throws {
+        let jdk = try ParityTestSupport.requireJDK()
+        let stubs = try JDKIndexRoot.make(for: jdk).root.readStubs().filter { stub in
+            guard case .jdkModule(let module) = stub.origin else {
+                return false
+            }
+            return module == "java.base" || module == "java.desktop"
+        }
+        let shard = scratch.appendingPathComponent("\(UUID().uuidString).idx")
+        try JavaIndexShardWriter().write(stubs, stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
+        let index = JavaIndex()
+        await index.setSources([.init(precedence: 3, reader: try JavaIndexShardReader(url: shard))])
+        let source = "import javax.swing.JFrame;\nclass Window extends JFrame {}\n"
+        let tree = try XCTUnwrap(JavaSyntaxParser().parse(source))
+        let context = try XCTUnwrap(JavaInspectionContext(source: source, tree: tree, url: url, index: index))
+        let found = await JavaInspectionRunner.runTyped(context: context, enabled: [.unimplementedAbstractMethod])
+        XCTAssertTrue(found.isEmpty, "\(found)")
+    }
+
     // MARK: Reported
 
     func testAClassThatImplementsNothingListsEveryMissingMethod() async throws {

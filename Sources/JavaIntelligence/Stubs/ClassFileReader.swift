@@ -68,7 +68,7 @@ public enum ClassFileReader {
         var methods: [JavaMethodStub] = []
         for _ in 0..<methodCount {
             if let method = try readMember(&cursor, pool: pool, isMethod: true, options: options), case .method(let m) = method.kind {
-                methods.append(m)
+                methods.append((accessFlags & 0x0200) != 0 ? Self.markingDefault(m) : m)
             }
         }
 
@@ -197,6 +197,21 @@ public enum ClassFileReader {
     }
 
     // MARK: - Members
+
+    /// Class files mark no method `default`: an interface method with a body is one that is neither abstract, static
+    /// nor private (JVMS 4.6).
+    private static func markingDefault(_ method: JavaMethodStub) -> JavaMethodStub {
+        let flags = method.modifiers
+        let excluded: JavaModifiers = [.abstractFlag, .staticFlag, .privateFlag, .synthetic, .bridge]
+        guard !method.isConstructor, flags.isDisjoint(with: excluded) else {
+            return method
+        }
+        return JavaMethodStub(
+            name: method.name, typeParameters: method.typeParameters, parameters: method.parameters,
+            returnType: method.returnType, thrownTypes: method.thrownTypes, modifiers: flags.union(.defaultMethod),
+            isConstructor: false, javadoc: method.javadoc, returnNullness: method.returnNullness, contract: method.contract
+        )
+    }
 
     private enum MemberKind {
         case field(JavaFieldStub)
