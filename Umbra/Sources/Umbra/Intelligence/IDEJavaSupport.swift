@@ -270,6 +270,7 @@ final class IDEJavaSupport {
         navigationProvider = JavaGoToDefinitionProvider(index: javaIndex, indexPaths: paths)
         findUsagesProvider = JavaFindUsagesProvider(index: javaIndex, indexPaths: paths, nameIndex: nameIndex, roleIndex: roleIndex)
         codeActionProvider = JavaCodeActionProvider(index: javaIndex)
+        Task { [formattingProvider, javaIndex] in await formattingProvider.setImportIndex(javaIndex) }
         let intentionsCache = sharedParseCache
         Task { [codeActionProvider] in
             await codeActionProvider.setParseCache(intentionsCache)

@@ -8,6 +8,19 @@ final class JavaReferenceFixture {
     private(set) var sources: [String: String] = [:]
     private var caret: (file: String, utf16Offset: Int)?
     private(set) var environment: JavaReferenceEnvironment?
+    /// Also indexes the JDK's `java.base` and `java.logging`, so JDK calls type as they do in the IDE.
+    var indexesJDK = false
+
+    /// For `lazy var` test properties: a test machine that can't create a temporary folder can't run anything.
+    static func required(indexingJDK: Bool = false) -> JavaReferenceFixture {
+        do {
+            let fixture = try JavaReferenceFixture()
+            fixture.indexesJDK = indexingJDK
+            return fixture
+        } catch {
+            fatalError("Could not create a fixture folder: \(error)")
+        }
+    }
 
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("java-refs-\(UUID().uuidString)", isDirectory: true)
@@ -54,13 +67,40 @@ final class JavaReferenceFixture {
         let shard = root.appendingPathComponent("shard-\(UUID().uuidString).idx")
         try JavaIndexShardWriter().write(stubs, stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
         let index = JavaIndex()
-        await index.setSources([.init(precedence: 1, reader: try JavaIndexShardReader(url: shard))])
+        var readers = [JavaIndex.Source(precedence: 1, reader: try JavaIndexShardReader(url: shard))]
+        if indexesJDK {
+            readers.append(.init(precedence: 3, reader: try JavaIndexShardReader(url: try Self.jdkShard())))
+        }
+        await index.setSources(readers)
         let environment = JavaReferenceEnvironment(
             index: index, cacheRoot: root.appendingPathComponent("cache", isDirectory: true),
             gradleModel: gradleModel, indexPaths: indexPaths
         )
         self.environment = environment
         return environment
+    }
+
+    private static let jdkShardLock = NSLock()
+    nonisolated(unsafe) private static var cachedJDKShard: URL?
+
+    /// The JDK's core classes as an index shard, written once per test process.
+    private static func jdkShard() throws -> URL {
+        try jdkShardLock.withLock {
+            if let cachedJDKShard {
+                return cachedJDKShard
+            }
+            let jdk = try ParityTestSupport.requireJDK()
+            let stubs = try JDKIndexRoot.make(for: jdk).root.readStubs().filter { stub in
+                guard case .jdkModule(let module) = stub.origin else {
+                    return false
+                }
+                return module == "java.base" || module == "java.logging"
+            }
+            let shard = FileManager.default.temporaryDirectory.appendingPathComponent("jdk-shard-\(UUID().uuidString).idx")
+            try JavaIndexShardWriter().write(stubs, stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
+            cachedJDKShard = shard
+            return shard
+        }
     }
 
     /// The symbol at the `€` marker.

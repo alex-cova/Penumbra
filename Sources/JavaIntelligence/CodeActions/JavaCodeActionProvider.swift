@@ -89,7 +89,10 @@ public actor JavaCodeActionProvider: CodeActionProviding {
                 in: text, at: position, diagnostics: diagnostics, index: index, url: document.url, importPolicy: importPolicy))
             actions.append(contentsOf: inspectionFixes(in: text, at: position, diagnostics: diagnostics))
             actions.append(contentsOf: suppressionActions(in: text, at: position, diagnostics: diagnostics))
-            let organized = JavaImportOrganizer.edits(in: text, policy: importPolicy)
+            let organized = JavaImportOrganizer.edits(
+                in: text, policy: importPolicy,
+                unsafeStarContainers: await JavaImportConflicts.unsafeStarContainers(in: text, index: index, policy: importPolicy)
+            )
             if !organized.isEmpty {
                 let unused = JavaUnusedImports.edits(in: text).count
                 actions.append(CodeAction(

@@ -7,6 +7,7 @@ public actor JavaFormattingProvider: FormattingProviding {
     private var options = JavaFormattingOptions()
     private var indentUnitProvider: (@Sendable () async -> String)?
     private var styleProvider: (@Sendable (URL?) async -> FormattingStyle)?
+    private var importIndex: JavaIndex?
 
     public init() {}
 
@@ -49,6 +50,22 @@ public actor JavaFormattingProvider: FormattingProviding {
         return (current, optimizesImports)
     }
 
+    /// The index that says which packages may become `p.*` when formatting optimizes imports.
+    public func setImportIndex(_ index: JavaIndex?) {
+        importIndex = index
+    }
+
+    /// Without an index nothing can be shown safe to collapse, so every single import stays.
+    private func unsafeStarContainers(_ source: String) async -> Set<String> {
+        if let importIndex {
+            return await JavaImportConflicts.unsafeStarContainers(in: source, index: importIndex)
+        }
+        guard let tree = JavaSyntaxParser().parse(source) else {
+            return []
+        }
+        return Set(JavaImportList(tree: tree).entries.map { JavaImportOrganizer.importContainer($0.qualifiedName) })
+    }
+
     public nonisolated func supportsFormatting(_ document: Document) -> Bool {
         document.languageIdentifier == "java"
     }
@@ -58,8 +75,9 @@ public actor JavaFormattingProvider: FormattingProviding {
         let text = JavaNavigationText.fullText(of: document)
         let (current, optimizesImports) = await currentOptions(for: document.url)
         guard var formatted = JavaFormatter.format(text, options: current) else { return [] }
-        if optimizesImports, let organized = try? WorkspaceEdit.apply(JavaImportOrganizer.edits(in: formatted), to: formatted) {
-            formatted = organized
+        if optimizesImports {
+            let edits = JavaImportOrganizer.edits(in: formatted, unsafeStarContainers: await unsafeStarContainers(formatted))
+            if let organized = try? WorkspaceEdit.apply(edits, to: formatted) { formatted = organized }
         }
         return MinimalTextEdits.edits(from: text, to: formatted)
     }

@@ -12,7 +12,11 @@ import Foundation
 /// between or beside them would be lost, so such a file only loses its unused imports and keeps
 /// its order.
 enum JavaImportOrganizer {
-    static func edits(in source: String, policy: JavaImportPolicy = .intellij) -> [TextEdit] {
+    /// - Parameter unsafeStarContainers: packages whose single imports must stay, because `import p.*;` would
+    ///   change what a name means (``JavaImportConflicts``).
+    static func edits(
+        in source: String, policy: JavaImportPolicy = .intellij, unsafeStarContainers: Set<String> = []
+    ) -> [TextEdit] {
         guard let analysis = JavaUnusedImports.analyze(source) else { return [] }
         let entries = analysis.list.entries
         guard let first = entries.first, let last = entries.last else { return [] }
@@ -30,7 +34,9 @@ enum JavaImportOrganizer {
             return [deletion(blockStart..<endOfBlankLines(after: blockEnd, in: bytes), in: bytes)]
         }
         let original = String(decoding: bytes[blockStart..<blockEnd], as: UTF8.self)
-        let organized = layout(collapsed(kept, policy: policy), lineEnding: original.contains("\r\n") ? "\r\n" : "\n")
+        let organized = layout(
+            collapsed(kept, policy: policy, keeping: unsafeStarContainers), lineEnding: original.contains("\r\n") ? "\r\n" : "\n"
+        )
         guard organized != original else { return [] }
         return [TextEdit(
             range: EditorIntelligence.TextRange(
@@ -43,11 +49,13 @@ enum JavaImportOrganizer {
 
     /// One edit (or a few, when a comment forbids rewriting the block) that adds `additions`.
     /// A clean block is rewritten in ``layout`` order and collapsed at the policy's star counts.
+    /// - Parameter keeping: packages whose single imports must not collapse into a star.
     static func editsAdding(
         _ additions: [(qualifiedName: String, isStatic: Bool)],
         list: JavaImportList,
         bytes: [UInt8],
-        policy: JavaImportPolicy
+        policy: JavaImportPolicy,
+        keeping: Set<String> = []
     ) -> [TextEdit] {
         let fresh = additions.filter { addition in
             let container = importContainer(addition.qualifiedName)
@@ -61,7 +69,7 @@ enum JavaImportOrganizer {
         guard !fresh.isEmpty else { return [] }
         let lineEnding = bytes.contains(13) ? "\r\n" : "\n"
         if list.entries.isEmpty || blockHoldsOnlyImports(list.entries, in: bytes) {
-            return rewrite(adding: fresh, list: list, bytes: bytes, policy: policy, lineEnding: lineEnding)
+            return rewrite(adding: fresh, list: list, bytes: bytes, policy: policy, keeping: keeping)
         }
         return pointInserts(fresh, list: list, bytes: bytes, lineEnding: lineEnding)
     }
@@ -107,15 +115,11 @@ enum JavaImportOrganizer {
         )]
     }
 
-    /// The package or enclosing type of `a.b.C` (`a.b`), which is what `import a.b.*` names.
-    static func importContainer(_ qualifiedName: String) -> String {
-        guard let dot = qualifiedName.lastIndex(of: ".") else { return "" }
-        return String(qualifiedName[..<dot])
-    }
-
     /// Single imports that share a container become one star import once they reach the threshold.
     /// An existing star for that container absorbs its single imports, which the star already covers.
-    static func collapsed(_ entries: [JavaImportEntry], policy: JavaImportPolicy) -> [JavaImportEntry] {
+    static func collapsed(
+        _ entries: [JavaImportEntry], policy: JavaImportPolicy, keeping unsafe: Set<String> = []
+    ) -> [JavaImportEntry] {
         var stars: [JavaImportEntry] = []
         var singles: [JavaImportEntry] = []
         for entry in entries {
@@ -136,7 +140,7 @@ enum JavaImportOrganizer {
         for (key, group) in grouped {
             let threshold = key.isStatic ? policy.staticStarThreshold : policy.classStarThreshold
             let alreadyStar = stars.contains { $0.isStatic == key.isStatic && $0.isOnDemand && $0.qualifiedName == key.container }
-            if !alreadyStar, group.count >= threshold {
+            if !alreadyStar, group.count >= threshold, !unsafe.contains(key.container) {
                 result.append(JavaImportEntry(
                     qualifiedName: key.container, isStatic: key.isStatic, isOnDemand: true, range: group[0].range
                 ))
@@ -176,15 +180,16 @@ enum JavaImportOrganizer {
         list: JavaImportList,
         bytes: [UInt8],
         policy: JavaImportPolicy,
-        lineEnding: String
+        keeping: Set<String>
     ) -> [TextEdit] {
+        let lineEnding = bytes.contains(13) ? "\r\n" : "\n"
         var entries = list.entries
         for addition in fresh {
             entries.append(JavaImportEntry(
                 qualifiedName: addition.qualifiedName, isStatic: addition.isStatic, isOnDemand: false, range: 0..<0
             ))
         }
-        let text = layout(collapsed(entries, policy: policy), lineEnding: lineEnding)
+        let text = layout(collapsed(entries, policy: policy, keeping: keeping), lineEnding: lineEnding)
         guard let first = list.entries.first, let last = list.entries.last else {
             if let packageEnd = list.packageDeclarationEnd {
                 return [insertion("\(lineEnding)\(lineEnding)\(text)", atByte: packageEnd, in: bytes)]
@@ -290,5 +295,28 @@ enum JavaImportOrganizer {
             ),
             replacement: ""
         )
+    }
+}
+
+extension JavaImportOrganizer {
+    /// The package or enclosing type of `a.b.C` (`a.b`), which is what `import a.b.*` names.
+    static func importContainer(_ qualifiedName: String) -> String {
+        guard let dot = qualifiedName.lastIndex(of: ".") else { return "" }
+        return String(qualifiedName[..<dot])
+    }
+
+    /// Adds `additions` as new lines, leaving the existing import lines in place so other edits to them stay
+    /// valid.
+    static func insertionEdits(_ additions: [String], list: JavaImportList, bytes: [UInt8]) -> [TextEdit] {
+        let existing = Set(list.entries.filter { !$0.isOnDemand && !$0.isStatic }.map(\.qualifiedName))
+        let fresh = additions.filter { !existing.contains($0) }.map { (qualifiedName: $0, isStatic: false) }
+        guard !fresh.isEmpty else {
+            return []
+        }
+        // Without imports there is nothing to keep, and only this path knows where the package line ends.
+        guard !list.entries.isEmpty else {
+            return editsAdding(fresh, list: list, bytes: bytes, policy: .intellij, keeping: Set(additions.map(importContainer)))
+        }
+        return pointInserts(fresh, list: list, bytes: bytes, lineEnding: bytes.contains(13) ? "\r\n" : "\n")
     }
 }
