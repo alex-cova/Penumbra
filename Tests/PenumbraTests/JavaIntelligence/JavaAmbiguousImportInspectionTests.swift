@@ -90,4 +90,31 @@ final class JavaAmbiguousImportInspectionTests: XCTestCase {
         )
         XCTAssertTrue(found.isEmpty, "\(found)")
     }
+
+    func testASingleTypeImportDecidesTheName() async throws {
+        let found = try await findings(
+            "import java.util.*; import java.util.List; import java.awt.*; class T { List items; }",
+            libraries: ["package java.util; public class List { }", "package java.awt; public class List { }"]
+        )
+        XCTAssertTrue(found.isEmpty, "\(found)")
+    }
+
+    func testATypeOfTheFilesOwnPackageWins() async throws {
+        let found = try await findings(
+            "package mine; import java.util.*; import java.awt.*; class T { List items; }",
+            libraries: [
+                "package java.util; public class List { }", "package java.awt; public class List { }",
+                "package mine; public class List { }"
+            ]
+        )
+        XCTAssertTrue(found.isEmpty, "\(found)")
+    }
+
+    func testAMemberTypeWins() async throws {
+        let found = try await findings(
+            "import java.util.*; import java.awt.*; class T { List items; static class List { } }",
+            libraries: ["package java.util; public class List { }", "package java.awt; public class List { }"]
+        )
+        XCTAssertTrue(found.isEmpty, "\(found)")
+    }
 }
