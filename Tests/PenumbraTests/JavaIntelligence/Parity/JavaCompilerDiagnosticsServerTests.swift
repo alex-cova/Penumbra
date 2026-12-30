@@ -141,4 +141,26 @@ final class JavaCompilerDiagnosticsServerTests: XCTestCase {
         let range = NSRange(location: diagnostics[0].range.start.utf16Offset, length: diagnostics[0].range.end.utf16Offset - diagnostics[0].range.start.utf16Offset)
         XCTAssertEqual((text as NSString).substring(with: range), "Strin")
     }
+    func testFixingAMethodInAnotherOpenFileClearsTheCallersError() async throws {
+        let (service, box) = try await makeService(client: makeClient())
+        let fooURL = root.appendingPathComponent("Foo.java")
+        let barURL = root.appendingPathComponent("Bar.java")
+        let fooText = "public class Foo { String call() { return Bar.greet(); } }\n"
+        try fooText.write(to: fooURL, atomically: true, encoding: .utf8)
+        try "public class Bar {}\n".write(to: barURL, atomically: true, encoding: .utf8)
+        await service.setOpenBufferProvider { [barURL] in [barURL: "public class Bar {}\n"] }
+
+        await service.compileNow(makeDocument(text: fooText, url: fooURL), force: true)
+        try await waitUntil { !box.results.isEmpty }
+        XCTAssertEqual(box.results.last?.1.first?.code, "javac:compiler.err.cant.resolve.location.args")
+
+        // Edit the other open file in its buffer so the method exists; a forced compile sees it.
+        await service.setOpenBufferProvider { [barURL] in
+            [barURL: "public class Bar { public static String greet() { return \"hi\"; } }\n"]
+        }
+        await service.compileNow(makeDocument(text: fooText, url: fooURL), force: true)
+        try await waitUntil { box.results.count >= 2 }
+        XCTAssertEqual(box.results.last?.1.count, 0, "the error in Foo clears once Bar declares greet")
+    }
+
 }

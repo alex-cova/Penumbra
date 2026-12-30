@@ -1,5 +1,6 @@
 import EditorIntelligence
 import Foundation
+import JavaIntelligence
 import Penumbra
 import SwiftIntelligence
 
@@ -15,6 +16,8 @@ protocol IDEDiagnosticsHost: AnyObject {
     func resolutionStatus(for url: URL) async -> IDEResolutionStatus
     func isInspectionResultFresh(_ document: EditorIntelligence.Document) async -> Bool
     func isCompilerResultFresh(_ document: EditorIntelligence.Document) async -> Bool
+    /// Whether a fresh attributed `javac` result owns compile errors for `url` right now.
+    func compilerOwnsErrors(for url: URL) async -> Bool
     func publishBuildDiagnostics(texts: [URL: String], diagnostics: [URL: [Diagnostic]], source: String) async
     func clearPublishedBuildDiagnostics() async
     func compileNow(_ documents: [EditorIntelligence.Document])
@@ -37,6 +40,11 @@ final class IDEDiagnosticsController {
     @ObservationIgnored private var isStopped = false
     @ObservationIgnored private let workbench: EditorWorkbench
     @ObservationIgnored private let problems: IDEProblemsStore
+    /// The inspection service's unfiltered findings, kept so they can be republished when the
+    /// compiler's ownership of compile errors changes.
+    @ObservationIgnored private var rawInspectionDiagnostics: [URL: [Diagnostic]] = [:]
+    /// Whether `javac` currently owns compile errors for a file (fresh and attributed).
+    @ObservationIgnored private var compilerOwnsCompileErrors: [URL: Bool] = [:]
 
     init(workbench: EditorWorkbench, problems: IDEProblemsStore) {
         self.workbench = workbench
@@ -117,11 +125,22 @@ final class IDEDiagnosticsController {
     }
 
     func applyInspectionDiagnostics(_ diagnostics: [Diagnostic], for url: URL) {
-        problems.publish(DiagnosticPublication(source: .javaInspection, url: url, diagnostics: diagnostics))
+        let key = url.standardizedFileURL
+        rawInspectionDiagnostics[key] = diagnostics
+        publishFilteredInspections(for: key, diagnostics: diagnostics)
         // An empty result is only "no problems" when the missing-class checks ran.
         Task { @MainActor [weak self] in
             guard let self, let status = await host?.resolutionStatus(for: url) else { return }
             problems.setResolutionStatus(status, for: url)
+        }
+        Task { @MainActor [weak self] in
+            guard let self, let owns = await host?.compilerOwnsErrors(for: url) else { return }
+            if compilerOwnsCompileErrors[key] != owns {
+                compilerOwnsCompileErrors[key] = owns
+                if let raw = rawInspectionDiagnostics[key] {
+                    publishFilteredInspections(for: key, diagnostics: raw)
+                }
+            }
         }
         noteServiceResultFreshness(url: url, source: IDEProblemsStore.inspectionSource) { host, document in
             await host.isInspectionResultFresh(document)
@@ -130,12 +149,29 @@ final class IDEDiagnosticsController {
     }
 
     /// A finished compile: list its problems, and redraw the squiggles if that file is showing.
-    func applyCompilerDiagnostics(_ diagnostics: [Diagnostic], for url: URL) {
-        problems.publish(DiagnosticPublication(source: .javac, url: url, diagnostics: diagnostics))
+    /// `analyzed` is whether `javac` attributed the file; when it did, it owns compile errors and
+    /// the native compiler-shaped findings are hidden from Problems and the editor.
+    func applyCompilerDiagnostics(_ diagnostics: [Diagnostic], for url: URL, analyzed: Bool = false) {
+        let key = url.standardizedFileURL
+        if compilerOwnsCompileErrors[key] != analyzed {
+            compilerOwnsCompileErrors[key] = analyzed
+            if let raw = rawInspectionDiagnostics[key] {
+                publishFilteredInspections(for: key, diagnostics: raw)
+            }
+        }
+        problems.publish(DiagnosticPublication(source: .javac, url: key, diagnostics: diagnostics))
         noteServiceResultFreshness(url: url, source: IDEProblemsStore.compilerSource) { host, document in
             await host.isCompilerResultFresh(document)
         }
         refreshActivePane(showing: url)
+    }
+
+    private func publishFilteredInspections(for url: URL, diagnostics: [Diagnostic]) {
+        let owns = compilerOwnsCompileErrors[url] ?? false
+        let kept = JavaDiagnosticsMerger.filter(
+            inspections: diagnostics, javac: [], fresh: owns, analyzed: owns
+        )
+        problems.publish(DiagnosticPublication(source: .javaInspection, url: url, diagnostics: kept))
     }
 
     /// A build finished: list its problems and adopt them for the open editors, so a compile

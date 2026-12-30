@@ -59,10 +59,10 @@ enum JavaParserErrorOverlap {
 /// one squiggle and one Problems row instead of two. Only diagnostics with a `javac:<key>`
 /// code (the warm server path) can suppress: cold CLI diagnostics carry no key, so meaning is
 /// unknown and they suppress nothing. Stale compiler results suppress nothing either.
-enum JavaDiagnosticsMerger {
+public enum JavaDiagnosticsMerger {
     /// The `javac` key groups each inspection rule restates; empty means no compiler twin.
     /// An import can fail as a missing symbol, a missing package, or an access violation.
-    static func errorGroups(forInspection code: String?) -> [String] {
+    public static func errorGroups(forInspection code: String?) -> [String] {
         switch code {
         case "unresolved-member", "unresolved-type":
             return ["compiler.err.cant.resolve"]
@@ -85,21 +85,21 @@ enum JavaDiagnosticsMerger {
         }
     }
 
-    static func filter(inspections: [Diagnostic], javac: [Diagnostic], fresh: Bool) -> [Diagnostic] {
-        guard fresh else { return inspections }
-        // A javac range can span lines (`missing.ret.stmt` covers the whole body, though a native finding sits on
-        // the closing brace), so a finding is a twin when it starts on any line the javac range covers.
-        let keyed = javac.compactMap { diagnostic -> (lines: ClosedRange<Int>, key: String)? in
-            guard let code = diagnostic.code, code.hasPrefix("javac:") else { return nil }
-            let start = diagnostic.range.start.line
-            return (start...max(start, diagnostic.range.end.line), String(code.dropFirst("javac:".count)))
-        }
-        guard !keyed.isEmpty else { return inspections }
-        return inspections.filter { finding in
-            let groups = errorGroups(forInspection: finding.code)
-            guard !groups.isEmpty else { return true }
-            return !keyed.contains { key in key.lines.contains(finding.range.start.line) && groups.contains { key.key.hasPrefix($0) } }
-        }
+    /// Whether an inspection finding restates a compile error (a compiler-shaped rule). When
+    /// `javac` attributed the file, these are `javac`'s job even when it reported nothing.
+    public static func isCompileFinding(_ code: String?) -> Bool {
+        !errorGroups(forInspection: code).isEmpty
+    }
+
+    /// Keeps the findings the native engine still owns. With a fresh attributed `javac` result
+    /// compile-shaped rules are dropped outright (javac owns compile errors, and a clean result
+    /// removes stale native errors); when `javac` did not attribute the file, or the result is
+    /// stale, native findings fill in and every finding stays.
+    public static func filter(
+        inspections: [Diagnostic], javac: [Diagnostic], fresh: Bool, analyzed: Bool = true
+    ) -> [Diagnostic] {
+        guard fresh, analyzed else { return inspections }
+        return inspections.filter { !isCompileFinding($0.code) }
     }
 }
 
@@ -127,18 +127,36 @@ public struct JavaSyntaxAwareDiagnostics: DiagnosticProvider {
     public func diagnostics(for document: Document) async -> [Diagnostic] {
         guard !document.isDependencySource else { return [] }
         async let syntaxDiagnostics = syntax.diagnostics(for: document)
-        async let compilerDiagnostics = compiler.diagnostics(for: document)
+        async let compilerSnapshot = compiler.snapshot(for: document)
         guard let inspections else {
-            let (syntaxResult, compilerResult) = await (syntaxDiagnostics, compilerDiagnostics)
-            return syntaxResult + JavaParserErrorOverlap.filter(javac: compilerResult, syntax: syntaxResult)
+            let (syntaxResult, snapshot) = await (syntaxDiagnostics, compilerSnapshot)
+            return merge(syntax: syntaxResult, compiler: snapshot, inspections: [])
         }
         async let inspectionDiagnostics = inspections.diagnostics(for: document)
-        let (syntaxResult, compilerResult, inspectionResult) = await (
-            syntaxDiagnostics, compilerDiagnostics, inspectionDiagnostics)
-        let filteredCompiler = JavaParserErrorOverlap.filter(javac: compilerResult, syntax: syntaxResult)
-        let fresh = await compiler.isFresh(document)
-        return syntaxResult + filteredCompiler + JavaDiagnosticsMerger.filter(
-            inspections: inspectionResult, javac: filteredCompiler, fresh: fresh)
+        let (syntaxResult, snapshot, inspectionResult) = await (
+            syntaxDiagnostics, compilerSnapshot, inspectionDiagnostics)
+        return merge(syntax: syntaxResult, compiler: snapshot, inspections: inspectionResult)
+    }
+
+    /// The design diagram: a fresh attributed `javac` result owns compile errors, so its rows and
+    /// native warnings stay while native compile-shaped findings go; otherwise native findings fill
+    /// in for the compiler.
+    private func merge(
+        syntax: [Diagnostic], compiler snapshot: JavaCompilerDiagnosticsService.JavaCompileSnapshot,
+        inspections: [Diagnostic]
+    ) -> [Diagnostic] {
+        let filteredCompiler = JavaParserErrorOverlap.filter(javac: snapshot.diagnostics, syntax: syntax)
+        let ownsCompileErrors = snapshot.covers && snapshot.isFresh && snapshot.analyzed
+        let native = inspections
+        let keptNative = JavaDiagnosticsMerger.filter(
+            inspections: native, javac: filteredCompiler, fresh: snapshot.isFresh, analyzed: snapshot.analyzed
+        )
+        if ownsCompileErrors {
+            // `javac` attributed the file, so its compile errors replace both the parser's and the
+            // native compiler-shaped findings. Native warnings remain.
+            return filteredCompiler + keptNative
+        }
+        return syntax + filteredCompiler + keptNative
     }
 
     /// Freshness the editor actually sees. The tiered provider unions per-provider stale

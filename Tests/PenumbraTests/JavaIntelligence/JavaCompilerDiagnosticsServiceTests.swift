@@ -459,4 +459,49 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
         // A line beyond the end clamps to the last line.
         XCTAssertEqual(table.position(atOffset: table.range(line: 99, column: 0).start).line, 2)
     }
+    // MARK: - Analyzed state and dependency epoch
+
+    func testCleanCompileIsAttributedAndParseErrorIsNot() async throws {
+        let launcher = FakeJavacLauncher { path, text, _ in
+            if text.contains("broken") {
+                return .init(exitCode: 1, stdout: "", stderr: "\(path):1: error: ';' expected\nclass Broken {\n^\n1 error\n")
+            }
+            return .init(exitCode: 0, stdout: "", stderr: "")
+        }
+        let service = JavaCompilerDiagnosticsService(launcher: launcher)
+        await service.configure(try makeConfiguration())
+        let clean = await service.freshReport(for: makeDocument(text: "class Clean {}"))
+        XCTAssertEqual(clean?.analyzed, true)
+        let broken = await service.freshReport(for: makeDocument(text: "class Broken { /* broken */ }"))
+        XCTAssertEqual(broken?.analyzed, false, "a parse error means javac did not attribute the file")
+    }
+
+    func testDependencyChangeMakesCachedResultsStaleAndRecompiles() async throws {
+        let launcher = FakeJavacLauncher { path, _, call in
+            if call == 1 {
+                return .init(exitCode: 1, stdout: "", stderr: "\(path):1: error: cannot find symbol\nFoo f;\n^\n1 error\n")
+            }
+            return .init(exitCode: 0, stdout: "", stderr: "")
+        }
+        let service = JavaCompilerDiagnosticsService(launcher: launcher, idleDelay: .seconds(60))
+        await service.configure(try makeConfiguration())
+        let document = makeDocument(text: "class Foo {}")
+        let first = await service.freshDiagnostics(for: document)
+        XCTAssertEqual(first?.count, 1)
+        let fresh = await service.isFresh(document)
+        XCTAssertTrue(fresh)
+
+        await service.noteDependenciesChanged()
+        let stale = await service.isFresh(document)
+        XCTAssertFalse(stale)
+        let snapshot = await service.snapshot(for: document)
+        XCTAssertFalse(snapshot.isFresh)
+        XCTAssertEqual(snapshot.diagnostics.count, 1, "the old rows stay until the new result lands")
+
+        let second = await service.freshDiagnostics(for: document)
+        XCTAssertEqual(second, [])
+        let launches = await launcher.launchCount
+        XCTAssertEqual(launches, 2)
+    }
+
 }

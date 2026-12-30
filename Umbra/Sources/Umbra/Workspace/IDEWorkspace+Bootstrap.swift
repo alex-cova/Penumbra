@@ -219,8 +219,8 @@ extension IDEWorkspace {
         intelligenceServices.swiftSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
             self?.diagnostics.applySwiftInspectionDiagnostics(diagnostics, for: url)
         }
-        intelligenceServices.javaSupport.onCompilerDiagnostics = { [weak self] url, diagnostics in
-            self?.diagnostics.applyCompilerDiagnostics(diagnostics, for: url)
+        intelligenceServices.javaSupport.onCompilerDiagnostics = { [weak self] url, diagnostics, analyzed in
+            self?.diagnostics.applyCompilerDiagnostics(diagnostics, for: url, analyzed: analyzed)
         }
         intelligenceServices.javaSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
             self?.diagnostics.applyInspectionDiagnostics(diagnostics, for: url)

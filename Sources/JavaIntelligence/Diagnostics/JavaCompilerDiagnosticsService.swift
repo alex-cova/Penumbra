@@ -62,20 +62,55 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
     /// Bumped by ``configure(_:)`` and ``reset()`` so a compile that outlives its project never
     /// stores or delivers anything.
     private var generation = 0
+    /// Moves when anything a compile depends on other than the file's own text changes (the build
+    /// model, dependency jars, generated sources). Results from an older epoch are stale.
+    private var dependencyEpoch = 0
     private var cache: [URL: CachedResult] = [:]
     private var pending: [URL: PendingCompile] = [:]
     private var resultHandler: (@Sendable (URL, [Diagnostic]) -> Void)?
+    private var reportHandler: (@Sendable (URL, JavaCompileReport) -> Void)?
 
     private var activeCompiles = 0
     private var slotWaiters: [CheckedContinuation<Void, Never>] = []
 
+    /// One compile's outcome for a file: the mapped diagnostics and whether `javac` got far enough
+    /// to attribute the file (so silence means clean).
+    public struct JavaCompileReport: Sendable, Equatable {
+        public let diagnostics: [Diagnostic]
+        public let analyzed: Bool
+
+        public init(diagnostics: [Diagnostic], analyzed: Bool) {
+            self.diagnostics = diagnostics
+            self.analyzed = analyzed
+        }
+    }
+
+    /// What the cached compile says about a document, and whether it is for this exact text and
+    /// dependency state.
+    public struct JavaCompileSnapshot: Sendable, Equatable {
+        public let diagnostics: [Diagnostic]
+        public let isFresh: Bool
+        public let analyzed: Bool
+        public let covers: Bool
+
+        public init(diagnostics: [Diagnostic], isFresh: Bool, analyzed: Bool, covers: Bool) {
+            self.diagnostics = diagnostics
+            self.isFresh = isFresh
+            self.analyzed = analyzed
+            self.covers = covers
+        }
+    }
+
     private struct CachedResult {
         let textHash: Int
+        let epoch: Int
         let diagnostics: [Diagnostic]
+        let analyzed: Bool
     }
 
     private struct PendingCompile {
         let textHash: Int
+        let epoch: Int
         let task: Task<Void, Never>
     }
 
@@ -138,18 +173,51 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
         resultHandler = handler
     }
 
+    /// Like ``setResultHandler(_:)`` with whether the compile attributed the file.
+    public func setReportHandler(_ handler: (@Sendable (URL, JavaCompileReport) -> Void)?) {
+        reportHandler = handler
+    }
+
+    /// Records that something other than the file's text changed (a build, a model, generated
+    /// sources). Cached results become stale and the next request compiles again.
+    public func noteDependenciesChanged() {
+        dependencyEpoch += 1
+    }
+
     // MARK: - DiagnosticProvider
 
     public func diagnostics(for document: Document) async -> [Diagnostic] {
-        guard let url = compilableURL(for: document) else { return [] }
+        await snapshot(for: document).diagnostics
+    }
+
+    /// The cached result for `document` (if any) and whether it is current for this text and
+    /// dependency epoch. Schedules a compile when it is not current, exactly like
+    /// ``diagnostics(for:)``.
+    public func snapshot(for document: Document) async -> JavaCompileSnapshot {
+        guard let url = compilableURL(for: document) else {
+            return JavaCompileSnapshot(diagnostics: [], isFresh: false, analyzed: false, covers: false)
+        }
         let hash = document.text.hashValue
-        if let cached = cache[url], cached.textHash == hash { return cached.diagnostics }
+        let epoch = dependencyEpoch
+        if let cached = cache[url], cached.textHash == hash, cached.epoch == epoch {
+            return JavaCompileSnapshot(
+                diagnostics: cached.diagnostics, isFresh: true, analyzed: cached.analyzed, covers: true
+            )
+        }
         // A warm-server compile costs tens of milliseconds, and the host's content debounce (the Autoreparse Delay) has
         // already paced this refresh, so waiting again would only stack the two delays. The cold CLI keeps its idle wait.
         let usesServer = configuration.map { serverBackend != nil
             && JavacInvocationBuilder.serverModule(file: url, text: document.text, kind: $0.kind, jdk: $0.jdk) != nil } ?? false
-        schedule(url: url, text: document.text, textHash: hash, delay: usesServer ? .zero : idleDelay, force: false)
-        return cache[url]?.diagnostics ?? []
+        schedule(url: url, text: document.text, textHash: hash, epoch: epoch, delay: usesServer ? .zero : idleDelay, force: false)
+        guard let cached = cache[url] else {
+            return JavaCompileSnapshot(diagnostics: [], isFresh: false, analyzed: false, covers: true)
+        }
+        return JavaCompileSnapshot(
+            diagnostics: cached.diagnostics,
+            isFresh: cached.textHash == hash && cached.epoch == epoch,
+            analyzed: cached.analyzed,
+            covers: true
+        )
     }
 
     public func diagnosticsWithFreshness(for document: Document) async -> (diagnostics: [Diagnostic], staleSources: Set<String>) {
@@ -163,15 +231,36 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
     public func compileNow(_ document: Document, force: Bool = false) {
         guard let url = compilableURL(for: document) else { return }
         let hash = document.text.hashValue
-        if !force, let cached = cache[url], cached.textHash == hash { return }
-        schedule(url: url, text: document.text, textHash: hash, delay: .zero, force: force)
+        if !force, let cached = cache[url], cached.textHash == hash, cached.epoch == dependencyEpoch { return }
+        schedule(url: url, text: document.text, textHash: hash, epoch: dependencyEpoch, delay: .zero, force: force)
     }
 
-    /// Whether the cached result is for exactly this text. Only a fresh `javac` result may
-    /// suppress inspection findings in the merger: a stale error must never hide a current one.
+    /// Whether the cached result is for exactly this text and dependency state. Only a fresh
+    /// `javac` result may suppress inspection findings in the merger: a stale error must never
+    /// hide a current one.
     public func isFresh(_ document: Document) -> Bool {
         guard let url = compilableURL(for: document) else { return false }
-        return cache[url]?.textHash == document.text.hashValue
+        guard let cached = cache[url] else { return false }
+        return cached.textHash == document.text.hashValue && cached.epoch == dependencyEpoch
+    }
+
+    /// Whether a fresh attributed compile for this document owns compile errors right now.
+    public func ownsCompileErrors(for document: Document) -> Bool {
+        guard let snapshot = cachedSnapshot(for: document) else { return false }
+        return snapshot.isFresh && snapshot.analyzed
+    }
+
+    private func cachedSnapshot(for document: Document) -> JavaCompileSnapshot? {
+        guard let url = compilableURL(for: document) else { return nil }
+        guard let cached = cache[url] else {
+            return JavaCompileSnapshot(diagnostics: [], isFresh: false, analyzed: false, covers: true)
+        }
+        return JavaCompileSnapshot(
+            diagnostics: cached.diagnostics,
+            isFresh: cached.textHash == document.text.hashValue && cached.epoch == dependencyEpoch,
+            analyzed: cached.analyzed,
+            covers: true
+        )
     }
 
     /// The compiler's result for exactly this text, awaited: the cached one when the text is
@@ -180,14 +269,25 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
     /// or JDK, `javac` failed to run -- which is different from "no problems". Unlike
     /// ``diagnostics(for:)`` it never answers with the previous text's result.
     public func freshDiagnostics(for document: Document) async -> [Diagnostic]? {
+        await freshReport(for: document)?.diagnostics
+    }
+
+    /// Like ``freshDiagnostics(for:)`` with whether `javac` attributed the file.
+    public func freshReport(for document: Document) async -> JavaCompileReport? {
         guard let url = compilableURL(for: document) else { return nil }
         let hash = document.text.hashValue
-        if let cached = cache[url], cached.textHash == hash { return cached.diagnostics }
+        let epoch = dependencyEpoch
+        if let cached = cache[url], cached.textHash == hash, cached.epoch == epoch {
+            return JavaCompileReport(diagnostics: cached.diagnostics, analyzed: cached.analyzed)
+        }
         if let existing = pending[url] {
             existing.task.cancel()
             pending[url] = nil
         }
-        return await compile(url: url, text: document.text, textHash: hash, generation: generation)
+        guard let result = await compile(
+            url: url, text: document.text, textHash: hash, epoch: epoch, generation: generation
+        ) else { return nil }
+        return JavaCompileReport(diagnostics: result.diagnostics, analyzed: result.analyzed)
     }
 
     /// Whether a compile will run for this file: configured, Java, addressable, not elided.
@@ -206,13 +306,13 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
 
     // MARK: - Scheduling
 
-    private func schedule(url: URL, text: String, textHash: Int, delay: Duration, force: Bool) {
+    private func schedule(url: URL, text: String, textHash: Int, epoch: Int, delay: Duration, force: Bool) {
         if let existing = pending[url] {
-            // Same text already waiting (or compiling): leave it alone, so a refresh that changed
-            // nothing neither restarts the compile nor pushes the idle deadline back. A different
-            // text supersedes it, a forced request restarts it, and cancelling kills the
-            // running `javac`.
-            if !force, existing.textHash == textHash { return }
+            // Same text and dependency state already waiting (or compiling): leave it alone, so
+            // a refresh that changed nothing neither restarts the compile nor pushes the idle
+            // deadline back. New text, a new epoch, or a forced request supersedes it; cancelling
+            // kills the running `javac`.
+            if !force, existing.textHash == textHash, existing.epoch == epoch { return }
             existing.task.cancel()
         }
         let currentGeneration = generation
@@ -221,13 +321,20 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
                 try? await Task.sleep(for: delay)
             }
             guard !Task.isCancelled, let self else { return }
-            await self.compile(url: url, text: text, textHash: textHash, generation: currentGeneration)
+            await self.compile(url: url, text: text, textHash: textHash, epoch: epoch, generation: currentGeneration)
         }
-        pending[url] = PendingCompile(textHash: textHash, task: task)
+        pending[url] = PendingCompile(textHash: textHash, epoch: epoch, task: task)
+    }
+
+    private struct CompileResult {
+        let diagnostics: [Diagnostic]
+        let analyzed: Bool
     }
 
     @discardableResult
-    private func compile(url: URL, text: String, textHash: Int, generation compileGeneration: Int) async -> [Diagnostic]? {
+    private func compile(
+        url: URL, text: String, textHash: Int, epoch: Int, generation compileGeneration: Int
+    ) async -> CompileResult? {
         await acquireSlot()
         defer { releaseSlot() }
         guard !Task.isCancelled, compileGeneration == generation, let configuration else { return nil }
@@ -235,7 +342,7 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
         let workDirectory = configuration.workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: workDirectory) }
 
-        var result: [Diagnostic]?
+        var result: CompileResult?
         if let backend = serverBackend,
            let module = JavacInvocationBuilder.serverModule(
                file: url, text: text, kind: configuration.kind, jdk: configuration.jdk, projectRoot: configuration.projectRoot
@@ -249,23 +356,26 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
             result = await runCLI(url: url, text: text, in: configuration, workDirectory: workDirectory)
         }
 
-        guard !Task.isCancelled, compileGeneration == generation else { return nil }
+        guard !Task.isCancelled, compileGeneration == generation, epoch == dependencyEpoch else { return nil }
         // Done with this text, whatever came out: a failed run must not block a retry.
-        if pending[url]?.textHash == textHash { pending[url] = nil }
+        if pending[url]?.textHash == textHash, pending[url]?.epoch == epoch { pending[url] = nil }
         guard let result else { return nil }
-        cache[url] = CachedResult(textHash: textHash, diagnostics: result)
-        resultHandler?(url, result)
+        cache[url] = CachedResult(textHash: textHash, epoch: epoch, diagnostics: result.diagnostics, analyzed: result.analyzed)
+        resultHandler?(url, result.diagnostics)
+        reportHandler?(url, JavaCompileReport(diagnostics: result.diagnostics, analyzed: result.analyzed))
         return result
     }
 
     /// The cold CLI path. A file that can't be checked meaningfully (outside every source set,
     /// JDK without `javac`) answers `[]`; a failed run answers `nil`.
-    private func runCLI(url: URL, text: String, in configuration: Configuration, workDirectory: URL) async -> [Diagnostic]? {
+    private func runCLI(
+        url: URL, text: String, in configuration: Configuration, workDirectory: URL
+    ) async -> CompileResult? {
         guard let invocation = JavacInvocationBuilder.build(
             file: url, text: text, kind: configuration.kind, jdk: configuration.jdk, workDirectory: workDirectory
         ) else {
             // Nothing meaningful to check (file outside every source set, JDK without javac).
-            return []
+            return CompileResult(diagnostics: [], analyzed: false)
         }
         return await run(invocation, text: text, in: configuration)
     }
@@ -276,7 +386,7 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
     /// to the files they are about and are reported when those files compile.
     private func runOnServer(
         _ backend: ServerBackend, module: JavaAnalysisServerModule, url: URL, text: String
-    ) async -> [Diagnostic]? {
+    ) async -> CompileResult? {
         do {
             if serverConfiguredModules[module.moduleId] != module {
                 try await backend.client.configure(module)
@@ -286,9 +396,11 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
             let overlays = (await openBufferProvider?() ?? [:])
                 .filter { $0.key.standardizedFileURL != checked }
                 .map { JavaAnalysisServerOverlay(file: $0.key.standardizedFileURL, text: $0.value) }
-            let found = try await backend.client.check(moduleId: module.moduleId, file: checked, text: text, overlays: overlays)
+            let report = try await backend.client.checkReport(
+                moduleId: module.moduleId, file: checked, text: text, overlays: overlays
+            )
             let lines = LineTable(text)
-            return found.compactMap { diagnostic in
+            let diagnostics: [Diagnostic] = report.diagnostics.compactMap { diagnostic in
                 if let file = diagnostic.file, !Self.isSameFile(file, checked) { return nil }
                 if let mapped = diagnostic.diagnostic(in: text) { return mapped }
                 // A position-less error about this file pins to its top, like the CLI path.
@@ -300,6 +412,7 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
                     source: "javac", code: diagnostic.diagnosticCode
                 )
             }
+            return CompileResult(diagnostics: diagnostics, analyzed: report.analyzed)
         } catch {
             return nil
         }
@@ -307,7 +420,7 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
 
     /// `nil` when the run produced nothing usable (couldn't launch, timed out, killed): the last
     /// good result then stays in place rather than being replaced by a false "clean".
-    private func run(_ invocation: JavacInvocation, text: String, in configuration: Configuration) async -> [Diagnostic]? {
+    private func run(_ invocation: JavacInvocation, text: String, in configuration: Configuration) async -> CompileResult? {
         do {
             try FileManager.default.createDirectory(at: invocation.bufferFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try text.write(to: invocation.bufferFile, atomically: false, encoding: .utf8)
@@ -325,7 +438,15 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
             // `javac` exits 0 (clean) or 1 (errors); anything else with no messages is a failed
             // invocation, not a clean file.
             if messages.isEmpty, output.exitCode != 0, output.exitCode != 1 { return nil }
-            return Self.diagnostics(from: messages, compiledFile: invocation.bufferFile, text: text)
+            let diagnostics = Self.diagnostics(from: messages, compiledFile: invocation.bufferFile, text: text)
+            // A parser error about this file means javac stopped before attributing it; silence
+            // from such a run must not read as clean.
+            let parsed = !messages.contains { message in
+                guard message.severity == .error else { return false }
+                if let file = message.file, !Self.isSameFile(file, invocation.bufferFile) { return false }
+                return JavaParserErrorOverlap.isParserError(Self.splitCategory(message.message).0)
+            }
+            return CompileResult(diagnostics: diagnostics, analyzed: parsed)
         } catch {
             return nil
         }

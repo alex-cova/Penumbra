@@ -27,6 +27,13 @@ extension IDEWorkspace: IDEDiagnosticsHost {
         await javaSupport.compilerDiagnostics.isFresh(document)
     }
 
+    func compilerOwnsErrors(for url: URL) async -> Bool {
+        guard let document = serviceDocuments.first(where: {
+            $0.languageIdentifier == "java" && $0.url?.standardizedFileURL == url.standardizedFileURL
+        }) else { return false }
+        return await javaSupport.compilerDiagnostics.ownsCompileErrors(for: document)
+    }
+
     func publishBuildDiagnostics(texts: [URL: String], diagnostics: [URL: [Diagnostic]], source: String) async {
         await javaSupport.buildDiagnostics.publish(texts: texts, diagnostics: diagnostics, source: source)
     }

@@ -218,8 +218,9 @@ final class IDEJavaSupport {
         return projectSourcesGeneration == projectGeneration
     }
 
-    /// Called with each finished compile's diagnostics for one file (empty when it is clean).
-    @ObservationIgnored var onCompilerDiagnostics: (@MainActor (URL, [Diagnostic]) -> Void)?
+    /// Called with each finished compile's diagnostics for one file (empty when it is clean) and
+    /// whether `javac` attributed the file.
+    @ObservationIgnored var onCompilerDiagnostics: (@MainActor (URL, [Diagnostic], Bool) -> Void)?
     @ObservationIgnored var onInspectionDiagnostics: (@MainActor (URL, [Diagnostic]) -> Void)?
     /// Called once the compiler is (re)configured, so the host can check the files already open.
     @ObservationIgnored var onCompilerConfigured: (@MainActor () -> Void)?
@@ -242,6 +243,8 @@ final class IDEJavaSupport {
         let testRoots: [URL]
     }
     @ObservationIgnored private var compilerConfigurationTask: Task<Void, Never>?
+    /// The classpath and source inputs the compiler's cached results were computed against.
+    @ObservationIgnored private var compilerDependencyFingerprint: Int?
 
     /// The JDK shard hub is the app's shared one by default, so every window indexes the JDK once.
     init(
@@ -388,8 +391,10 @@ final class IDEJavaSupport {
     }
 
     private func installCompilerResultHandler() async {
-        await compilerDiagnostics.setResultHandler { [weak self] url, diagnostics in
-            Task { @MainActor in self?.onCompilerDiagnostics?(url, diagnostics) }
+        await compilerDiagnostics.setReportHandler { [weak self] url, report in
+            Task { @MainActor in
+                self?.onCompilerDiagnostics?(url, report.diagnostics, report.analyzed)
+            }
         }
     }
 
@@ -1403,6 +1408,7 @@ final class IDEJavaSupport {
         sources.append(contentsOf: jarSources)
         await javaIndex.setSources(sources, classpathComplete: isClasspathComplete)
         noteClasspathInputs()
+        noteCompilerDependenciesIfChanged()
         if let indexedJDKHomePath {
             await navigationProvider.setJDKHome(URL(fileURLWithPath: indexedJDKHomePath))
             await findUsagesProvider.setJDKHome(URL(fileURLWithPath: indexedJDKHomePath))
@@ -1464,6 +1470,7 @@ extension IDEJavaSupport: IDEJavaModelConsumer {
 
     func buildSucceeded() {
         refreshGeneratedSources()
+        recheckOpenJavaDocumentsAfterDependencyChange()
     }
 }
 
@@ -1489,6 +1496,52 @@ private extension JavaIndexScheduler.Progress {
 /// Keeps the reference graph (`referenceGraph`) in step with the project: syncs it when the project's sources have
 /// settled, and throws its answers away when what they were resolved against changes.
 extension IDEJavaSupport {
+    /// The compiler's results depend on more than the edited file: the JDK, the project model's
+    /// jars, the project's own source readers and whether generated outputs were refreshed. When
+    /// any of those move, cached `javac` results are stale; recompile the open files so an error
+    /// in one clears when the declaration it calls into is fixed or a build fills in generated code.
+    private func noteCompilerDependenciesIfChanged() {
+        let fingerprint = compilerDependencyFingerprintValue()
+        let previous = compilerDependencyFingerprint
+        compilerDependencyFingerprint = fingerprint
+        guard let previous, previous != fingerprint else { return }
+        recheckOpenJavaDocumentsAfterDependencyChange()
+    }
+
+    private func compilerDependencyFingerprintValue() -> Int {
+        var hasher = Hasher()
+        hasher.combine(isClasspathComplete)
+        if let jdkReader { hasher.combine(ObjectIdentifier(jdkReader)) }
+        for (release, reader) in platformReaders.sorted(by: { $0.key < $1.key }) {
+            hasher.combine(release)
+            hasher.combine(ObjectIdentifier(reader))
+        }
+        for source in jarSources {
+            hasher.combine(source.shardPath)
+            hasher.combine(ObjectIdentifier(source.reader))
+        }
+        for source in projectSources {
+            hasher.combine(source.shardPath)
+            hasher.combine(ObjectIdentifier(source.reader))
+        }
+        return hasher.finalize()
+    }
+
+    /// Rechecks open Java files after a dependency, model or generated-source change. Bumps the
+    /// compiler's dependency epoch first so results computed against the old inputs are stale,
+    /// then forces the compiler and the project-wide inspections.
+    func recheckOpenJavaDocumentsAfterDependencyChange() {
+        guard let documents = openJavaDocuments?(), !documents.isEmpty else { return }
+        Task { [compilerDiagnostics, inspectionService] in
+            await compilerDiagnostics.noteDependenciesChanged()
+            for document in documents {
+                await compilerDiagnostics.compileNow(document, force: true)
+                await inspectionService.analyzeNow(document, force: true)
+                await inspectionService.runProjectInspections(for: document)
+            }
+        }
+    }
+
     /// The classpath inputs of the index changed (the JDK, a platform, the dependency jars, whether the classpath is
     /// complete): every stored answer was resolved against the old ones.
     func noteClasspathInputs() {

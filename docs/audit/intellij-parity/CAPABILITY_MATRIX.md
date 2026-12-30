@@ -34,7 +34,7 @@ A score marked "provisional" rests on the suite or the earlier audit only.
 Source: `Sources/Penumbra` (text view, piece tree, Metal renderer), `Sources/PenumbraLanguages`. Tests: `Tests/PenumbraTests/{EditingScenarios,Indentation,Enter,CharacterPairs,TagClosing}`. Earlier measurement: `insertText` p50 0.85 ms and max 4.7 ms on a Release build while Gradle synced.
 
 ### B. Java semantics and diagnostics
-Source: `Sources/JavaIntelligence/{Diagnostics,AnalysisServer,Syntax,Semantics}`, app `Intelligence/IDEDiagnosticsController.swift`. This initiative fixed processor-generated sources, Lombok classes that are not open, unreported unchecked files and module-id collisions in the `javac` server. The editor does not yet use the new `analyzed` flag, and native compile errors are not removed when `javac` disagrees.
+Source: `Sources/JavaIntelligence/{Diagnostics,AnalysisServer,Syntax,Semantics}`, app `Intelligence/IDEDiagnosticsController.swift`. This initiative fixed processor-generated sources, Lombok classes that are not open, Gradle processor-project outputs and compile options, unreported unchecked files and module-id collisions in the `javac` server. A fresh attributed `javac` result now owns compile errors in the editor and Problems, stale results refresh when dependencies change, and one banner names unresolved dependencies or unbuilt generated code. Native Lombok gaps and library-module imports remain.
 
 ### C. Completion
 Source: `Sources/JavaIntelligence/Completion`, `Sources/Penumbra/EditorIntelligenceAdapter`. Last recorded quality (gson and jackson-core, one-character prefix): Recall@1 55.6%, Recall@8 93.7%, MRR 0.704. Not re-run here. Missing keywords and override stubs that may not compile are the main gaps.
@@ -73,4 +73,4 @@ Source: `Sources/EditorIntelligenceLSP`, app `LanguageServers`.
 Source: app `DesignSystem`, `Settings`, `Explorer`, `Workspace`.
 
 ### O. Reliability and security
-Source: `Packages/SubprocessKit`, app `Projects/IDEProjectTrustGate.swift`, `Recovery`. Repository Git config is already neutralized and non-UTF-8 diff saves are refused.
+Source: `Packages/SubprocessKit`, app `Projects/IDEProjectTrustGate.swift`, `Recovery`. Repository Git config is already neutralized and non-UTF-8 diff saves are refused. Deeply nested Java no longer overflows analysis or editor tree walks (`REL-001` to `REL-003`; `JavaDeepChainTests`, `JavaStackTests`, `DeepTreeWalkTests`).

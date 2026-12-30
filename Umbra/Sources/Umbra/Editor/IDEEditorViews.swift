@@ -556,6 +556,7 @@ struct IDEEditorPaneView: View {
             IDEExternalChangeBanner(paneID: paneID)
             IDEGitConflictBanner(paneID: paneID)
             IDEMissingLanguageServerBanner(paneID: paneID)
+            IDEJavaCompilerBanner(paneID: paneID)
 
             if let document = workspace.selectedTabDocument(in: paneID),
                document.contentKind == .image,

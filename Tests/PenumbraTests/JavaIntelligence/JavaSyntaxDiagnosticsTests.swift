@@ -214,15 +214,33 @@ final class JavaSyntaxDiagnosticsTests: XCTestCase {
         )
     }
 
-    func testMergerDropsFindingCoveredByFreshKeyedError() {
+    func testMergerDropsNativeCompilerFindingsWhenJavacAttributedTheFile() {
         let javac = [makeCodedDiagnostic(line: 2, code: "javac:compiler.err.cant.resolve.location.args")]
         let inspections = [
             makeCodedDiagnostic(line: 2, code: "unresolved-member", message: "covered"),
-            makeCodedDiagnostic(line: 5, code: "unresolved-member", message: "other line"),
+            makeCodedDiagnostic(line: 5, code: "unresolved-member", message: "another compiler-shaped finding"),
             makeCodedDiagnostic(line: 2, code: "duplicate-import", message: "other rule"),
         ]
-        let filtered = JavaDiagnosticsMerger.filter(inspections: inspections, javac: javac, fresh: true)
-        XCTAssertEqual(filtered.map(\.message), ["other line", "other rule"])
+        let filtered = JavaDiagnosticsMerger.filter(inspections: inspections, javac: javac, fresh: true, analyzed: true)
+        XCTAssertEqual(filtered.map(\.message), ["other rule"])
+    }
+
+    func testCleanJavacRemovesNativeCompilerFindings() {
+        let inspections = [
+            makeCodedDiagnostic(line: 2, code: "unresolved-member", message: "stale native error"),
+            makeCodedDiagnostic(line: 3, code: "missing-return-statement", message: "stale native return"),
+            makeCodedDiagnostic(line: 4, code: "duplicate-import", message: "warning"),
+        ]
+        let filtered = JavaDiagnosticsMerger.filter(inspections: inspections, javac: [], fresh: true, analyzed: true)
+        XCTAssertEqual(filtered.map(\.message), ["warning"])
+    }
+
+    func testUnattributedJavacLeavesNativeCompilerFindingsInPlace() {
+        let inspections = [makeCodedDiagnostic(line: 2, code: "unresolved-member", message: "native")]
+        XCTAssertEqual(
+            JavaDiagnosticsMerger.filter(inspections: inspections, javac: [], fresh: true, analyzed: false).map(\.message),
+            ["native"]
+        )
     }
 
     func testMergerCoversUnreachableAndImportTwins() {
@@ -238,13 +256,15 @@ final class JavaSyntaxDiagnosticsTests: XCTestCase {
         XCTAssertTrue(JavaDiagnosticsMerger.filter(inspections: inspections, javac: javac, fresh: true).isEmpty)
     }
 
-    func testMergerKeepsEverythingWhenStaleOrUnkeyed() {
+    func testMergerKeepsNativeFindingsWhenStaleOrUnattributed() {
         let inspections = [makeCodedDiagnostic(line: 2, code: "unresolved-member")]
         let keyed = [makeCodedDiagnostic(line: 2, code: "javac:compiler.err.cant.resolve.location")]
         XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: inspections, javac: keyed, fresh: false).count, 1)
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: inspections, javac: keyed, fresh: true, analyzed: false).count, 1)
+        // A fresh attributed result owns compile errors even through the cold CLI, whose rows carry no key.
         let unkeyed = [makeCodedDiagnostic(line: 2, code: nil), makeCodedDiagnostic(line: 2, code: "deprecation")]
-        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: inspections, javac: unkeyed, fresh: true).count, 1)
-        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: inspections, javac: [], fresh: true).count, 1)
+        XCTAssertTrue(JavaDiagnosticsMerger.filter(inspections: inspections, javac: unkeyed, fresh: true).isEmpty)
+        XCTAssertTrue(JavaDiagnosticsMerger.filter(inspections: inspections, javac: [], fresh: true).isEmpty)
     }
 
     func testCompositePassesInspectionsThroughWhenCompilerIsQuiet() async {

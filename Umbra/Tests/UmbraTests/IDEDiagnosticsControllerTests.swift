@@ -12,12 +12,14 @@ final class IDEDiagnosticsControllerTests: XCTestCase {
         var refreshed: [UUID] = []
         var compiled: [[String]] = []
         var swiftRestarts: [Int] = []
+        var compilerOwns = false
 
         func editorDocumentURL(inPane paneID: UUID) -> URL? { editorURLs[paneID] }
         func refreshDiagnostics(inPane paneID: UUID) { refreshed.append(paneID) }
         func resolutionStatus(for url: URL) async -> IDEResolutionStatus { .complete }
         func isInspectionResultFresh(_ document: EditorIntelligence.Document) async -> Bool { true }
         func isCompilerResultFresh(_ document: EditorIntelligence.Document) async -> Bool { true }
+        func compilerOwnsErrors(for url: URL) async -> Bool { compilerOwns }
         func publishBuildDiagnostics(texts: [URL: String], diagnostics: [URL: [Diagnostic]], source: String) async {}
         func clearPublishedBuildDiagnostics() async {}
         func compileNow(_ documents: [EditorIntelligence.Document]) { compiled.append(documents.map(\.displayName)) }
@@ -27,6 +29,7 @@ final class IDEDiagnosticsControllerTests: XCTestCase {
     private var workbench: EditorWorkbench!
     private var host: FakeHost!
     private var diagnostics: IDEDiagnosticsController!
+    private var problems: IDEProblemsStore!
     private let shown = URL(fileURLWithPath: "/tmp/umbra-diagnostics/A.java")
 
     override func setUp() async throws {
@@ -35,7 +38,8 @@ final class IDEDiagnosticsControllerTests: XCTestCase {
         document.url = shown
         workbench.openDocument(document)
         host = FakeHost()
-        diagnostics = IDEDiagnosticsController(workbench: workbench, problems: IDEProblemsStore())
+        problems = IDEProblemsStore()
+        diagnostics = IDEDiagnosticsController(workbench: workbench, problems: problems)
         diagnostics.attach(host: host)
     }
 
@@ -93,4 +97,34 @@ final class IDEDiagnosticsControllerTests: XCTestCase {
 
         XCTAssertTrue(host.refreshed.isEmpty)
     }
+    func testJavacOwnershipHidesNativeCompileFindingsButKeepsWarnings() {
+        func diagnostic(_ code: String, _ message: String, _ severity: DiagnosticSeverity = .error) -> Diagnostic {
+            let position = TextPosition(line: 0, column: 0, utf16Offset: 0)
+            return Diagnostic(
+                severity: severity, message: message, range: TextRange(start: position, end: position),
+                source: IDEProblemsStore.inspectionSource, code: code
+            )
+        }
+        let native = [
+            diagnostic("unresolved-member", "native compile error"),
+            diagnostic("missing-return-statement", "native missing return"),
+            diagnostic("duplicate-import", "native warning", .warning),
+        ]
+        diagnostics.applyInspectionDiagnostics(native, for: shown)
+        XCTAssertEqual(problems.inspectionDiagnostics[shown.standardizedFileURL]?.count, 3)
+
+        diagnostics.applyCompilerDiagnostics([], for: shown, analyzed: true)
+        XCTAssertEqual(
+            problems.inspectionDiagnostics[shown.standardizedFileURL]?.map(\.message),
+            ["native warning"], "a clean attributed javac result removes native compile-shaped errors"
+        )
+        XCTAssertNil(problems.compilerDiagnostics[shown.standardizedFileURL], "a clean javac result clears the compiler bucket")
+
+        diagnostics.applyCompilerDiagnostics([], for: shown, analyzed: false)
+        XCTAssertEqual(
+            problems.inspectionDiagnostics[shown.standardizedFileURL]?.count, 3,
+            "when javac did not attribute the file, native findings fill in"
+        )
+    }
+
 }

@@ -100,23 +100,34 @@ final class JavaDiagnosticsMergerTests: XCTestCase {
         XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [javac], fresh: true), [])
     }
 
-    func testAFindingOutsideTheJavacSpanStays() {
+    func testAFindingOutsideTheJavacSpanIsStillOwnedByJavac() {
         let javac = diagnostic("javac:compiler.err.missing.ret.stmt", source: "javac", lines: 1...3)
         let other = diagnostic("missing-return-statement", source: "java-inspection", lines: 7...7)
-        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [other], javac: [javac], fresh: true), [other])
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [other], javac: [javac], fresh: true, analyzed: true), [])
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [other], javac: [javac], fresh: true, analyzed: false), [other])
     }
 
-    func testAStaleOrUnkeyedJavacResultSuppressesNothing() {
+    func testAStaleOrUnattributedJavacResultSuppressesNothing() {
         let javac = diagnostic("javac:compiler.err.missing.ret.stmt", source: "javac", lines: 1...3)
         let native = diagnostic("missing-return-statement", source: "java-inspection", lines: 3...3)
         XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [javac], fresh: false), [native])
         let unkeyed = diagnostic("missing return statement", source: "javac", lines: 1...3)
-        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [unkeyed], fresh: true), [native])
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [unkeyed], fresh: true, analyzed: false), [native])
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [unkeyed], fresh: true, analyzed: true), [])
     }
 
-    func testAnUnrelatedJavacKeyDoesNotHideTheFinding() {
-        let javac = diagnostic("javac:compiler.err.cant.resolve", source: "javac", lines: 1...3)
+    func testACleanAttributedJavacResultRemovesTheNativeFinding() {
         let native = diagnostic("missing-return-statement", source: "java-inspection", lines: 3...3)
-        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [javac], fresh: true), [native])
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [], fresh: true, analyzed: true), [])
+        let warning = Diagnostic(
+            severity: .warning, message: "duplicate import",
+            range: EditorIntelligence.TextRange(
+                start: TextPosition(line: 0, column: 0, utf16Offset: 0),
+                end: TextPosition(line: 0, column: 1, utf16Offset: 1)),
+            source: "java-inspection", code: "duplicate-import")
+        XCTAssertEqual(
+            JavaDiagnosticsMerger.filter(inspections: [native, warning], javac: [], fresh: true, analyzed: true),
+            [warning]
+        )
     }
 }
