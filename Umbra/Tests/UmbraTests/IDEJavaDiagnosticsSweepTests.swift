@@ -72,15 +72,28 @@ final class IDEJavaDiagnosticsSweepTests: XCTestCase {
 
         var report = Report()
         report.files = files.count
-        for file in files {
-            await check(file, root: root, support: support, into: &report)
-        }
+        await sweep(
+            files, root: root, support: support,
+            showsProgress: environment["UMBRA_SWEEP_PROGRESS"] == "1", into: &report
+        )
         report.seconds = seconds(since: start)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(report).write(to: URL(filePath: output))
         let errors = report.findings.filter { $0.severity == "error" }.count
         print("SWEEP \(root.lastPathComponent): \(report.files) files, \(errors) errors, \(report.unchecked.count) unchecked")
+    }
+
+    private func sweep(
+        _ files: [URL], root: URL, support: IDEJavaSupport, showsProgress: Bool, into report: inout Report
+    ) async {
+        for (index, file) in files.enumerated() {
+            if showsProgress {
+                let relative = String(file.path.dropFirst(root.path.count + 1))
+                progress("SWEEP [\(index + 1)/\(files.count)] \(relative)")
+            }
+            await check(file, root: root, support: support, into: &report)
+        }
     }
 
     private func check(_ file: URL, root: URL, support: IDEJavaSupport, into report: inout Report) async {
@@ -130,6 +143,10 @@ final class IDEJavaDiagnosticsSweepTests: XCTestCase {
             }
         }
         return files.sorted { $0.path < $1.path }
+    }
+
+    private func progress(_ line: String) {
+        FileHandle.standardOutput.write(Data((line + "\n").utf8))
     }
 
     private func seconds(since start: ContinuousClock.Instant) -> Double {
