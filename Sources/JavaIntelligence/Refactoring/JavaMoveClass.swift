@@ -92,16 +92,17 @@ enum JavaMoveClass {
         var plan = WorkspaceEditPlan(title: title)
         let id = JavaSymbolID.type(qualifiedName: oldQualified)
         let searchRoots = roots.isEmpty ? [declaringURL.deletingLastPathComponent()] : roots
+        guard let declaringText = await environment.text(of: declaringURL) else {
+            return blocked("Could not read \(declaringURL.lastPathComponent).")
+        }
 
+        // Same package under another root: the file moves, nothing it says or that says it changes.
         let rewritesReferences = newQualified != oldQualified
-        if !rewritesReferences {
-            // Same package under another root: the file moves, nothing it says or that says it changes.
-        } else if let packageEntry = packageDeclarationEntry(
-            in: source, url: declaringURL, newPackage: normalizedTarget
-        ) {
+        if rewritesReferences {
+            guard let packageEntry = packageDeclarationEntry(in: declaringText, url: declaringURL, newPackage: normalizedTarget) else {
+                return blocked("Could not find a package declaration to update in \(declaringURL.lastPathComponent).")
+            }
             plan.entries.append(packageEntry)
-        } else {
-            plan.warnings.append("Could not find a package declaration to update in \(declaringURL.lastPathComponent).")
         }
 
         var usages = await JavaUsageSearch.collect(
@@ -122,20 +123,34 @@ enum JavaMoveClass {
             plan.entries.append(entry)
         }
 
+        if rewritesReferences {
+            guard let check = JavaMovePackageCheck(
+                environment: environment, candidates: candidates, roots: searchRoots, moved: stub,
+                declaringURL: declaringURL, declaringText: declaringText, newPackage: normalizedTarget
+            ) else { return blocked("Could not read \(declaringURL.lastPathComponent).") }
+            do {
+                let needed = try await check.importsForMovedFile()
+                try await check.checkUsers(usages)
+                plan.entries += importEntries(needed, to: declaringURL, text: declaringText, readOnly: false)
+                for file in try await check.usersNeedingImport(usages) {
+                    guard let text = await environment.text(of: file) else { continue }
+                    plan.entries += importEntries([newQualified], to: file, text: text, readOnly: isReadOnly(file))
+                }
+            } catch let refusal as JavaMovePackageCheck.Refusal {
+                return blocked(refusal.reason)
+            } catch {
+                return blocked("Could not analyze \(stub.simpleName).")
+            }
+        }
+
         for usage in usages where rewritesReferences {
             guard usage.kind != .declaration || usage.url.standardizedFileURL == declaringURL else { continue }
             guard let text = await environment.text(of: usage.url) else { continue }
             if let entry = referenceEntry(
                 usage: usage, source: text, url: usage.url,
-                oldQualifiedName: oldQualified, newQualifiedName: newQualified,
-                oldPackage: oldPackage, readOnly: isReadOnly(usage.url)
+                oldQualifiedName: oldQualified, newQualifiedName: newQualified, readOnly: isReadOnly(usage.url)
             ) {
                 append(entry)
-            } else if usage.url.standardizedFileURL != declaringURL,
-                      filePackage(in: text) == oldPackage, usage.kind != .import {
-                plan.warnings.append(
-                    "Unqualified references to \(stub.simpleName) in \(usage.url.lastPathComponent) may need an import after the move."
-                )
             }
         }
 
@@ -157,8 +172,7 @@ enum JavaMoveClass {
             ) {
                 if let entry = referenceEntry(
                     usage: usage, source: text, url: file,
-                    oldQualifiedName: oldQualified, newQualifiedName: newQualified,
-                    oldPackage: oldPackage, readOnly: isReadOnly(file)
+                    oldQualifiedName: oldQualified, newQualifiedName: newQualified, readOnly: isReadOnly(file)
                 ) {
                     append(entry)
                 }
@@ -167,7 +181,7 @@ enum JavaMoveClass {
 
         if changesRoot, let model = environment.gradleModel {
             plan.warnings += await visibilityWarnings(
-                model: model, simpleName: stub.simpleName, source: source, newURL: newURL, declaringURL: declaringURL,
+                model: model, simpleName: stub.simpleName, source: declaringText, newURL: newURL, declaringURL: declaringURL,
                 usageFiles: Set(usages.map { $0.url.standardizedFileURL }), index: index
             )
         }
@@ -293,13 +307,6 @@ enum JavaMoveClass {
         return directory.appendingPathComponent("\(simpleName).java")
     }
 
-    private static func filePackage(in text: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: #"(?m)^[ \t]*package[ \t]+([\w.]+)[ \t]*;"#),
-              let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)),
-              match.numberOfRanges > 1 else { return "" }
-        return (text as NSString).substring(with: match.range(at: 1))
-    }
-
     private static func packageDeclarationEntry(
         in source: String, url: URL, newPackage: String
     ) -> WorkspaceEditPlanEntry? {
@@ -354,11 +361,10 @@ enum JavaMoveClass {
 
     private static func referenceEntry(
         usage: JavaUsage, source: String, url: URL,
-        oldQualifiedName: String, newQualifiedName: String, oldPackage: String, readOnly: Bool
+        oldQualifiedName: String, newQualifiedName: String, readOnly: Bool
     ) -> WorkspaceEditPlanEntry? {
         guard let span = referenceReplacementSpan(
-            usage: usage, source: source, oldQualifiedName: oldQualifiedName,
-            newQualifiedName: newQualifiedName, oldPackage: oldPackage
+            usage: usage, source: source, oldQualifiedName: oldQualifiedName, newQualifiedName: newQualifiedName
         ) else { return nil }
         guard span.oldText != span.newText else { return nil }
         return WorkspaceEditPlanEntry(
@@ -382,18 +388,34 @@ enum JavaMoveClass {
         usage: JavaUsage, source: String, oldQualifiedName: String, newQualifiedName: String
     ) -> TextSpan? {
         let ns = source as NSString
-        let lineRange = ns.lineRange(for: usage.utf16Range)
-        let line = ns.substring(with: lineRange)
-        guard line.contains("import"), line.contains(oldQualifiedName) else { return nil }
-        guard let replaced = line.replacingOccurrences(of: oldQualifiedName, with: newQualifiedName) as String?,
-              replaced != line else { return nil }
-        let start = JavaNavigationText.utf8ByteOffset(forUTF16Offset: lineRange.location, in: source)
-        let end = JavaNavigationText.utf8ByteOffset(forUTF16Offset: lineRange.location + lineRange.length, in: source)
-        return TextSpan(range: start..<end, oldText: line, newText: replaced)
+        let simpleName = String(oldQualifiedName.split(separator: ".").last ?? "")
+        let prefixLength = (oldQualifiedName as NSString).length - (simpleName as NSString).length
+        let range = NSRange(location: usage.utf16Range.location - prefixLength, length: (oldQualifiedName as NSString).length)
+        guard range.location >= 0, NSMaxRange(range) <= ns.length, ns.substring(with: range) == oldQualifiedName else {
+            return nil
+        }
+        let start = JavaNavigationText.utf8ByteOffset(forUTF16Offset: range.location, in: source)
+        let end = JavaNavigationText.utf8ByteOffset(forUTF16Offset: NSMaxRange(range), in: source)
+        return TextSpan(range: start..<end, oldText: oldQualifiedName, newText: newQualifiedName)
+    }
+
+    private static func importEntries(
+        _ qualifiedNames: [String], to url: URL, text: String, readOnly: Bool
+    ) -> [WorkspaceEditPlanEntry] {
+        guard !qualifiedNames.isEmpty, let tree = JavaSyntaxParser().parse(text) else {
+            return []
+        }
+        let edits = JavaImportOrganizer.insertionEdits(qualifiedNames, list: JavaImportList(tree: tree), bytes: tree.sourceBytes)
+        return edits.map { edit in
+            WorkspaceEditPlanEntry(
+                url: url.standardizedFileURL, range: edit.range, oldText: "", newText: edit.replacement,
+                lineText: "", description: "Add import", isReadOnly: readOnly
+            )
+        }
     }
 
     private static func referenceReplacementSpan(
-        usage: JavaUsage, source: String, oldQualifiedName: String, newQualifiedName: String, oldPackage: String
+        usage: JavaUsage, source: String, oldQualifiedName: String, newQualifiedName: String
     ) -> TextSpan? {
         let simpleName = String(oldQualifiedName.split(separator: ".").last ?? "")
         let bytes = Array(source.utf8)
@@ -409,11 +431,10 @@ enum JavaMoveClass {
 
         if tokenStart > 0, bytes[tokenStart - 1] == 46 {
             var qualStart = tokenStart - 1
-            while qualStart > 0, isIdentByte(bytes[qualStart - 1]) { qualStart -= 1 }
+            while qualStart > 0, isIdentByte(bytes[qualStart - 1]) || bytes[qualStart - 1] == 46 { qualStart -= 1 }
             let oldText = String(decoding: bytes[qualStart..<tokenEnd], as: UTF8.self)
-            if oldText == oldQualifiedName || oldText == oldPackage + "." + simpleName {
-                let newText = newQualifiedName
-                return TextSpan(range: qualStart..<tokenEnd, oldText: oldText, newText: newText)
+            if oldText == oldQualifiedName {
+                return TextSpan(range: qualStart..<tokenEnd, oldText: oldText, newText: newQualifiedName)
             }
         }
 

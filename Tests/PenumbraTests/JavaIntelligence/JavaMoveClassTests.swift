@@ -69,12 +69,14 @@ final class JavaMoveClassTests: XCTestCase {
         XCTAssertNotNil(plan.blockingError)
     }
 
-    func testMoveBlocksWhenTypeUsedElsewhereInOldPackage() async throws {
+    func testMoveImportsTheTypeInUsersLeftInTheOldPackage() async throws {
         try add("p/Foo.java", "package p; public class €Foo {}")
-        try add("p/Use.java", "package p; class Use { Foo x; }")
+        try add("p/Use.java", "package p;\n\nclass Use { Foo x; }")
         let plan = try await planMove(caretIn: "p/Foo.java", targetPackage: "q")
         XCTAssertNil(plan.blockingError)
-        XCTAssertTrue(plan.warnings.contains { $0.contains("Unqualified references") })
+        XCTAssertTrue(plan.warnings.isEmpty, "\(plan.warnings)")
+        let result = try apply(plan)
+        XCTAssertTrue(try XCTUnwrap(result["p/Use.java"]).contains("import q.Foo;"), "\(result)")
     }
 
     // MARK: - Across modules

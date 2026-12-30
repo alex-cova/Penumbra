@@ -31,32 +31,46 @@ enum JavaSafeDelete {
         if isReadOnly(target.declaringURL) {
             return blocked("\(target.displayName) is declared in generated code and cannot be deleted.")
         }
+        guard let text = await environment.text(of: target.declaringURL), let tree = JavaSyntaxParser().parse(text) else {
+            return blocked("Could not read \(target.declaringURL.lastPathComponent).")
+        }
+        guard let declaration = declaration(of: target.symbolID, in: tree) else {
+            return blocked("Could not locate the declaration to delete.")
+        }
+        let fileStubs = JavaSourceStubBuilder.build(tree: tree, url: target.declaringURL)
+        let check = JavaSafeDeleteCheck(index: index, tree: tree, fileStubs: fileStubs)
+        if let reason = await check.reason(toKeep: declaration, name: target.displayName, symbolID: target.symbolID) {
+            return blocked(reason)
+        }
 
+        // References from inside the declaration go with it.
         let usages = await collectUsages(
             target: target, documentURL: url, candidates: candidates, roots: roots, environment: environment
         )
-        let external = usages.filter { $0.kind != .declaration }
+        let external = usages.filter { usage in
+            usage.kind != .declaration && !(JavaNavigationText.sameFile(usage.url, target.declaringURL)
+                && declaration.byteRange.contains(usage.byteRange.lowerBound))
+        }
         if !external.isEmpty {
             let files = Set(external.map { $0.url.lastPathComponent }).sorted().joined(separator: ", ")
             return blocked("\(external.count) usage\(external.count == 1 ? "" : "s") in \(files) block safe delete.")
         }
 
         var plan = WorkspaceEditPlan(title: title)
-        switch target.kind {
-        case .topLevelType:
+        let topLevelTypes = tree.rootNode.namedChildren.filter { typeDeclarations.contains($0.type) }
+        if case .topLevelType = target.kind, topLevelTypes.count == 1 {
             plan.fileDeletions = [target.declaringURL]
-            plan.entries = []
-        case .member:
-            guard let text = await environment.text(of: target.declaringURL) else {
-                return blocked("Could not read \(target.declaringURL.lastPathComponent).")
+            if hasMainMethod(declaration) {
+                plan.warnings.append("\(target.displayName) has a main method; run configurations that launch it will fail.")
             }
-            guard let deletion = memberDeletionEntry(
-                source: text, url: target.declaringURL, caretOffset: caretOffset, symbolID: target.symbolID
-            ) else {
-                return blocked("Could not locate the declaration to delete.")
-            }
-            plan.entries = [deletion]
+            return plan
         }
+        let range = removalRange(of: declaration, symbolID: target.symbolID, in: text)
+        let bytes = Array(text.utf8)
+        plan.entries = [JavaRefactoringText.planEntry(
+            url: target.declaringURL, byteRange: range, oldText: String(decoding: bytes[range], as: UTF8.self),
+            newText: "", source: text, description: "Delete declaration"
+        )]
         return plan
     }
 
@@ -166,60 +180,94 @@ enum JavaSafeDelete {
         return all
     }
 
-    // MARK: - Member deletion
+    // MARK: - Declaration
 
-    private static func memberDeletionEntry(
-        source: String, url: URL, caretOffset: Int, symbolID: JavaSymbolID
-    ) -> WorkspaceEditPlanEntry? {
-        guard let tree = JavaSyntaxParser().parse(source),
-              let node = declarationNode(at: caretOffset, symbolID: symbolID, in: source, tree: tree) else {
+    private static let typeDeclarations: Set<String> = [
+        "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"
+    ]
+
+    private static func declaration(of symbolID: JavaSymbolID, in tree: JavaSyntaxTree) -> SyntaxNode? {
+        let names: [Range<Int>]
+        switch symbolID {
+        case .type(let qualifiedName):
+            names = JavaDeclarationLocator.typeName(qualifiedName: qualifiedName, in: tree).map { [$0] } ?? []
+        case let .field(declaringClass, name):
+            names = JavaDeclarationLocator.fieldRanges(declaringClass: declaringClass, name: name, in: tree)
+        case let .method(declaringClass, name, keys):
+            names = JavaDeclarationLocator.methodRanges(
+                declaringClass: declaringClass, name: name, parameterKeys: keys, isConstructor: false, in: tree
+            )
+        case let .constructor(declaringClass, keys):
+            names = JavaDeclarationLocator.methodRanges(
+                declaringClass: declaringClass, name: String(declaringClass.split(separator: ".").last ?? ""),
+                parameterKeys: keys, isConstructor: true, in: tree
+            )
+        default:
             return nil
         }
-        var range = node.byteRange
-        let bytes = Array(source.utf8)
-        while range.upperBound < bytes.count, bytes[range.upperBound].asciiWhitespace { range = range.lowerBound..<(range.upperBound + 1) }
-        while range.upperBound < bytes.count, bytes[range.upperBound] == 10 || bytes[range.upperBound] == 13 {
-            range = range.lowerBound..<(range.upperBound + 1)
+        guard names.count == 1, let name = names.first, let parent = tree.node(inByteRange: name).parent else {
+            return nil
         }
-        let oldText = String(decoding: bytes[range], as: UTF8.self)
-        return JavaRefactoringText.planEntry(
-            url: url, byteRange: range, oldText: oldText, newText: "",
-            source: source, description: "Delete declaration"
-        )
-    }
-
-    private static func declarationNode(
-        at caretOffset: Int, symbolID: JavaSymbolID, in source: String, tree: JavaSyntaxTree
-    ) -> SyntaxNode? {
-        let byteOffset = JavaNavigationText.utf8ByteOffset(forUTF16Offset: caretOffset, in: source)
-        var node = tree.node(atByteOffset: byteOffset)
-        let allowed: Set<String> = [
-            "method_declaration", "constructor_declaration", "field_declaration",
-            "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"
-        ]
-        while true {
-            if allowed.contains(node.type) {
-                if matchesDeclaration(node, symbolID: symbolID, in: source) { return node }
+        if parent.type == "variable_declarator" {
+            guard let field = parent.parent, field.type == "field_declaration" || field.type == "constant_declaration" else {
+                return nil
             }
-            guard let parent = node.parent else { break }
-            node = parent
+            return field
         }
-        return nil
+        let members: Set<String> = ["method_declaration", "constructor_declaration", "annotation_type_element_declaration"]
+        return members.contains(parent.type) || typeDeclarations.contains(parent.type) ? parent : nil
     }
 
-    private static func matchesDeclaration(_ node: SyntaxNode, symbolID: JavaSymbolID, in source: String) -> Bool {
-        let nameNode = node.child(byFieldName: "name")
-        let text = nameNode.map { String(decoding: Array(source.utf8)[$0.byteRange], as: UTF8.self) } ?? ""
-        switch symbolID {
-        case .type(let qualified):
-            return text == String(qualified.split(separator: ".").last ?? "")
-        case .method(_, let name, _):
-            return text == name
-        case .field(_, let name):
-            return text == name
-        default:
-            return false
+    private static func hasMainMethod(_ type: SyntaxNode) -> Bool {
+        type.child(byFieldName: "body")?.namedChildren.contains { member in
+            member.type == "method_declaration" && member.child(byFieldName: "name")?.text == "main"
+        } ?? false
+    }
+
+    /// The bytes to remove: the declaration with its Javadoc and the whole lines they're on, or one name of a
+    /// field declaration that declares several.
+    private static func removalRange(of declaration: SyntaxNode, symbolID: JavaSymbolID, in source: String) -> Range<Int> {
+        if case .field(_, let name) = symbolID {
+            let declarators = declaration.namedChildren(ofType: "variable_declarator")
+            if declarators.count > 1, let position = declarators.firstIndex(where: { $0.child(byFieldName: "name")?.text == name }) {
+                return position == 0
+                    ? declarators[0].startByte..<declarators[1].startByte
+                    : declarators[position - 1].endByte..<declarators[position].endByte
+            }
         }
+        let bytes = Array(source.utf8)
+        var first = declaration
+        while let previous = first.previousNamedSibling, previous.isExtra, previous.text.hasPrefix("/**"),
+              bytes[previous.endByte..<first.startByte].allSatisfy({ $0 == 32 || $0 == 9 || $0 == 10 || $0 == 13 }) {
+            first = previous
+        }
+        var start = first.startByte
+        while start > 0, bytes[start - 1] == 32 || bytes[start - 1] == 9 { start -= 1 }
+        var end = declaration.endByte
+        while end < bytes.count, bytes[end] == 32 || bytes[end] == 9 || bytes[end] == 13 { end += 1 }
+        guard start == 0 || bytes[start - 1] == 10, end == bytes.count || bytes[end] == 10 else {
+            return declaration.byteRange
+        }
+        end = min(end + 1, bytes.count)
+
+        // Don't leave a doubled blank line, or a blank one next to a brace.
+        func line(at offset: Int) -> (text: String, next: Int) {
+            var newline = offset
+            while newline < bytes.count, bytes[newline] != 10 { newline += 1 }
+            let text = String(decoding: bytes[offset..<newline], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return (text, min(newline + 1, bytes.count))
+        }
+        var previousStart = max(0, start - 1)
+        while previousStart > 0, bytes[previousStart - 1] != 10 { previousStart -= 1 }
+        let previous = start > 0 ? line(at: previousStart).text : ""
+        let next = end < bytes.count ? line(at: end) : ("", bytes.count)
+        if previous.isEmpty || previous.hasSuffix("{"), next.0.isEmpty {
+            return start..<next.1
+        }
+        if previous.isEmpty, start > 0, next.0 == "}" {
+            return previousStart..<end
+        }
+        return start..<end
     }
 
     // MARK: - Helpers
@@ -227,8 +275,4 @@ enum JavaSafeDelete {
     private static func blocked(_ message: String) -> WorkspaceEditPlan {
         WorkspaceEditPlan(blockingError: message, title: title)
     }
-}
-
-private extension UInt8 {
-    var asciiWhitespace: Bool { self == 32 || self == 9 || self == 10 || self == 13 }
 }
