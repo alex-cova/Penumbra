@@ -158,17 +158,21 @@ enum JavaImportOrganizer {
 
     static func layout(_ entries: [JavaImportEntry], lineEnding: String = "\n") -> String {
         func line(_ entry: JavaImportEntry) -> String {
-            "import \(entry.isStatic ? "static " : "")\(entry.qualifiedName)\(entry.isOnDemand ? ".*" : "");"
+            if entry.isModule {
+                return "import module \(entry.qualifiedName);"
+            }
+            return "import \(entry.isStatic ? "static " : "")\(entry.qualifiedName)\(entry.isOnDemand ? ".*" : "");"
         }
         func sorted(_ group: [JavaImportEntry]) -> [String] {
             group.sorted { sortKey($0) < sortKey($1) }.map(line)
         }
-        let regular = entries.filter { !$0.isStatic }
+        let modules = entries.filter(\.isModule)
+        let regular = entries.filter { !$0.isStatic && !$0.isModule }
         let javax = regular.filter { $0.qualifiedName.hasPrefix("javax.") }
         let java = regular.filter { $0.qualifiedName.hasPrefix("java.") }
         let other = regular.filter { !$0.qualifiedName.hasPrefix("javax.") && !$0.qualifiedName.hasPrefix("java.") }
         let statics = entries.filter(\.isStatic)
-        let groups = [sorted(other), sorted(javax) + sorted(java), sorted(statics)].filter { !$0.isEmpty }
+        let groups = [sorted(modules), sorted(other), sorted(javax) + sorted(java), sorted(statics)].filter { !$0.isEmpty }
         return groups.map { $0.joined(separator: lineEnding) }.joined(separator: lineEnding + lineEnding)
     }
 

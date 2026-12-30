@@ -59,6 +59,10 @@ enum JavaUnresolvedImportInspection {
         _ entry: JavaImportDeclaration, packageName: String, resolution: JavaResolutionContext, index: JavaIndex
     ) async -> Verdict {
         let name = entry.qualifiedName
+        // Which modules exist isn't indexed.
+        if entry.isModule {
+            return .unknown
+        }
         let missing = Verdict.report("Cannot resolve import '\(name)\(entry.isOnDemand ? ".*" : "")'", fixTitle: "Remove import")
         switch (entry.isStatic, entry.isOnDemand) {
         case (false, true):

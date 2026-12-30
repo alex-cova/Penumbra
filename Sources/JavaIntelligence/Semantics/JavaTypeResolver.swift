@@ -135,6 +135,11 @@ public enum JavaTypeResolver {
         if onDemandMatches.isEmpty, await index.classStub(qualifiedName: javaLangCandidate) != nil {
             return .classType(qualifiedName: javaLangCandidate, arguments: arguments, outer: nil)
         }
+        // Package imports and `java.lang` win over a module import (JLS 6.4.1).
+        if onDemandMatches.isEmpty,
+           let provided = await JavaModuleImports.resolve(simpleName, imports: context.imports, index: index) {
+            return .classType(qualifiedName: provided, arguments: arguments, outer: nil)
+        }
 
         return .unresolved(simpleName: simpleName, arguments: arguments)
     }

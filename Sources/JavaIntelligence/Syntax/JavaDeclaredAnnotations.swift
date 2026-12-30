@@ -148,10 +148,12 @@ public enum JavaDeclaredAnnotations {
                 }
             case "import_declaration":
                 let isStatic = node.children.contains { $0.type == "static" }
-                let onDemand = node.namedChildren.contains { $0.type == "asterisk" }
+                let isModule = node.children.contains { $0.type == "module" }
+                let onDemand = isModule || node.namedChildren.contains { $0.type == "asterisk" }
                 if let path = node.namedChildren.first(where: { $0.type == "scoped_identifier" || $0.type == "identifier" }) {
                     imports.append(JavaImportDeclaration(
-                        qualifiedName: JavaTypeNodeConverter.dottedName(path), isStatic: isStatic, isOnDemand: onDemand))
+                        qualifiedName: JavaTypeNodeConverter.dottedName(path), isStatic: isStatic, isOnDemand: onDemand,
+                        isModule: isModule))
                 }
             case _ where typeNodes.contains(node.type):
                 collectType(node, packageName: packageName, outer: nil, into: &types)

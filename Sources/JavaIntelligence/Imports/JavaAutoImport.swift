@@ -33,7 +33,9 @@ public enum JavaAutoImport {
         guard let tree = JavaParseMemo.shared.tree(for: source) else { return [] }
         let list = JavaImportList(tree: tree)
         let caret = JavaNavigationText.utf8ByteOffset(forUTF16Offset: caretUTF16, in: source)
-        guard let star = list.entries.first(where: { $0.isOnDemand && ($0.range.contains(caret) || $0.range.contains(caret - 1)) }) else {
+        guard let star = list.entries.first(where: { entry in
+            entry.isOnDemand && !entry.isModule && (entry.range.contains(caret) || entry.range.contains(caret - 1))
+        }) else {
             return []
         }
         let fileStubs = JavaSourceStubBuilder.build(tree: tree, url: URL(fileURLWithPath: "/unsaved/AutoImport.java"))

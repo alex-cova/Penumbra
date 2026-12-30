@@ -8,11 +8,14 @@ public struct JavaImportDeclaration: Hashable, Sendable {
     public let qualifiedName: String
     public let isStatic: Bool
     public let isOnDemand: Bool
+    /// `import module M;`: `qualifiedName` is the module, and the import counts as on demand.
+    public let isModule: Bool
 
-    public init(qualifiedName: String, isStatic: Bool, isOnDemand: Bool) {
+    public init(qualifiedName: String, isStatic: Bool, isOnDemand: Bool, isModule: Bool = false) {
         self.qualifiedName = qualifiedName
         self.isStatic = isStatic
         self.isOnDemand = isOnDemand
+        self.isModule = isModule
     }
 }
 
@@ -97,11 +100,14 @@ public enum JavaSourceStubBuilder {
 
     private static func parseImport(_ node: SyntaxNode) -> JavaImportDeclaration? {
         let isStatic = node.children.contains { $0.type == "static" }
-        let isOnDemand = node.namedChildren.contains { $0.type == "asterisk" }
+        let isModule = node.children.contains { $0.type == "module" }
+        let isOnDemand = isModule || node.namedChildren.contains { $0.type == "asterisk" }
         guard let pathNode = node.namedChildren.first(where: { $0.type == "scoped_identifier" || $0.type == "identifier" }) else {
             return nil
         }
-        return JavaImportDeclaration(qualifiedName: JavaTypeNodeConverter.dottedName(pathNode), isStatic: isStatic, isOnDemand: isOnDemand)
+        return JavaImportDeclaration(
+            qualifiedName: JavaTypeNodeConverter.dottedName(pathNode), isStatic: isStatic, isOnDemand: isOnDemand, isModule: isModule
+        )
     }
 
     private static func buildType(
