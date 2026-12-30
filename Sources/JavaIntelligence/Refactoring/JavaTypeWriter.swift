@@ -53,11 +53,7 @@ struct JavaTypeWriter {
         guard !additions.isEmpty else {
             return []
         }
-        let containers = (list.entries.map(\.qualifiedName) + additions).map(JavaImportOrganizer.importContainer)
-        let edits = JavaImportOrganizer.editsAdding(
-            additions.map { ($0, false) }, list: list, bytes: tree.sourceBytes, policy: .intellij,
-            keeping: Set(containers)
-        )
+        let edits = JavaImportOrganizer.editsAdding(additions.map { ($0, false) }, list: list, bytes: tree.sourceBytes)
         let ns = source as NSString
         return edits.map { edit in
             let start = min(max(0, edit.range.start.utf16Offset), ns.length)

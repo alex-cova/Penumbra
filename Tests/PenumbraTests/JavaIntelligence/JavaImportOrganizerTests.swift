@@ -166,9 +166,7 @@ final class JavaImportOrganizerTests: XCTestCase {
 
     private func adding(_ additions: [(qualifiedName: String, isStatic: Bool)], to source: String) -> String {
         let tree = JavaSyntaxParser().parse(source)!
-        let edits = JavaImportOrganizer.editsAdding(
-            additions, list: JavaImportList(tree: tree), bytes: tree.sourceBytes, policy: .intellij
-        )
+        let edits = JavaImportOrganizer.editsAdding(additions, list: JavaImportList(tree: tree), bytes: tree.sourceBytes)
         return apply(edits, to: source)
     }
 

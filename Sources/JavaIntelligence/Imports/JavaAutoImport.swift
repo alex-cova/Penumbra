@@ -91,7 +91,7 @@ public enum JavaAutoImport {
             additions.append((qualified, false))
         }
         guard !additions.isEmpty else { return [] }
-        return JavaImportOrganizer.editsAdding(additions, list: list, bytes: tree.sourceBytes, policy: policy)
+        return JavaImportOrganizer.editsAdding(additions, list: list, bytes: tree.sourceBytes)
     }
 
     /// The qualified name to import, or nil when the name is already visible, ambiguous, excluded,

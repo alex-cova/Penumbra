@@ -273,7 +273,7 @@ enum JavaCompilerQuickFixes {
             if case .addImport = inserter.decision(for: stub) { additions.append((name, false)) }
         }
         guard !additions.isEmpty else { return [] }
-        return JavaImportOrganizer.editsAdding(additions, list: JavaImportList(tree: tree), bytes: tree.sourceBytes, policy: policy)
+        return JavaImportOrganizer.editsAdding(additions, list: JavaImportList(tree: tree), bytes: tree.sourceBytes)
     }
 
     private static func collectClassNames(in ref: JavaTypeRef, into names: inout [String]) {

@@ -78,9 +78,7 @@ struct JavaImportInserter {
     }
 
     private func add(qualifiedName: String, isStatic: Bool) -> Decision {
-        let edits = JavaImportOrganizer.editsAdding(
-            [(qualifiedName, isStatic)], list: list, bytes: bytes, policy: policy
-        )
+        let edits = JavaImportOrganizer.editsAdding([(qualifiedName, isStatic)], list: list, bytes: bytes)
         guard let edit = edits.first else { return .none }
         return .addImport(edit)
     }

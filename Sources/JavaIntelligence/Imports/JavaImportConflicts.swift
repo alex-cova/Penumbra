@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which packages can't become `import p.*;` in one file without changing what a name means. A single-type
+/// Which packages can't lose their single imports to an `import p.*;` without changing what a name means. A single-type
 /// import wins over the file's own package and `java.lang`; an on-demand one does not, and two on-demand
 /// imports that share a name make it ambiguous (JLS 6.4.1, 7.5.2).
 enum JavaImportConflicts {
@@ -15,15 +15,16 @@ enum JavaImportConflicts {
 
         let singles = entries.filter { !$0.isOnDemand && !$0.isStatic }
         let singleNames = Set(singles.map { String($0.qualifiedName.split(separator: ".").last ?? "") })
-        // Only a package with enough single imports to collapse can change anything.
+        // Only a package whose single imports could go can change anything: enough to collapse, or already starred.
         let grouped = Dictionary(grouping: singles) { JavaImportOrganizer.importContainer($0.qualifiedName) }
-        let containers = Set(grouped.filter { $0.value.count >= policy.classStarThreshold }.keys).filter { !$0.isEmpty }
+        let stars = Set(entries.filter { $0.isOnDemand && !$0.isStatic }.map(\.qualifiedName))
+        let containers = Set(grouped.filter { $0.value.count >= policy.classStarThreshold || stars.contains($0.key) }.keys)
+            .filter { !$0.isEmpty }
         let staticContainers = Set(entries.filter { !$0.isOnDemand && $0.isStatic }
             .map { JavaImportOrganizer.importContainer($0.qualifiedName) })
         guard !containers.isEmpty || !staticContainers.isEmpty else {
             return []
         }
-        let stars = Set(entries.filter { $0.isOnDemand && !$0.isStatic }.map(\.qualifiedName))
         let used = JavaUnusedImports.referencedSimpleNames(in: tree)
 
         var declarations: [String: [String]] = [:]

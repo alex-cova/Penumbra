@@ -9,7 +9,7 @@ Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have no
 | 3 | Atomic apply for multi-file edits | Done |
 | 4 | Encapsulate Field and Inline Method | Done |
 | 5 | Inline Variable and the extract refactorings | Done |
-| 6 | Move Class, Safe Delete, Optimize Imports | Done, except REF-024 (auto-import can still collapse into `p.*`) |
+| 6 | Move Class, Safe Delete, Optimize Imports | Done |
 | 7 | Rename and Change Signature conflicts | Done. Renames that would change what runs or what a name means are refused or qualified |
 | 8 | False-error sweep | Not started |
 | 9 | Analysis server with annotation processors | Done; the editor does not use `analyzed` until Task 11 |
