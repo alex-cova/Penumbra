@@ -583,6 +583,7 @@ private struct ScopeBuilder {
         _ statement: SyntaxNode, scopeEnd: Int,
         declarations: inout [JavaScopeTree.Declaration], children: inout [JavaScopeTree.Scope]
     ) {
+        guard JavaStackSpace.hasRoom() else { return }
         // Patterns inside `&&`/`||` chains bind within their own right operands wherever the
         // chain appears; attaching for the whole subtree covers conditions, returns and
         // initializers uniformly.
@@ -751,27 +752,27 @@ private struct ScopeBuilder {
     /// `return` expressions and initializers. The visible range is the right operand itself:
     /// tight enough to cover the operand but not the rest of the statement. Re-running over
     /// an overlapping subtree adds nothing twice.
-    func attachOperandBindings(in node: SyntaxNode, declarations: inout [JavaScopeTree.Declaration]) {
-        if node.type == "binary_expression",
-           let left = node.child(byFieldName: "left"),
-           let right = node.child(byFieldName: "right"),
-           let op = operatorText(of: node),
-           op == "&&" || op == "||" {
-            // `&&` evaluates the right side when the left holds (positive bindings); `||`
-            // when it does not (negative bindings: usually empty, which is exactly right).
-            for binding in conditionBindings(in: left, assumed: op == "&&") {
-                let declaration = declaration(for: binding, visibleRange: right.byteRange)
-                if !declarations.contains(where: {
-                    $0.symbol.name == declaration.symbol.name && $0.visibleRange == declaration.visibleRange
-                }) {
-                    declarations.append(declaration)
+    func attachOperandBindings(in root: SyntaxNode, declarations: inout [JavaScopeTree.Declaration]) {
+        var stack = [root]
+        while let node = stack.popLast() {
+            if node.type == "binary_expression",
+               let left = node.child(byFieldName: "left"),
+               let right = node.child(byFieldName: "right"),
+               let op = operatorText(of: node),
+               op == "&&" || op == "||" {
+                // `&&` evaluates the right side when the left holds (positive bindings); `||`
+                // when it does not (negative bindings: usually empty, which is exactly right).
+                for binding in conditionBindings(in: left, assumed: op == "&&") {
+                    let declaration = declaration(for: binding, visibleRange: right.byteRange)
+                    if !declarations.contains(where: {
+                        $0.symbol.name == declaration.symbol.name && $0.visibleRange == declaration.visibleRange
+                    }) {
+                        declarations.append(declaration)
+                    }
                 }
             }
-        }
-        // Indexed walk: `children`/`namedChildren` materialize an array per node.
-        for index in 0..<node.namedChildCount {
-            if let child = node.namedChild(at: index) {
-                attachOperandBindings(in: child, declarations: &declarations)
+            for index in (0..<node.namedChildCount).reversed() {
+                if let child = node.namedChild(at: index) { stack.append(child) }
             }
         }
     }
@@ -800,6 +801,7 @@ private struct ScopeBuilder {
     /// Whether the statement cannot complete normally (JLS 14.21, structurally): `return` and
     /// `throw`, blocks ending in one, and `if` with both sides abrupt.
     func cannotCompleteNormally(_ node: SyntaxNode) -> Bool {
+        guard JavaStackSpace.hasRoom() else { return false }
         switch node.type {
         case "return_statement", "throw_statement":
             return true
@@ -988,38 +990,39 @@ private struct ScopeBuilder {
 
     /// Bindings that hold when `node` evaluates to `assumed`: `&&` flows left-to-right, `||`
     /// flows under negation, `!` flips, parentheses are transparent.
-    func conditionBindings(in node: SyntaxNode, assumed: Bool) -> [PendingBinding] {
-        switch node.type {
-        case "parenthesized_expression":
-            return node.namedChildren.flatMap { conditionBindings(in: $0, assumed: assumed) }
-        case "unary_expression" where node.child(at: 0)?.type == "!":
-            // `!` is an anonymous token, not a named child: the operands are all named children.
-            return node.namedChildren.flatMap { conditionBindings(in: $0, assumed: !assumed) }
-        case "binary_expression":
-            guard let left = node.child(byFieldName: "left"),
-                  let right = node.child(byFieldName: "right"),
-                  let op = node.children.first(where: { !$0.isNamed })?.text else { return [] }
-            if op == "&&" {
-                // The right side runs when the left is true.
-                return conditionBindings(in: left, assumed: assumed)
-                    + (assumed ? conditionBindings(in: right, assumed: true) : [])
-            } else if op == "||" {
-                // The right side runs when the left is false.
-                return conditionBindings(in: left, assumed: assumed)
-                    + (assumed ? [] : conditionBindings(in: right, assumed: false))
+    func conditionBindings(in root: SyntaxNode, assumed: Bool) -> [PendingBinding] {
+        var result: [PendingBinding] = []
+        var stack: [(node: SyntaxNode, assumed: Bool)] = [(root, assumed)]
+        while let (node, assumed) = stack.popLast() {
+            switch node.type {
+            case "parenthesized_expression":
+                for child in node.namedChildren.reversed() { stack.append((child, assumed)) }
+            case "unary_expression" where node.child(at: 0)?.type == "!":
+                for child in node.namedChildren.reversed() { stack.append((child, !assumed)) }
+            case "binary_expression":
+                guard let left = node.child(byFieldName: "left"),
+                      let right = node.child(byFieldName: "right"),
+                      let op = node.children.first(where: { !$0.isNamed })?.text else { continue }
+                if op == "&&" {
+                    if assumed { stack.append((right, true)) }
+                    stack.append((left, assumed))
+                } else if op == "||" {
+                    if !assumed { stack.append((right, false)) }
+                    stack.append((left, assumed))
+                }
+            case "instanceof_expression" where assumed:
+                result += patternBindings(in: node)
+            default:
+                break
             }
-            return []
-        case "instanceof_expression":
-            guard assumed else { return [] }
-            return patternBindings(in: node)
-        default:
-            return []
         }
+        return result
     }
 
     /// Bindings of one pattern: a type pattern binds its name; a record pattern decomposes
     /// (typed from the pattern itself, so no index is needed); anything else binds nothing.
     func patternBindings(in node: SyntaxNode) -> [PendingBinding] {
+        guard JavaStackSpace.hasRoom() else { return [] }
         if node.type == "type_pattern" {
             // This grammar leaves the parts unnamed: `(type_pattern (type_identifier) (identifier))`.
             let named = node.namedChildren

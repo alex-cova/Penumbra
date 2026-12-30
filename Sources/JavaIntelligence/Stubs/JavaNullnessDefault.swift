@@ -143,6 +143,7 @@ enum JavaNullDefaultSyntax {
         var result: [String: JavaNullnessDefault] = [:]
         let types: Set<String> = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"]
         func visit(_ node: SyntaxNode, outer: String?) {
+            guard JavaStackSpace.hasRoom() else { return }
             guard types.contains(node.type), let name = node.child(byFieldName: "name")?.text else { return }
             let qualified = outer.map { "\($0).\(name)" } ?? (packageName.isEmpty ? name : "\(packageName).\(name)")
             if let marking = marking(ofDeclaration: node) { result[qualified] = marking }

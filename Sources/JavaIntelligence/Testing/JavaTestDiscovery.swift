@@ -29,26 +29,17 @@ public enum JavaTestDiscovery {
     public static func discover(tree: JavaSyntaxTree, url: URL) -> [String: [JavaTestMethod]] {
         let importList = JavaImportList(tree: tree)
         var byClass: [String: [JavaTestMethod]] = [:]
-        walk(node: tree.rootNode, packageName: importList.packageName, url: url, importList: importList, into: &byClass)
-        return byClass
-    }
-
-    private static func walk(
-        node: SyntaxNode,
-        packageName: String,
-        url: URL,
-        importList: JavaImportList,
-        into result: inout [String: [JavaTestMethod]]
-    ) {
-        if node.type == "method_declaration" {
-            if let method = parseTestMethod(node, packageName: packageName, url: url, importList: importList) {
-                result[method.className, default: []].append(method)
+        var stack = [tree.rootNode]
+        while let node = stack.popLast() {
+            if node.type == "method_declaration" {
+                if let method = parseTestMethod(node, packageName: importList.packageName, url: url, importList: importList) {
+                    byClass[method.className, default: []].append(method)
+                }
+                continue
             }
-            return
+            stack.append(contentsOf: node.namedChildren.reversed())
         }
-        for child in node.namedChildren {
-            walk(node: child, packageName: packageName, url: url, importList: importList, into: &result)
-        }
+        return byClass
     }
 
     private static func parseTestMethod(

@@ -206,15 +206,16 @@ enum JavaInlayHints {
         return hints
     }
 
-    private static func collectCalls(_ node: SyntaxNode, within bytes: Range<Int>, into calls: inout [SyntaxNode]) {
-        guard calls.count < JavaInlayHintProvider.maxCalls, !Task.isCancelled,
-              node.endByte >= bytes.lowerBound, node.startByte <= bytes.upperBound else { return }
-        if node.type == "method_invocation" || node.type == "object_creation_expression" {
-            calls.append(node)
-        }
-        node.walkNamedChildren(overlapping: bytes) { child in
-            collectCalls(child, within: bytes, into: &calls)
-            return calls.count < JavaInlayHintProvider.maxCalls && !Task.isCancelled
+    private static func collectCalls(_ root: SyntaxNode, within bytes: Range<Int>, into calls: inout [SyntaxNode]) {
+        var stack = [root]
+        while let node = stack.popLast(), calls.count < JavaInlayHintProvider.maxCalls, !Task.isCancelled {
+            guard node.endByte >= bytes.lowerBound, node.startByte <= bytes.upperBound else { continue }
+            if node.type == "method_invocation" || node.type == "object_creation_expression" {
+                calls.append(node)
+            }
+            for index in (0..<node.namedChildCount).reversed() {
+                if let child = node.namedChild(at: index) { stack.append(child) }
+            }
         }
     }
 
@@ -683,24 +684,26 @@ enum JavaInlayHints {
     }
 
     private static func collectRecordPatternVariables(
-        _ node: SyntaxNode, within bytes: Range<Int>, into variables: inout [RecordPatternVariable]
+        _ root: SyntaxNode, within bytes: Range<Int>, into variables: inout [RecordPatternVariable]
     ) {
-        guard variables.count < JavaInlayHintProvider.maxTypedDeclarations, !Task.isCancelled,
-              node.endByte >= bytes.lowerBound, node.startByte <= bytes.upperBound else { return }
-        if node.type == "record_pattern",
-           let body = node.namedChildren.first(where: { $0.type == "record_pattern_body" }) {
-            if let typeName = recordPatternTypeName(node) {
+        var stack = [root]
+        while let node = stack.popLast(), variables.count < JavaInlayHintProvider.maxTypedDeclarations, !Task.isCancelled {
+            guard node.endByte >= bytes.lowerBound, node.startByte <= bytes.upperBound else { continue }
+            if node.type == "record_pattern",
+               let body = node.namedChildren.first(where: { $0.type == "record_pattern_body" }),
+               let typeName = recordPatternTypeName(node) {
                 for (position, component) in body.namedChildren.enumerated() where component.type == "record_pattern_component" {
                     guard component.namedChildren.first?.text == "var",
                           let name = component.namedChildren.first(where: { $0.type == "identifier" }),
                           name.text != "_" else { continue }
-                    variables.append(RecordPatternVariable(pattern: node, typeName: typeName, componentIndex: position, name: name))
+                    variables.append(RecordPatternVariable(
+                        pattern: node, typeName: typeName, componentIndex: position, name: name
+                    ))
                 }
             }
-        }
-        node.walkNamedChildren(overlapping: bytes) { child in
-            collectRecordPatternVariables(child, within: bytes, into: &variables)
-            return variables.count < JavaInlayHintProvider.maxTypedDeclarations && !Task.isCancelled
+            for index in (0..<node.namedChildCount).reversed() {
+                if let child = node.namedChild(at: index) { stack.append(child) }
+            }
         }
     }
 
@@ -711,54 +714,55 @@ enum JavaInlayHints {
     }
 
     private static func collectTypeCandidates(
-        _ node: SyntaxNode, within bytes: Range<Int>, options: JavaInlayHintOptions, into candidates: inout [TypeCandidate]
+        _ root: SyntaxNode, within bytes: Range<Int>, options: JavaInlayHintOptions, into candidates: inout [TypeCandidate]
     ) {
-        guard candidates.count < JavaInlayHintProvider.maxTypedDeclarations, !Task.isCancelled,
-              node.endByte >= bytes.lowerBound, node.startByte <= bytes.upperBound else { return }
-        switch node.type {
-        case "local_variable_declaration" where options.variableTypes:
-            if node.child(byFieldName: "type")?.text == "var" {
-                let scope = scopeOffset(forDeclaration: node)
-                for declarator in node.namedChildren(ofType: "variable_declarator") {
-                    guard let name = declarator.child(byFieldName: "name"),
-                          let value = declarator.child(byFieldName: "value"), !typeIsObvious(from: value) else { continue }
-                    candidates.append(TypeCandidate(name: name, scopeOffset: scope))
+        var stack = [root]
+        while let node = stack.popLast(), candidates.count < JavaInlayHintProvider.maxTypedDeclarations, !Task.isCancelled {
+            guard node.endByte >= bytes.lowerBound, node.startByte <= bytes.upperBound else { continue }
+            switch node.type {
+            case "local_variable_declaration" where options.variableTypes:
+                if node.child(byFieldName: "type")?.text == "var" {
+                    let scope = scopeOffset(forDeclaration: node)
+                    for declarator in node.namedChildren(ofType: "variable_declarator") {
+                        guard let name = declarator.child(byFieldName: "name"),
+                              let value = declarator.child(byFieldName: "value"), !typeIsObvious(from: value) else { continue }
+                        candidates.append(TypeCandidate(name: name, scopeOffset: scope))
+                    }
                 }
-            }
-        case "enhanced_for_statement" where options.variableTypes:
-            if node.child(byFieldName: "type")?.text == "var",
-               let name = node.child(byFieldName: "name"), let body = node.child(byFieldName: "body") {
-                candidates.append(TypeCandidate(name: name, scopeOffset: body.startByte))
-            }
-        case "resource" where options.variableTypes:
-            // `try (var lines = Files.lines(path))`: visible in the statement's body.
-            if node.child(byFieldName: "type")?.text == "var",
-               let name = node.child(byFieldName: "name"),
-               let value = node.child(byFieldName: "value"), !typeIsObvious(from: value),
-               let statement = node.parent?.parent, statement.type == "try_with_resources_statement",
-               let body = statement.child(byFieldName: "body") {
-                candidates.append(TypeCandidate(name: name, scopeOffset: body.startByte))
-            }
-        case "lambda_expression" where options.lambdaParameterTypes:
-            if let body = node.child(byFieldName: "body"), let parameters = node.child(byFieldName: "parameters") {
-                let names: [SyntaxNode]
-                if parameters.type == "inferred_parameters" {
-                    names = parameters.namedChildren.filter { $0.type == "identifier" }
-                } else if parameters.type == "identifier" {
-                    names = [parameters]
-                } else {
-                    names = []
-                }
-                for name in names {
+            case "enhanced_for_statement" where options.variableTypes:
+                if node.child(byFieldName: "type")?.text == "var",
+                   let name = node.child(byFieldName: "name"), let body = node.child(byFieldName: "body") {
                     candidates.append(TypeCandidate(name: name, scopeOffset: body.startByte))
                 }
+            case "resource" where options.variableTypes:
+                // `try (var lines = Files.lines(path))`: visible in the statement's body.
+                if node.child(byFieldName: "type")?.text == "var",
+                   let name = node.child(byFieldName: "name"),
+                   let value = node.child(byFieldName: "value"), !typeIsObvious(from: value),
+                   let statement = node.parent?.parent, statement.type == "try_with_resources_statement",
+                   let body = statement.child(byFieldName: "body") {
+                    candidates.append(TypeCandidate(name: name, scopeOffset: body.startByte))
+                }
+            case "lambda_expression" where options.lambdaParameterTypes:
+                if let body = node.child(byFieldName: "body"), let parameters = node.child(byFieldName: "parameters") {
+                    let names: [SyntaxNode]
+                    if parameters.type == "inferred_parameters" {
+                        names = parameters.namedChildren.filter { $0.type == "identifier" }
+                    } else if parameters.type == "identifier" {
+                        names = [parameters]
+                    } else {
+                        names = []
+                    }
+                    for name in names {
+                        candidates.append(TypeCandidate(name: name, scopeOffset: body.startByte))
+                    }
+                }
+            default:
+                break
             }
-        default:
-            break
-        }
-        node.walkNamedChildren(overlapping: bytes) { child in
-            collectTypeCandidates(child, within: bytes, options: options, into: &candidates)
-            return candidates.count < JavaInlayHintProvider.maxTypedDeclarations && !Task.isCancelled
+            for index in (0..<node.namedChildCount).reversed() {
+                if let child = node.namedChild(at: index) { stack.append(child) }
+            }
         }
     }
 

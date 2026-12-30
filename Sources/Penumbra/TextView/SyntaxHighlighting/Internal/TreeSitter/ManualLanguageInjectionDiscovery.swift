@@ -108,16 +108,22 @@ final class ManualLanguageInjectionDiscovery {
         guard root.byteRange.contains(byteRange) || root.byteRange.overlaps(byteRange) else {
             return nil
         }
-        for index in 0 ..< root.childCount {
-            guard let child = root.child(at: index), child.byteRange.overlaps(byteRange) else {
+        // Post-order with an explicit stack (parsing runs on threads with small stacks): the first string node found
+        // after its children, earlier siblings first, is the deepest.
+        var stack: [(node: TreeSitterNode, childrenVisited: Bool)] = [(root, false)]
+        while let (node, childrenVisited) = stack.popLast() {
+            if childrenVisited {
+                if isStringNodeType(node.type) {
+                    return node
+                }
                 continue
             }
-            if let found = stringNode(containing: byteRange, under: child) {
-                return found
+            stack.append((node, true))
+            for index in (0 ..< node.childCount).reversed() {
+                if let child = node.child(at: index), child.byteRange.overlaps(byteRange) {
+                    stack.append((child, false))
+                }
             }
-        }
-        if isStringNodeType(root.type) {
-            return root
         }
         return nil
     }
@@ -127,20 +133,23 @@ final class ManualLanguageInjectionDiscovery {
 
 private extension ManualLanguageInjectionDiscovery {
     /// Pre-order walk pruned to `window`, invoking `visit` for every comment-typed node.
-    func collectComments(under node: TreeSitterNode, window: ByteRange?, visit: (TreeSitterNode) -> Void) {
-        if let window, !node.byteRange.overlaps(window) {
-            return
-        }
-        if let type = node.type, isCommentNodeType(type) {
-            visit(node)
-        }
-        for index in 0 ..< node.childCount {
-            guard let child = node.child(at: index) else {
+    func collectComments(under root: TreeSitterNode, window: ByteRange?, visit: (TreeSitterNode) -> Void) {
+        // An explicit stack: a long method chain nests one level per link, and parsing runs on threads with small stacks.
+        var stack = [root]
+        while let node = stack.popLast() {
+            // Siblings are laid out in byte order, but check every node's own range so error nodes and extras cannot
+            // break the walk.
+            if let window, !node.byteRange.overlaps(window) {
                 continue
             }
-            // Siblings are laid out in byte order, but keep the pruning check inside the
-            // recursion so error nodes and extras cannot break the walk.
-            collectComments(under: child, window: window, visit: visit)
+            if let type = node.type, isCommentNodeType(type) {
+                visit(node)
+            }
+            for index in (0 ..< node.childCount).reversed() {
+                if let child = node.child(at: index) {
+                    stack.append(child)
+                }
+            }
         }
     }
 
@@ -240,20 +249,20 @@ private extension ManualLanguageInjectionDiscovery {
         return firstStringNode(startingIn: span, under: root)
     }
 
-    func firstStringNode(startingIn span: ByteRange, under node: TreeSitterNode) -> TreeSitterNode? {
-        guard node.byteRange.overlaps(span) || span.contains(node.byteRange) else {
-            return nil
-        }
-        if Self.isStringNodeType(node.type),
-           node.startByte >= span.lowerBound, node.startByte < span.upperBound {
-            return node
-        }
-        for index in 0 ..< node.childCount {
-            guard let child = node.child(at: index) else {
+    func firstStringNode(startingIn span: ByteRange, under root: TreeSitterNode) -> TreeSitterNode? {
+        var stack = [root]
+        while let node = stack.popLast() {
+            guard node.byteRange.overlaps(span) || span.contains(node.byteRange) else {
                 continue
             }
-            if let found = firstStringNode(startingIn: span, under: child) {
-                return found
+            if Self.isStringNodeType(node.type),
+               node.startByte >= span.lowerBound, node.startByte < span.upperBound {
+                return node
+            }
+            for index in (0 ..< node.childCount).reversed() {
+                if let child = node.child(at: index) {
+                    stack.append(child)
+                }
             }
         }
         return nil

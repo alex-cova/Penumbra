@@ -22,14 +22,14 @@ final class JavaSemanticWalkerDepthTests: XCTestCase {
         return box.value!
     }
 
-    func testAVeryDeepExpressionIsSkippedInsteadOfOverflowingTheStack() throws {
+    func testAVeryDeepExpressionIsWalkedOnASmallStack() throws {
         let source = deepConcatenation(terms: 900)
         let tree = try XCTUnwrap(JavaSyntaxParser().parse(source))
         let finished = runOnSmallStack { () -> Bool in
             let walker = JavaSemanticWalker(tree: tree, source: source)
             return walker.run()
         }
-        XCTAssertFalse(finished)
+        XCTAssertTrue(finished)
     }
 
     func testTheInspectionPassStillBuildsAContextAndRunsItsRules() throws {

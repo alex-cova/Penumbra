@@ -507,11 +507,12 @@ public enum JavaExpressionTyper {
 
     private static func yieldValues(in node: SyntaxNode) -> [SyntaxNode] {
         var values: [SyntaxNode] = []
-        for child in node.namedChildren {
+        var stack = Array(node.namedChildren.reversed())
+        while let child = stack.popLast() {
             if child.type == "yield_statement", let value = child.namedChild(at: 0) {
                 values.append(value)
             } else if !["switch_expression", "lambda_expression", "class_body"].contains(child.type) {
-                values += yieldValues(in: child)
+                stack.append(contentsOf: child.namedChildren.reversed())
             }
         }
         return values
@@ -1447,10 +1448,11 @@ public enum JavaExpressionTyper {
     }
 
     private static func firstReturnExpression(in node: SyntaxNode) -> SyntaxNode? {
-        for child in node.namedChildren {
+        var stack = Array(node.namedChildren.reversed())
+        while let child = stack.popLast() {
             if child.type == "return_statement" { return child.namedChild(at: 0) }
             if child.type == "lambda_expression" || child.type == "class_body" { continue }
-            if let nested = firstReturnExpression(in: child) { return nested }
+            stack.append(contentsOf: child.namedChildren.reversed())
         }
         return nil
     }

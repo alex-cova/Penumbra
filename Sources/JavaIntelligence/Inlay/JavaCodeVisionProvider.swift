@@ -254,36 +254,30 @@ enum JavaCodeVision {
 
     static func declarations(in tree: JavaSyntaxTree, source: String, limit: Int) -> [Declaration] {
         var result: [Declaration] = []
-        collect(tree.rootNode, enclosing: [], source: source, limit: limit, into: &result)
+        var stack: [(node: SyntaxNode, enclosing: [String])] = [(tree.rootNode, [])]
+        while let (node, enclosing) = stack.popLast(), result.count < limit, !Task.isCancelled {
+            var path = enclosing
+            if typeNodes.contains(node.type), let name = node.child(byFieldName: "name") {
+                path.append(name.text)
+                result.append(Declaration(
+                    utf16Offset: JavaNavigationText.utf16Offset(forByte: name.startByte, in: source),
+                    signature: "type|\(path.joined(separator: "."))",
+                    inheritance: typeInheritance(node)
+                ))
+            } else if node.type == "method_declaration" || node.type == "constructor_declaration",
+                      let name = node.child(byFieldName: "name") {
+                let parameters = node.child(byFieldName: "parameters")?.text.filter { !$0.isWhitespace } ?? ""
+                result.append(Declaration(
+                    utf16Offset: JavaNavigationText.utf16Offset(forByte: name.startByte, in: source),
+                    signature: "\(node.type)|\(path.joined(separator: "."))|\(name.text)|\(parameters)",
+                    inheritance: node.type == "method_declaration" ? methodInheritance(node) : .none
+                ))
+            }
+            for index in (0..<node.namedChildCount).reversed() {
+                if let child = node.namedChild(at: index) { stack.append((child, path)) }
+            }
+        }
         return result
-    }
-
-    private static func collect(
-        _ node: SyntaxNode, enclosing: [String], source: String, limit: Int, into result: inout [Declaration]
-    ) {
-        guard result.count < limit, !Task.isCancelled else { return }
-        var path = enclosing
-        if typeNodes.contains(node.type), let name = node.child(byFieldName: "name") {
-            path.append(name.text)
-            result.append(Declaration(
-                utf16Offset: JavaNavigationText.utf16Offset(forByte: name.startByte, in: source),
-                signature: "type|\(path.joined(separator: "."))",
-                inheritance: typeInheritance(node)
-            ))
-        } else if node.type == "method_declaration" || node.type == "constructor_declaration",
-                  let name = node.child(byFieldName: "name") {
-            let parameters = node.child(byFieldName: "parameters")?.text.filter { !$0.isWhitespace } ?? ""
-            result.append(Declaration(
-                utf16Offset: JavaNavigationText.utf16Offset(forByte: name.startByte, in: source),
-                signature: "\(node.type)|\(path.joined(separator: "."))|\(name.text)|\(parameters)",
-                inheritance: node.type == "method_declaration" ? methodInheritance(node) : .none
-            ))
-        }
-        node.walkNamedChildren(overlapping: node.byteRange) { child in
-            guard result.count < limit, !Task.isCancelled else { return false }
-            collect(child, enclosing: path, source: source, limit: limit, into: &result)
-            return true
-        }
     }
 
     private static func typeInheritance(_ node: SyntaxNode) -> Inheritance {

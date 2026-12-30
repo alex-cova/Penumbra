@@ -103,28 +103,37 @@ enum JavaReferenceClassifier {
         return pathComponents(top).map(\.name)
     }
 
-    static func pathComponents(_ node: SyntaxNode) -> [(name: String, range: Range<Int>)] {
-        switch node.type {
-        case "identifier", "type_identifier":
-            return [(node.text, node.byteRange)]
-        case "scoped_identifier":
-            guard let scope = node.child(byFieldName: "scope"), let name = node.child(byFieldName: "name") else {
-                return [(node.text, node.byteRange)]
+    static func pathComponents(_ root: SyntaxNode) -> [(name: String, range: Range<Int>)] {
+        var result: [(name: String, range: Range<Int>)] = []
+        var stack = [root]
+        while let node = stack.popLast() {
+            switch node.type {
+            case "identifier", "type_identifier":
+                result.append((node.text, node.byteRange))
+            case "scoped_identifier":
+                guard let scope = node.child(byFieldName: "scope"), let name = node.child(byFieldName: "name") else {
+                    result.append((node.text, node.byteRange))
+                    continue
+                }
+                stack.append(name)
+                stack.append(scope)
+            case "scoped_type_identifier":
+                let children = node.namedChildren
+                guard children.count >= 2 else {
+                    result.append((node.text, node.byteRange))
+                    continue
+                }
+                stack.append(children[1])
+                stack.append(children[0])
+            case "generic_type":
+                if let base = node.namedChild(at: 0) { stack.append(base) }
+            case "array_type":
+                if let element = node.child(byFieldName: "element") ?? node.namedChild(at: 0) { stack.append(element) }
+            default:
+                break
             }
-            return pathComponents(scope) + pathComponents(name)
-        case "scoped_type_identifier":
-            let children = node.namedChildren
-            guard children.count >= 2 else { return [(node.text, node.byteRange)] }
-            return pathComponents(children[0]) + pathComponents(children[1])
-        case "generic_type":
-            guard let base = node.namedChild(at: 0) else { return [] }
-            return pathComponents(base)
-        case "array_type":
-            guard let element = node.child(byFieldName: "element") ?? node.namedChild(at: 0) else { return [] }
-            return pathComponents(element)
-        default:
-            return []
         }
+        return result
     }
 
     static func nameToken(_ leaf: SyntaxNode, byteOffset: Int) -> SyntaxNode? {

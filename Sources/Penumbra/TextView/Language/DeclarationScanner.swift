@@ -70,85 +70,86 @@ enum DeclarationScanner {
             return []
         }
         var result: [ScannedDeclaration] = []
-        var rules: [UInt16: DeclarationRule?] = [:]
-        walk(node: root, configuration: configuration, text: text, rowWindow: rowWindow, pruneErrorSubtrees: pruneErrorSubtrees, depth: 0, rules: &rules, into: &result)
+        walk(
+            root: root, configuration: configuration, text: text, rowWindow: rowWindow,
+            pruneErrorSubtrees: pruneErrorSubtrees, into: &result
+        )
         return result
     }
 
+    /// Pre-order, with an explicit stack: a long method chain nests one level per link, and scans run on threads
+    /// with small stacks.
     private static func walk(
-        node: TreeSitterNode,
+        root: TreeSitterNode,
         configuration: LanguageConfiguration,
         text: NSString?,
         rowWindow: ClosedRange<Int>?,
         pruneErrorSubtrees: Bool,
-        depth: Int,
-        rules: inout [UInt16: DeclarationRule?],
         into result: inout [ScannedDeclaration]
     ) {
-        // Error-recovery subtrees are not real declarations. Pruned only for index extraction;
-        // overlays keep the default so broken code still folds/outlines where it can.
-        if pruneErrorSubtrees, node.isError || node.isMissing {
-            return
-        }
-        let startRow = Int(node.startPoint.row)
-        let endRow = Int(node.endPoint.row)
-        if let rowWindow, endRow < rowWindow.lowerBound || startRow > rowWindow.upperBound {
-            return
-        }
-        var childDepth = depth
         // One tree is one grammar, so a symbol always resolves to the same rule. Matching every
         // node's type string against every rule (substrings, for the generic configuration) made
         // a whole-tree walk take seconds on a large file.
-        let symbol = node.symbol
-        let matchedRule: DeclarationRule?
-        if let cached = rules[symbol] {
-            matchedRule = cached
-        } else {
-            matchedRule = node.type.flatMap { configuration.rule(forNodeType: $0) }
-            rules[symbol] = matchedRule
-        }
-        if let rule = matchedRule {
-            let container = DeclarationSpan(node: node)
-            let nameNode = rule.nameNodeTypes.isEmpty ? nil : firstChild(of: node, ofAnyType: rule.nameNodeTypes)
-            let nameSpan = nameNode.map(DeclarationSpan.init) ?? DeclarationSpan(
-                startUTF16: container.startUTF16,
-                endUTF16: container.startUTF16,
-                startRow: container.startRow,
-                startColumn: container.startColumn,
-                endRow: container.startRow,
-                endColumn: container.startColumn
-            )
-            let name: String
-            if let nameNode, let text {
-                name = substring(of: nameNode, in: text)
+        var rules: [UInt16: DeclarationRule?] = [:]
+        var stack: [(node: TreeSitterNode, depth: Int)] = [(root, 0)]
+        while let (node, depth) = stack.popLast() {
+            // Error-recovery subtrees are not real declarations. Pruned only for index extraction;
+            // overlays keep the default so broken code still folds/outlines where it can.
+            if pruneErrorSubtrees, node.isError || node.isMissing {
+                continue
+            }
+            if let rowWindow, Int(node.endPoint.row) < rowWindow.lowerBound || Int(node.startPoint.row) > rowWindow.upperBound {
+                continue
+            }
+            var childDepth = depth
+            let symbol = node.symbol
+            let matchedRule: DeclarationRule?
+            if let cached = rules[symbol] {
+                matchedRule = cached
             } else {
-                name = ""
+                matchedRule = node.type.flatMap { configuration.rule(forNodeType: $0) }
+                rules[symbol] = matchedRule
             }
-            result.append(ScannedDeclaration(
-                kind: rule.kind,
-                name: name,
-                isMethodSeparatorAnchor: rule.isMethodSeparatorAnchor,
-                isBreadcrumbSegment: rule.isBreadcrumbSegment,
-                container: container,
-                name_span: nameSpan,
-                depth: depth
-            ))
-            childDepth = depth + 1
-        }
-        for index in 0 ..< node.childCount {
-            if let child = node.child(at: index) {
-                walk(
-                    node: child,
-                    configuration: configuration,
-                    text: text,
-                    rowWindow: rowWindow,
-                    pruneErrorSubtrees: pruneErrorSubtrees,
-                    depth: childDepth,
-                    rules: &rules,
-                    into: &result
-                )
+            if let rule = matchedRule {
+                result.append(declaration(at: node, matching: rule, text: text, depth: depth))
+                childDepth = depth + 1
+            }
+            for index in (0 ..< node.childCount).reversed() {
+                if let child = node.child(at: index) {
+                    stack.append((child, childDepth))
+                }
             }
         }
+    }
+
+    private static func declaration(
+        at node: TreeSitterNode, matching rule: DeclarationRule, text: NSString?, depth: Int
+    ) -> ScannedDeclaration {
+        let container = DeclarationSpan(node: node)
+        let nameNode = rule.nameNodeTypes.isEmpty ? nil : firstChild(of: node, ofAnyType: rule.nameNodeTypes)
+        let nameSpan = nameNode.map(DeclarationSpan.init) ?? DeclarationSpan(
+            startUTF16: container.startUTF16,
+            endUTF16: container.startUTF16,
+            startRow: container.startRow,
+            startColumn: container.startColumn,
+            endRow: container.startRow,
+            endColumn: container.startColumn
+        )
+        let name: String
+        if let nameNode, let text {
+            name = substring(of: nameNode, in: text)
+        } else {
+            name = ""
+        }
+        return ScannedDeclaration(
+            kind: rule.kind,
+            name: name,
+            isMethodSeparatorAnchor: rule.isMethodSeparatorAnchor,
+            isBreadcrumbSegment: rule.isBreadcrumbSegment,
+            container: container,
+            name_span: nameSpan,
+            depth: depth
+        )
     }
 
     static func firstChild(of node: TreeSitterNode, ofAnyType types: [String]) -> TreeSitterNode? {

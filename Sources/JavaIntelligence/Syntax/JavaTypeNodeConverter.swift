@@ -24,6 +24,9 @@ import Foundation
 /// written, so it becomes a `.classType` directly.
 enum JavaTypeNodeConverter {
     static func convert(_ node: SyntaxNode) -> JavaTypeRef {
+        guard JavaStackSpace.hasRoom() else {
+            return .unresolved(simpleName: node.text, arguments: [])
+        }
         switch node.type {
         case "boolean_type":
             return .primitive(.boolean)
@@ -119,6 +122,7 @@ enum JavaTypeNodeConverter {
     /// no field labels, purely positional: child 0 is the scope/qualifier, child 1 the final
     /// simple name).
     static func dottedName(_ node: SyntaxNode) -> String {
+        guard JavaStackSpace.hasRoom() else { return node.text }
         switch node.type {
         case "identifier", "type_identifier":
             return node.text
@@ -133,6 +137,7 @@ enum JavaTypeNodeConverter {
     }
 
     static func dottedTypeName(_ node: SyntaxNode) -> String {
+        guard JavaStackSpace.hasRoom() else { return node.text }
         switch node.type {
         case "type_identifier":
             return node.text

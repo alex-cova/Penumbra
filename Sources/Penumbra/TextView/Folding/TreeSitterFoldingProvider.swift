@@ -184,23 +184,28 @@ private extension TreeSitterFoldingProvider {
         region.endRow + 1 >= rows.lowerBound && region.startRow <= rows.upperBound
     }
 
+    /// Pre-order, with an explicit stack: a long method chain nests one level per link, and fold scans run on threads
+    /// with small stacks.
     private func collectFoldRegions(
-        from node: TreeSitterNode,
+        from root: TreeSitterNode,
         overlapping rows: ClosedRange<Int>?,
         into regions: inout [(startRow: Int, endRow: Int, placeholder: String)]
     ) {
-        let startRow = Int(node.startPoint.row)
-        let endRow = Int(node.endPoint.row)
-        if let rows, endRow < rows.lowerBound || startRow > rows.upperBound {
-            return
-        }
-        if isFoldable(node), endRow > startRow {
-            let placeholder = placeholder(for: node.type ?? "")
-            regions.append((startRow, max(startRow, endRow - 1), placeholder))
-        }
-        for index in 0..<node.childCount {
-            if let child = node.child(at: index) {
-                collectFoldRegions(from: child, overlapping: rows, into: &regions)
+        var stack = [root]
+        while let node = stack.popLast() {
+            let startRow = Int(node.startPoint.row)
+            let endRow = Int(node.endPoint.row)
+            if let rows, endRow < rows.lowerBound || startRow > rows.upperBound {
+                continue
+            }
+            if isFoldable(node), endRow > startRow {
+                let placeholder = placeholder(for: node.type ?? "")
+                regions.append((startRow, max(startRow, endRow - 1), placeholder))
+            }
+            for index in (0..<node.childCount).reversed() {
+                if let child = node.child(at: index) {
+                    stack.append(child)
+                }
             }
         }
     }

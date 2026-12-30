@@ -183,13 +183,25 @@ enum JavaTextBlockInspection: JavaNodeInspection {
     static let rule = JavaInspectionRule.textBlock
     static let nodeTypes: Set<String> = ["binary_expression"]
 
+    /// The string literals of a concatenation, in order; nil when it holds anything else. Walked with a stack of
+    /// its own, so a long concatenation can't overflow the thread's.
     private static func operands(of node: SyntaxNode) -> [SyntaxNode]? {
-        let inner = node.unparenthesized
-        if inner.type == "string_literal" { return [inner] }
-        guard inner.type == "binary_expression", inner.operatorText == "+",
-              let left = inner.child(byFieldName: "left"), let right = inner.child(byFieldName: "right"),
-              let leftOperands = operands(of: left), let rightOperands = operands(of: right) else { return nil }
-        return leftOperands + rightOperands
+        var result: [SyntaxNode] = []
+        var pending = [node]
+        while let next = pending.popLast() {
+            let inner = next.unparenthesized
+            if inner.type == "string_literal" {
+                result.append(inner)
+                continue
+            }
+            guard inner.type == "binary_expression", inner.operatorText == "+",
+                  let left = inner.child(byFieldName: "left"), let right = inner.child(byFieldName: "right") else {
+                return nil
+            }
+            pending.append(right)
+            pending.append(left)
+        }
+        return result
     }
 
     /// The lines the literals spell, and whether the text ends with a line break; nil when an
@@ -237,9 +249,8 @@ enum JavaTextBlockInspection: JavaNodeInspection {
 
     /// The text block that replaces this concatenation, or nil when the chain is not one.
     static func textBlockReplacement(for node: SyntaxNode) -> String? {
-        guard node.operatorText == "+", let literals = operands(of: node), literals.count >= 3,
-              !(node.parent?.type == "binary_expression" && node.parent?.operatorText == "+"),
-              let found = lines(of: literals) else { return nil }
+        guard node.operatorText == "+", !(node.parent?.type == "binary_expression" && node.parent?.operatorText == "+"),
+              let literals = operands(of: node), literals.count >= 3, let found = lines(of: literals) else { return nil }
         let bytes = node.tree.sourceBytes
         let indent = JavaSourceBytes.leadingWhitespace(ofLineContaining: node.startByte, in: bytes) + "    "
         var text = "\"\"\"\n"

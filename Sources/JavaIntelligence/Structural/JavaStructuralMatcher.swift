@@ -61,6 +61,10 @@ struct JavaStructuralMatcher {
     // MARK: - Finding matches in a file
 
     func matches(in tree: JavaSyntaxTree) -> [JavaStructuralRawMatch] {
+        findMatches(in: tree)
+    }
+
+    private func findMatches(in tree: JavaSyntaxTree) -> [JavaStructuralRawMatch] {
         var found: [JavaStructuralRawMatch] = []
         var seen = Set<String>()
         func add(_ match: JavaStructuralRawMatch) {
@@ -158,6 +162,7 @@ struct JavaStructuralMatcher {
         _ patterns: ArraySlice<SyntaxNode>, _ members: [SyntaxNode], used: Set<Int>, chosen: inout [SyntaxNode],
         _ bindings: inout JavaStructuralBindings
     ) -> Bool {
+        guard JavaStackSpace.hasRoom() else { return false }
         guard let head = patterns.first else { return true }
         for (index, member) in members.enumerated() where !used.contains(index) {
             var trial = bindings
@@ -191,6 +196,7 @@ struct JavaStructuralMatcher {
     }
 
     func match(_ p: SyntaxNode, _ s: SyntaxNode, _ bindings: inout JavaStructuralBindings) -> Bool {
+        guard JavaStackSpace.hasRoom() else { return false }
         if let name = JavaStructuralParsedPattern.placeholderName(p) { return bind(name, [s], &bindings) }
         if let name = loneStatementPlaceholder(p) { return bind(name, [s], &bindings) }
         if isNameLike(p), isNameLike(s) { return p.text == s.text }
@@ -330,6 +336,7 @@ struct JavaStructuralMatcher {
         _ patterns: ArraySlice<SyntaxNode>, _ sources: ArraySlice<SyntaxNode>, exact: Bool, list: String,
         _ bindings: inout JavaStructuralBindings
     ) -> Int? {
+        guard JavaStackSpace.hasRoom() else { return nil }
         guard let head = patterns.first else { return exact ? (sources.isEmpty ? 0 : nil) : 0 }
         if let (name, variable) = quantifier(of: head, in: list) {
             let most = min(variable.maxCount ?? sources.count, sources.count)
@@ -375,12 +382,29 @@ struct JavaStructuralMatcher {
 
     /// Whether two source nodes are the same code, comments aside.
     private func equivalent(_ a: SyntaxNode, _ b: SyntaxNode) -> Bool {
-        if isNameLike(a), isNameLike(b) { return a.text == b.text }
-        guard a.type == b.type else { return false }
-        if a.namedChildCount == 0, b.namedChildCount == 0 { return a.text == b.text }
-        let ac = significant(a)
-        let bc = significant(b)
-        guard ac.count == bc.count else { return false }
-        return zip(ac, bc).allSatisfy { x, y in x.isNamed ? y.isNamed && equivalent(x, y) : (!y.isNamed && x.type == y.type) }
+        var stack = [(a, b)]
+        while let (a, b) = stack.popLast() {
+            if isNameLike(a), isNameLike(b) {
+                guard a.text == b.text else { return false }
+                continue
+            }
+            guard a.type == b.type else { return false }
+            if a.namedChildCount == 0, b.namedChildCount == 0 {
+                guard a.text == b.text else { return false }
+                continue
+            }
+            let ac = significant(a)
+            let bc = significant(b)
+            guard ac.count == bc.count else { return false }
+            for (x, y) in zip(ac, bc).reversed() {
+                if x.isNamed {
+                    guard y.isNamed else { return false }
+                    stack.append((x, y))
+                } else if y.isNamed || x.type != y.type {
+                    return false
+                }
+            }
+        }
+        return true
     }
 }

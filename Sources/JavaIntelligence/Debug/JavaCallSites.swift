@@ -24,32 +24,41 @@ public enum JavaCallSites {
     }
 
     /// Post-order: children (receiver, arguments) before the node.
-    private static func collect(_ node: SyntaxNode, lineRange: Range<Int>, bytes: [UInt8], into calls: inout [JavaLineCall]) {
-        guard node.endByte > lineRange.lowerBound, node.startByte < lineRange.upperBound else { return }
-        // A lambda's body runs later, not as part of this line's evaluation.
-        if node.type == "lambda_expression" { return }
-        for child in node.namedChildren {
-            collect(child, lineRange: lineRange, bytes: bytes, into: &calls)
-        }
-        switch node.type {
-        case "method_invocation":
-            guard let name = node.child(byFieldName: "name"), lineRange.contains(name.startByte) else { return }
-            let arguments = node.child(byFieldName: "arguments")?.text ?? "()"
-            calls.append(JavaLineCall(
-                methodName: name.text,
-                displayText: name.text + shorten(arguments),
-                column: column(of: name.startByte, lineStart: lineRange.lowerBound, bytes: bytes)
-            ))
-        case "object_creation_expression":
-            guard let type = node.child(byFieldName: "type"), lineRange.contains(type.startByte) else { return }
-            let arguments = node.child(byFieldName: "arguments")?.text ?? "()"
-            calls.append(JavaLineCall(
-                methodName: "<init>",
-                displayText: "new " + type.text + shorten(arguments),
-                column: column(of: type.startByte, lineStart: lineRange.lowerBound, bytes: bytes)
-            ))
-        default:
-            break
+    private static func collect(
+        _ root: SyntaxNode, lineRange: Range<Int>, bytes: [UInt8], into calls: inout [JavaLineCall]
+    ) {
+        var stack: [(node: SyntaxNode, childrenVisited: Bool)] = [(root, false)]
+        while let (node, childrenVisited) = stack.popLast() {
+            guard node.endByte > lineRange.lowerBound, node.startByte < lineRange.upperBound else { continue }
+            // A lambda's body runs later, not as part of this line's evaluation.
+            if node.type == "lambda_expression" { continue }
+            if !childrenVisited {
+                stack.append((node, true))
+                for index in (0..<node.namedChildCount).reversed() {
+                    if let child = node.namedChild(at: index) { stack.append((child, false)) }
+                }
+                continue
+            }
+            switch node.type {
+            case "method_invocation":
+                guard let name = node.child(byFieldName: "name"), lineRange.contains(name.startByte) else { continue }
+                let arguments = node.child(byFieldName: "arguments")?.text ?? "()"
+                calls.append(JavaLineCall(
+                    methodName: name.text,
+                    displayText: name.text + shorten(arguments),
+                    column: column(of: name.startByte, lineStart: lineRange.lowerBound, bytes: bytes)
+                ))
+            case "object_creation_expression":
+                guard let type = node.child(byFieldName: "type"), lineRange.contains(type.startByte) else { continue }
+                let arguments = node.child(byFieldName: "arguments")?.text ?? "()"
+                calls.append(JavaLineCall(
+                    methodName: "<init>",
+                    displayText: "new " + type.text + shorten(arguments),
+                    column: column(of: type.startByte, lineStart: lineRange.lowerBound, bytes: bytes)
+                ))
+            default:
+                break
+            }
         }
     }
 

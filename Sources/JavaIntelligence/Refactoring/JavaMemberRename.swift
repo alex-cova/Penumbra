@@ -338,7 +338,8 @@ extension JavaRenameProvider {
             guard let text = await environment.text(of: file), text.contains("case"),
                   let tree = JavaSyntaxParser().parse(text) else { continue }
             let locator = JavaUsageLocator(url: file, text: text)
-            func walk(_ node: SyntaxNode) {
+            var stack = [tree.rootNode]
+            while let node = stack.popLast() {
                 if node.type == "switch_label" {
                     for child in node.namedChildren where child.type == "identifier" && child.text == oldName {
                         let usage = locator.usage(byteRange: child.byteRange, kind: .read, confidence: confidence)
@@ -347,9 +348,8 @@ extension JavaRenameProvider {
                         }
                     }
                 }
-                for child in node.namedChildren { walk(child) }
+                stack.append(contentsOf: node.namedChildren.reversed())
             }
-            walk(tree.rootNode)
         }
         return Self.sorted(result)
     }
@@ -365,7 +365,8 @@ extension JavaRenameProvider {
               let tree = JavaSyntaxParser().parse(text) else { return entries }
         var found: [JavaUsage] = []
         let locator = JavaUsageLocator(url: file, text: text)
-        func walk(_ node: SyntaxNode, inCompact: Bool) {
+        var stack = [(node: tree.rootNode, inCompact: false)]
+        while let (node, inCompact) = stack.popLast() {
             var inside = inCompact
             if node.type == "compact_constructor_declaration" {
                 inside = node.child(byFieldName: "name")?.text == record.simpleName
@@ -376,9 +377,8 @@ extension JavaRenameProvider {
                !(parent.type == "method_invocation" && parent.child(byFieldName: "name")?.byteRange == node.byteRange) {
                 found.append(locator.usage(byteRange: node.byteRange, kind: .read, confidence: .exact))
             }
-            for child in node.namedChildren { walk(child, inCompact: inside) }
+            stack.append(contentsOf: node.namedChildren.reversed().map { (node: $0, inCompact: inside) })
         }
-        walk(tree.rootNode, inCompact: false)
         var result = entries
         var seen = Set(entries.map { "\($0.url.standardizedFileURL.path):\($0.range.start.utf16Offset)" })
         for usage in found where seen.insert("\(file.standardizedFileURL.path):\(usage.utf16Range.location)").inserted {

@@ -76,6 +76,11 @@ extension JavaInlineMethod {
     }
 
     private struct EvaluationWalk {
+        private enum Step {
+            case visit(SyntaxNode, conditional: Bool)
+            case note(SyntaxNode)
+        }
+
         let byRange: [Range<Int>: Int]
         var result: [Evaluated] = []
         private var effects = false
@@ -85,40 +90,46 @@ extension JavaInlineMethod {
             self.byRange = byRange
         }
 
-        mutating func visit(_ node: SyntaxNode, conditional: Bool) {
-            if node.type == "identifier", let parameter = byRange[node.byteRange] {
-                result.append(Evaluated(parameter: parameter, afterEffect: effects, afterStateRead: stateRead, conditional: conditional))
-                return
+        mutating func visit(_ root: SyntaxNode, conditional: Bool) {
+            var stack: [Step] = [.visit(root, conditional: conditional)]
+            while let step = stack.popLast() {
+                switch step {
+                case .note(let node):
+                    note(node)
+                case .visit(let node, let conditional):
+                    if node.type == "identifier", let parameter = byRange[node.byteRange] {
+                        result.append(Evaluated(
+                            parameter: parameter, afterEffect: effects, afterStateRead: stateRead,
+                            conditional: conditional
+                        ))
+                        continue
+                    }
+                    stack.append(.note(node))
+                    for child in children(of: node, conditional: conditional).reversed() {
+                        stack.append(.visit(child.node, conditional: child.conditional))
+                    }
+                }
             }
-            visitChildren(of: node, conditional: conditional)
-            note(node)
         }
 
-        private mutating func visitChildren(of node: SyntaxNode, conditional: Bool) {
+        private func children(of node: SyntaxNode, conditional: Bool) -> [(node: SyntaxNode, conditional: Bool)] {
             switch node.type {
             case "binary_expression":
                 let shortCircuit = ["&&", "||"].contains(node.operatorText ?? "")
-                if let left = node.child(byFieldName: "left") {
-                    visit(left, conditional: conditional)
-                }
-                if let right = node.child(byFieldName: "right") {
-                    visit(right, conditional: conditional || shortCircuit)
-                }
+                return [
+                    node.child(byFieldName: "left").map { ($0, conditional) },
+                    node.child(byFieldName: "right").map { ($0, conditional || shortCircuit) }
+                ].compactMap { $0 }
             case "ternary_expression":
-                if let condition = node.child(byFieldName: "condition") {
-                    visit(condition, conditional: conditional)
+                var result = node.child(byFieldName: "condition").map { [($0, conditional)] } ?? []
+                result += ["consequence", "alternative"].compactMap {
+                    node.child(byFieldName: $0).map { ($0, true) }
                 }
-                for branch in ["consequence", "alternative"].compactMap({ node.child(byFieldName: $0) }) {
-                    visit(branch, conditional: true)
-                }
+                return result
             case "lambda_expression", "switch_expression", "class_body":
-                for child in node.namedChildren {
-                    visit(child, conditional: true)
-                }
+                return node.namedChildren.map { ($0, true) }
             default:
-                for child in node.namedChildren where !child.isComment {
-                    visit(child, conditional: conditional)
-                }
+                return node.namedChildren.filter { !$0.isComment }.map { ($0, conditional) }
             }
         }
 
@@ -159,18 +170,18 @@ extension JavaInlineMethod {
         }
     }
 
-    static func identifiers(in node: SyntaxNode, includingMembers: Bool = true) -> Set<String> {
+    static func identifiers(in root: SyntaxNode, includingMembers: Bool = true) -> Set<String> {
         var names = Set<String>()
-        func visit(_ node: SyntaxNode) {
+        var stack = [root]
+        while let node = stack.popLast() {
             if node.type == "identifier" {
                 let parent = node.parent
                 let isMember = (parent?.type == "field_access" && parent?.child(byFieldName: "field")?.byteRange == node.byteRange)
                     || (parent?.type == "method_invocation" && parent?.child(byFieldName: "name")?.byteRange == node.byteRange)
                 if includingMembers || !isMember { names.insert(node.text) }
             }
-            for child in node.namedChildren { visit(child) }
+            stack.append(contentsOf: node.namedChildren.reversed())
         }
-        visit(node)
         return names
     }
 
@@ -180,12 +191,15 @@ extension JavaInlineMethod {
     }
 
     /// Every local, parameter and pattern variable `node` declares.
-    static func declaredNames(in node: SyntaxNode) -> [Declaration] {
+    static func declaredNames(in root: SyntaxNode) -> [Declaration] {
         var result: [Declaration] = []
         func add(_ name: SyntaxNode?) {
-            if let name, name.type == "identifier" { result.append(Declaration(name: name.text, range: name.byteRange)) }
+            if let name, name.type == "identifier" {
+                result.append(Declaration(name: name.text, range: name.byteRange))
+            }
         }
-        func visit(_ node: SyntaxNode) {
+        var stack = [root]
+        while let node = stack.popLast() {
             switch node.type {
             case "variable_declarator", "enhanced_for_statement", "catch_formal_parameter", "resource", "instanceof_expression":
                 add(node.child(byFieldName: "name"))
@@ -199,13 +213,12 @@ extension JavaInlineMethod {
             case "type_pattern", "record_pattern_component":
                 add(node.namedChildren.last)
             case "class_body":
-                return
+                continue
             default:
                 break
             }
-            for child in node.namedChildren { visit(child) }
+            stack.append(contentsOf: node.namedChildren.reversed())
         }
-        visit(node)
         return result
     }
 
@@ -223,15 +236,16 @@ extension JavaInlineMethod {
         body.namedChildren.filter { !$0.isComment }
     }
 
-    static func returnStatements(in node: SyntaxNode) -> [SyntaxNode] {
+    static func returnStatements(in root: SyntaxNode) -> [SyntaxNode] {
         var found: [SyntaxNode] = []
-        func visit(_ node: SyntaxNode) {
+        var stack = [root]
+        while let node = stack.popLast() {
             if node.type == "return_statement" { found.append(node) }
-            for child in node.namedChildren where child.type != "lambda_expression" && child.type != "class_body" {
-                visit(child)
+            for child in node.namedChildren.reversed()
+            where child.type != "lambda_expression" && child.type != "class_body" {
+                stack.append(child)
             }
         }
-        visit(node)
         return found
     }
 

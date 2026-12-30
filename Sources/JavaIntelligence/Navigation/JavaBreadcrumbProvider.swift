@@ -33,8 +33,7 @@ public actor JavaBreadcrumbProvider: BreadcrumbProviding {
     private func outline(of text: String) -> [Entry]? {
         if cachedText == text { return cachedEntries }
         guard let tree = JavaParseMemo.shared.tree(for: text) else { return nil }
-        var entries: [Entry] = []
-        collect(tree.rootNode, into: &entries)
+        let entries = Self.entries(of: tree)
         cachedText = text
         cachedEntries = entries
         return entries
@@ -67,14 +66,19 @@ public actor JavaBreadcrumbProvider: BreadcrumbProviding {
     }
 
     /// Depth-first, so an enclosing declaration always precedes what it contains.
-    private func collect(_ node: SyntaxNode, into entries: inout [Entry]) {
-        if let entry = entry(for: node) { entries.append(entry) }
-        for child in node.namedChildren { collect(child, into: &entries) }
+    private static func entries(of tree: JavaSyntaxTree) -> [Entry] {
+        var result: [Entry] = []
+        var stack = [tree.rootNode]
+        while let node = stack.popLast() {
+            if let entry = entry(for: node) { result.append(entry) }
+            stack.append(contentsOf: node.namedChildren.reversed())
+        }
+        return result
     }
 
-    private func entry(for node: SyntaxNode) -> Entry? {
+    private static func entry(for node: SyntaxNode) -> Entry? {
         guard let name = node.child(byFieldName: "name") else { return nil }
-        if Self.typeDeclarations.contains(node.type) {
+        if typeDeclarations.contains(node.type) {
             return Entry(bytes: node.byteRange, title: name.text + typeParameters(of: node), nameBytes: name.byteRange)
         }
         if node.type == "method_declaration" || node.type == "constructor_declaration" {
@@ -84,28 +88,28 @@ public actor JavaBreadcrumbProvider: BreadcrumbProviding {
     }
 
     /// `<T, U>` from a declaration's type parameters, or `""`.
-    private func typeParameters(of node: SyntaxNode) -> String {
+    private static func typeParameters(of node: SyntaxNode) -> String {
         guard let parameters = node.child(byFieldName: "type_parameters") else { return "" }
         let names = parameters.namedChildren(ofType: "type_parameter").compactMap { $0.namedChild(at: 0)?.text }
         return names.isEmpty ? "" : "<\(names.joined(separator: ", "))>"
     }
 
     /// `String, int, List<String>...` from a method's formal parameters.
-    private func parameterTypes(of node: SyntaxNode) -> String {
+    private static func parameterTypes(of node: SyntaxNode) -> String {
         guard let parameters = node.child(byFieldName: "parameters") else { return "" }
         return parameters.namedChildren.compactMap { parameter -> String? in
             switch parameter.type {
             case "formal_parameter":
-                return typeNode(of: parameter).map { Self.simpleTypeText($0.text) }
+                return typeNode(of: parameter).map { simpleTypeText($0.text) }
             case "spread_parameter":
-                return typeNode(of: parameter).map { Self.simpleTypeText($0.text) + "..." }
+                return typeNode(of: parameter).map { simpleTypeText($0.text) + "..." }
             default:
                 return nil
             }
         }.joined(separator: ", ")
     }
 
-    private func typeNode(of parameter: SyntaxNode) -> SyntaxNode? {
+    private static func typeNode(of parameter: SyntaxNode) -> SyntaxNode? {
         if let typed = parameter.child(byFieldName: "type") { return typed }
         return parameter.namedChildren.first { child in
             child.type != "modifiers" && child.type != "variable_declarator" && child.type != "identifier"

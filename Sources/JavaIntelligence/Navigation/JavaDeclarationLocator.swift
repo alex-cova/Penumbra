@@ -153,29 +153,38 @@ enum JavaDeclarationLocator {
     }
 
     private static func visitType(
-        _ node: SyntaxNode, package: String, outer: String?, target: String, relaxedSimpleName: String?, found: inout Range<Int>?
+        _ root: SyntaxNode, package: String, outer: String?, target: String, relaxedSimpleName: String?, found: inout Range<Int>?
     ) {
-        guard found == nil, let nameNode = node.child(byFieldName: "name") else { return }
-        let qualified = qualifiedName(simple: nameNode.text, package: package, outer: outer)
-        if isTarget(qualified: qualified, simple: nameNode.text, target: target, relaxedSimpleName: relaxedSimpleName) {
-            found = nameNode.byteRange
-            return
-        }
-        visitNested(in: node, outer: qualified) { child, outerName in
-            visitType(child, package: package, outer: outerName, target: target, relaxedSimpleName: relaxedSimpleName, found: &found)
+        var stack: [(node: SyntaxNode, outer: String?)] = [(root, outer)]
+        while let (node, outer) = stack.popLast(), found == nil {
+            guard let nameNode = node.child(byFieldName: "name") else { continue }
+            let qualified = qualifiedName(simple: nameNode.text, package: package, outer: outer)
+            if isTarget(
+                qualified: qualified, simple: nameNode.text, target: target,
+                relaxedSimpleName: relaxedSimpleName
+            ) {
+                found = nameNode.byteRange
+                return
+            }
+            stack.append(contentsOf: nestedTypes(in: node, outer: qualified).reversed())
         }
     }
 
     private static func collect(
-        type node: SyntaxNode, package: String, outer: String?, targetClass: String, relaxedSimpleName: String?, accept: (SyntaxNode) -> Void
+        type root: SyntaxNode, package: String, outer: String?, targetClass: String,
+        relaxedSimpleName: String?, accept: (SyntaxNode) -> Void
     ) {
-        guard let nameNode = node.child(byFieldName: "name") else { return }
-        let qualified = qualifiedName(simple: nameNode.text, package: package, outer: outer)
-        if isTarget(qualified: qualified, simple: nameNode.text, target: targetClass, relaxedSimpleName: relaxedSimpleName) {
-            accept(node)
-        }
-        visitNested(in: node, outer: qualified) { child, outerName in
-            collect(type: child, package: package, outer: outerName, targetClass: targetClass, relaxedSimpleName: relaxedSimpleName, accept: accept)
+        var stack: [(node: SyntaxNode, outer: String?)] = [(root, outer)]
+        while let (node, outer) = stack.popLast() {
+            guard let nameNode = node.child(byFieldName: "name") else { continue }
+            let qualified = qualifiedName(simple: nameNode.text, package: package, outer: outer)
+            if isTarget(
+                qualified: qualified, simple: nameNode.text, target: targetClass,
+                relaxedSimpleName: relaxedSimpleName
+            ) {
+                accept(node)
+            }
+            stack.append(contentsOf: nestedTypes(in: node, outer: qualified).reversed())
         }
     }
 
@@ -187,18 +196,19 @@ enum JavaDeclarationLocator {
         return false
     }
 
-    private static func visitNested(
-        in node: SyntaxNode, outer: String, visit: (SyntaxNode, String) -> Void
-    ) {
-        guard let body = node.child(byFieldName: "body") else { return }
-        for child in body.namedChildren where typeDeclarations.contains(child.type) {
-            visit(child, outer)
-        }
+    private static func nestedTypes(
+        in node: SyntaxNode, outer: String
+    ) -> [(node: SyntaxNode, outer: String?)] {
+        guard let body = node.child(byFieldName: "body") else { return [] }
+        var result = body.namedChildren
+            .filter { typeDeclarations.contains($0.type) }
+            .map { (node: $0, outer: Optional(outer)) }
         if let declarations = body.firstNamedChild(ofType: "enum_body_declarations") {
-            for child in declarations.namedChildren where typeDeclarations.contains(child.type) {
-                visit(child, outer)
-            }
+            result += declarations.namedChildren
+                .filter { typeDeclarations.contains($0.type) }
+                .map { (node: $0, outer: Optional(outer)) }
         }
+        return result
     }
 
     private static func qualifiedName(simple: String, package: String, outer: String?) -> String {

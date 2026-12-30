@@ -170,6 +170,7 @@ public enum JavaDeclaredAnnotations {
     ]
 
     private static func collectType(_ node: SyntaxNode, packageName: String, outer: String?, into types: inout [JavaAnnotatedType]) {
+        guard JavaStackSpace.hasRoom() else { return }
         guard let nameNode = node.child(byFieldName: "name") else { return }
         let simple = nameNode.text
         let qualified = outer.map { "\($0).\(simple)" } ?? (packageName.isEmpty ? simple : "\(packageName).\(simple)")

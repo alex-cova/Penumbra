@@ -108,12 +108,13 @@ struct JavaExtractMethodDataflow {
     }
 
     /// Names used as values: not member names, declarations or method names.
-    private static func visitReferences(_ node: SyntaxNode, _ visit: (SyntaxNode) -> Void) {
-        if node.type == "identifier", let parent = node.parent, !isName(node, of: parent) {
-            visit(node)
-        }
-        for child in node.namedChildren {
-            visitReferences(child, visit)
+    private static func visitReferences(_ root: SyntaxNode, _ visit: (SyntaxNode) -> Void) {
+        var stack = [root]
+        while let node = stack.popLast() {
+            if node.type == "identifier", let parent = node.parent, !isName(node, of: parent) {
+                visit(node)
+            }
+            stack.append(contentsOf: node.namedChildren.reversed())
         }
     }
 

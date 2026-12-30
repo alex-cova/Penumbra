@@ -393,6 +393,9 @@ final class JavaFlowFileFacts: @unchecked Sendable {
 
     /// The nullness of a returned expression, where `p == null ? null : x` counts as `x` (null in, null out).
     private static func valueNullness(of expression: SyntaxNode, parameters: Set<String>) -> JavaNullness {
+        guard JavaStackSpace.hasRoom() else {
+            return .unknown
+        }
         let node = expression.unparenthesized
         guard node.type == "ternary_expression", let condition = node.child(byFieldName: "condition"),
               let yes = node.child(byFieldName: "consequence"), let no = node.child(byFieldName: "alternative") else {
@@ -475,6 +478,10 @@ final class JavaFlowFileFacts: @unchecked Sendable {
     }
 
     private static func nullness(of expression: SyntaxNode) -> JavaNullness {
+        // Ternaries nest one level per branch, and this runs on whatever thread asks.
+        guard JavaStackSpace.hasRoom() else {
+            return .unknown
+        }
         let node = expression.unparenthesized
         switch node.type {
         case "null_literal":

@@ -28,7 +28,8 @@ extension JavaCompletionProvider: InlineCompletionValidating {
         // Reject when the spliced range itself parses with errors. (The buffer around
         // the caret is usually incomplete too, so only the suggestion's own range counts.
         // Missing closers are not errors here; the formatter appends them beforehand.)
-        if Self.hasErrorNode(in: splicedTree.rootNode, within: caretByte..<(caretByte + suggestionBytes.count)) {
+        let insertedBytes = caretByte..<(caretByte + suggestionBytes.count)
+        if Self.containsError(splicedTree.rootNode, within: insertedBytes) {
             return nil
         }
         let context = Self.resolutionContext(in: splicedTree, fileStubs: stubs, atByteOffset: caretByte)
@@ -45,7 +46,7 @@ extension JavaCompletionProvider: InlineCompletionValidating {
         let staticImportNames = Set((await JavaStaticImports.members(context: context, index: javaIndex)).map(\.name))
 
         var additionalEdits = suggestion.additionalEdits
-        for node in Self.identifierNodes(in: splicedTree.rootNode, within: caretByte..<(caretByte + suggestionBytes.count)) {
+        for node in Self.identifierNodes(in: splicedTree.rootNode, within: insertedBytes) {
             let name = node.text
             guard !name.isEmpty, name != Self.dummyIdentifier else { continue }
             if await isResolved(
@@ -165,25 +166,29 @@ extension JavaCompletionProvider: InlineCompletionValidating {
 
     /// Identifier nodes (uses, not declaration names where avoidable) inside `range`,
     /// in source order.
-    static func identifierNodes(in node: SyntaxNode, within range: Range<Int>) -> [SyntaxNode] {
+    static func identifierNodes(in root: SyntaxNode, within range: Range<Int>) -> [SyntaxNode] {
         var result: [SyntaxNode] = []
-        func walk(_ node: SyntaxNode) {
+        var stack = [root]
+        while let node = stack.popLast() {
             if node.type == "identifier" || node.type == "type_identifier",
                range.contains(node.startByte), node.endByte <= range.upperBound {
                 result.append(node)
             }
-            for child in node.children { walk(child) }
+            stack.append(contentsOf: node.children.reversed())
         }
-        walk(node)
         return result
     }
 
-    static func hasErrorNode(in node: SyntaxNode, within range: Range<Int>) -> Bool {
-        // A missing closer is not a reason to drop the suggestion; the formatter inserts those.
-        if node.isMissing { return false }
-        if node.type == "ERROR", node.startByte < range.upperBound, node.endByte > range.lowerBound {
-            return true
+    static func containsError(_ root: SyntaxNode, within range: Range<Int>) -> Bool {
+        var stack = [root]
+        while let node = stack.popLast() {
+            // A missing closer is not a reason to drop the suggestion; the formatter inserts those.
+            if node.isMissing { continue }
+            if node.type == "ERROR", node.startByte < range.upperBound, node.endByte > range.lowerBound {
+                return true
+            }
+            stack.append(contentsOf: node.children.reversed())
         }
-        return node.children.contains { hasErrorNode(in: $0, within: range) }
+        return false
     }
 }

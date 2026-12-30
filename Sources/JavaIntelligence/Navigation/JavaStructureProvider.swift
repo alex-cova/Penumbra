@@ -115,6 +115,7 @@ public actor JavaStructureProvider {
     ]
 
     private func buildTypeNode(_ node: SyntaxNode) -> JavaStructureNode? {
+        guard JavaStackSpace.hasRoom() else { return nil }
         guard let name = node.child(byFieldName: "name") else { return nil }
         let body = node.child(byFieldName: "body")
         var children: [JavaStructureNode] = []

@@ -234,19 +234,21 @@ enum JavaLineMarkers {
         let anchor: Int
     }
 
-    private static func collectDeclarations(_ node: SyntaxNode, into declarations: inout [SyntaxNode]) {
-        for child in node.namedChildren {
-            if typeDeclarations.contains(child.type) {
-                declarations.append(child)
-                if let body = child.child(byFieldName: "body") {
-                    collectDeclarations(body, into: &declarations)
+    private static func collectDeclarations(_ root: SyntaxNode, into declarations: inout [SyntaxNode]) {
+        var containers = [root]
+        while let container = containers.popLast() {
+            for child in container.namedChildren.reversed() {
+                if typeDeclarations.contains(child.type) {
+                    declarations.append(child)
+                    if let body = child.child(byFieldName: "body") { containers.append(body) }
+                } else if child.type == "method_declaration" {
+                    declarations.append(child)
+                } else if memberContainers.contains(child.type) {
+                    containers.append(child)
                 }
-            } else if child.type == "method_declaration" {
-                declarations.append(child)
-            } else if memberContainers.contains(child.type) {
-                collectDeclarations(child, into: &declarations)
             }
         }
+        declarations.sort { $0.startByte < $1.startByte }
     }
 
     /// The stub for a `method_declaration`: same name and arity, exact parameter keys preferred.

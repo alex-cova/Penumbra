@@ -79,15 +79,17 @@ public struct JavaStreamChain: Sendable, Equatable {
 
     /// The outermost `a.b().c()` invocations that touch the line: a method invocation whose parent
     /// is not a method invocation holding it as its `object`.
-    private static func collectTops(_ node: SyntaxNode, lineRange: Range<Int>, into tops: inout [SyntaxNode]) {
-        guard node.endByte > lineRange.lowerBound, node.startByte <= lineRange.upperBound else { return }
-        if node.type == "method_invocation" {
-            let parent = node.parent
-            let isObjectOfParent = parent?.type == "method_invocation" && parent?.child(byFieldName: "object")?.byteRange == node.byteRange
-            if !isObjectOfParent { tops.append(node) }
-        }
-        for child in node.namedChildren {
-            collectTops(child, lineRange: lineRange, into: &tops)
+    private static func collectTops(_ root: SyntaxNode, lineRange: Range<Int>, into tops: inout [SyntaxNode]) {
+        var stack = [root]
+        while let node = stack.popLast() {
+            guard node.endByte > lineRange.lowerBound, node.startByte <= lineRange.upperBound else { continue }
+            if node.type == "method_invocation" {
+                let parent = node.parent
+                let isObjectOfParent = parent?.type == "method_invocation"
+                    && parent?.child(byFieldName: "object")?.byteRange == node.byteRange
+                if !isObjectOfParent { tops.append(node) }
+            }
+            stack.append(contentsOf: node.namedChildren.reversed())
         }
     }
 

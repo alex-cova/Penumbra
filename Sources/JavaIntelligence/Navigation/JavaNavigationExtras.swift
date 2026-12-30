@@ -60,16 +60,22 @@ enum JavaNavigationExtras {
     }
 
     /// `a.b.C` in a method reference's qualifier or a type position, as components.
-    static func qualifierComponents(_ node: SyntaxNode) -> [String] {
-        switch node.type {
-        case "identifier", "type_identifier":
-            return [node.text]
-        case "field_access":
-            guard let object = node.child(byFieldName: "object"), let field = node.child(byFieldName: "field") else { return [] }
-            return qualifierComponents(object) + [field.text]
-        default:
-            return JavaReferenceClassifier.pathComponents(node).map(\.name)
+    static func qualifierComponents(_ root: SyntaxNode) -> [String] {
+        var fields: [String] = []
+        var node = root
+        while node.type == "field_access",
+              let object = node.child(byFieldName: "object"),
+              let field = node.child(byFieldName: "field") {
+            fields.append(field.text)
+            node = object
         }
+        let base: [String]
+        if node.type == "identifier" || node.type == "type_identifier" {
+            base = [node.text]
+        } else {
+            base = JavaReferenceClassifier.pathComponents(node).map(\.name)
+        }
+        return base + Array(fields.reversed())
     }
 }
 

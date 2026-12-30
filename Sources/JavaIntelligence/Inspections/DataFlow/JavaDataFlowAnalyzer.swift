@@ -87,7 +87,9 @@ final class JavaDataFlowAnalyzer {
         var results: [JavaInspection] = []
         var stack = [context.tree.rootNode]
         while let node = stack.popLast() {
-            if let body = rootBody(of: node), !errorRanges.contains(where: { $0.overlaps(body.byteRange) || body.byteRange.contains($0.lowerBound) }) {
+            if let body = rootBody(of: node), !errorRanges.contains(where: {
+                $0.overlaps(body.byteRange) || body.byteRange.contains($0.lowerBound)
+            }) {
                 let analyzer = JavaDataFlowAnalyzer(context: context, table: table, enabled: enabled)
                 analyzer.analyze(body: body)
                 if !analyzer.aborted { results.append(contentsOf: analyzer.findings) }
@@ -149,7 +151,7 @@ final class JavaDataFlowAnalyzer {
 
     private func tick() {
         steps += 1
-        if steps > Self.maxSteps || depth > Self.maxDepth { aborted = true }
+        if steps > Self.maxSteps || depth > Self.maxDepth || !JavaStackSpace.hasRoom() { aborted = true }
     }
 
     private func key(of identifier: SyntaxNode) -> Int? {
@@ -869,17 +871,7 @@ final class JavaDataFlowAnalyzer {
     private func receiver(_ raw: SyntaxNode, _ state: inout JavaFlowState) {
         let node = raw.unparenthesized
         if node.type == "method_invocation" {
-            let value = eval(node, &state)
-            let name = node.child(byFieldName: "name")?.text ?? "method"
-            switch value.nullness {
-            case .null: report(.nullDereference, "Method '\(name)' always returns null here: this throws a NullPointerException", at: node)
-            case .nullable:
-                // `if (getX() != null) { getX().use(); }`: the same call, checked earlier in this body.
-                if !checkedCallTexts.contains(Self.normalized(node.text)) {
-                    report(.nullableDereference, "Method '\(name)' may return null here", at: node)
-                }
-            default: break
-            }
+            checkReceiver(call: node, value: eval(node, &state))
             return
         }
         if let field = fieldKey(of: node), key(of: node) == nil {
@@ -912,6 +904,38 @@ final class JavaDataFlowAnalyzer {
             break
         }
         state.values[key]?.nullness = .nonNull
+    }
+
+    /// A call used as a receiver: what it returns is dereferenced.
+    private func checkReceiver(call node: SyntaxNode, value: JavaFlowValue) {
+        let name = node.child(byFieldName: "name")?.text ?? "method"
+        switch value.nullness {
+        case .null: report(.nullDereference, "Method '\(name)' always returns null here: this throws a NullPointerException", at: node)
+        case .nullable:
+            // `if (getX() != null) { getX().use(); }`: the same call, checked earlier in this body.
+            if !checkedCallTexts.contains(Self.normalized(node.text)) {
+                report(.nullableDereference, "Method '\(name)' may return null here", at: node)
+            }
+        default: break
+        }
+    }
+
+    /// A chain (`a.b().c().d()`) is evaluated link by link from its innermost call, not by recursing into each
+    /// receiver, so a long chain can't overflow the stack.
+    private func evalChain(_ node: SyntaxNode, _ state: inout JavaFlowState) -> JavaFlowValue {
+        var links = [node]
+        while let object = links.last?.child(byFieldName: "object")?.unparenthesized, object.type == "method_invocation" {
+            links.append(object)
+        }
+        var value: JavaFlowValue?
+        for link in links.reversed() {
+            tick()
+            guard !aborted else {
+                return JavaFlowValue()
+            }
+            value = evalInvocation(link, &state, chained: value)
+        }
+        return value ?? JavaFlowValue()
     }
 
     private func intLiteral(_ text: String) -> Int? {
@@ -962,7 +986,7 @@ final class JavaDataFlowAnalyzer {
             }
             return JavaFlowValue()
         case "method_invocation":
-            return evalInvocation(node, &state)
+            return evalChain(node, &state)
         case "field_access":
             if let field = fieldKey(of: node) {
                 return state.values[field].map { JavaFlowValue(nullness: $0.nullness, constant: $0.constant) } ?? JavaFlowValue()
@@ -1102,8 +1126,11 @@ final class JavaDataFlowAnalyzer {
         return JavaFlowValue()
     }
 
-    private func evalInvocation(_ node: SyntaxNode, _ state: inout JavaFlowState) -> JavaFlowValue {
-        if let object = node.child(byFieldName: "object") {
+    /// - Parameter chained: the value of the receiver, when it is a call that was already evaluated.
+    private func evalInvocation(_ node: SyntaxNode, _ state: inout JavaFlowState, chained: JavaFlowValue?) -> JavaFlowValue {
+        if let object = node.child(byFieldName: "object"), let chained, object.unparenthesized.type == "method_invocation" {
+            checkReceiver(call: object.unparenthesized, value: chained)
+        } else if let object = node.child(byFieldName: "object") {
             let target = object.unparenthesized
             let arguments = node.child(byFieldName: "arguments")
             if target.type == "identifier", let key = key(of: target) {

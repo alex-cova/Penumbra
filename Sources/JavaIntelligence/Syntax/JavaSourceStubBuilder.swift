@@ -114,6 +114,7 @@ public enum JavaSourceStubBuilder {
         _ node: SyntaxNode, packageName: String, outerQualifiedName: String?, javadoc: String?, url: URL, inferring: Bool = false,
         into result: inout [JavaClassStub]
     ) {
+        guard JavaStackSpace.hasRoom() else { return }
         guard let nameNode = node.child(byFieldName: "name") else { return }
         let simpleName = nameNode.text
         let qualifiedName = outerQualifiedName.map { "\($0).\(simpleName)" } ?? (packageName.isEmpty ? simpleName : "\(packageName).\(simpleName)")

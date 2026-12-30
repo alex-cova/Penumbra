@@ -71,31 +71,15 @@ final class JavaSemanticWalker {
         return result
     }
 
-    /// The deepest tree `walk` recurses through. A 400-term `"a" + "b" + …` is a left-leaning chain
-    /// 400 levels deep and overflowed the 512 KB stack of a Swift task thread.
-    static let maxTreeDepth = 200
-
-    /// Runs the pass. `false` when the task was cancelled part way, or the tree is too deep to
-    /// recurse through safely (nothing is collected then).
+    /// Runs the iterative pass. `false` when the task was cancelled part way.
     func run() -> Bool {
         let root = tree.rootNode
-        guard Self.depth(of: root, isAtMost: Self.maxTreeDepth) else { return false }
         collectDeclarations(root)
         for entry in importList.entries where entry.isStatic && !entry.isOnDemand {
             if let last = entry.qualifiedName.split(separator: ".").last { staticImportedMembers.insert(String(last)) }
         }
         scopes = [[:]]
         return walk(root)
-    }
-
-    /// Whether no node is deeper than `limit` levels below `root`, measured without recursion.
-    static func depth(of root: SyntaxNode, isAtMost limit: Int) -> Bool {
-        var stack: [(node: SyntaxNode, depth: Int)] = [(root, 0)]
-        while let (node, depth) = stack.popLast() {
-            if depth > limit { return false }
-            for child in node.children { stack.append((child, depth + 1)) }
-        }
-        return true
     }
 
     func finish(externalKinds: [String: JavaTypeKind]) -> [JavaSemanticToken] {
@@ -141,91 +125,100 @@ final class JavaSemanticWalker {
 
     // MARK: - Walk
 
-    private func walk(_ node: SyntaxNode) -> Bool {
-        visited += 1
-        if visited % 512 == 0, Task.isCancelled { return false }
-        switch node.type {
-        case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration":
-            return walkTypeDeclaration(node)
-        case "method_declaration", "constructor_declaration", "compact_constructor_declaration":
-            return walkMethod(node)
-        case "lambda_expression":
-            return inScope {
-                // `x -> ...`: a bare identifier parameter. Only bound when collecting local usages,
-                // so semantic-token output stays as it was.
-                if localSink != nil, let single = node.child(byFieldName: "parameters"), single.type == "identifier" {
-                    bindLocal(single, .parameter(single.byteRange))
-                    for child in node.children where child.isNamed && child.byteRange != single.byteRange {
-                        if !walk(child) { return false }
-                    }
-                    return true
-                }
-                return walkChildren(node)
-            }
-        case "block", "constructor_body", "switch_block", "for_statement", "enhanced_for_statement", "catch_clause",
-             "try_with_resources_statement":
-            return inScope { walkChildren(node) }
-        case "local_variable_declaration":
-            return walkLocalDeclaration(node)
-        case "field_declaration":
-            return walkFieldDeclaration(node)
-        case "formal_parameter", "spread_parameter", "catch_formal_parameter", "inferred_parameters":
-            return walkParameter(node)
-        case "resource":
-            return walkParameter(node)
-        case "type_pattern", "record_pattern", "record_pattern_component":
-            return walkParameter(node)
-        case "instanceof_expression":
-            return walkInstanceof(node)
-        case "method_invocation":
-            return walkInvocation(node)
-        case "object_creation_expression":
-            return walkCreation(node)
-        case "field_access":
-            return walkFieldAccess(node)
-        case "element_value_pair":
-            // The annotation key is not a reference to a local with the same spelling.
-            guard let value = node.child(byFieldName: "value") else { return true }
-            return walk(value)
-        case "marker_annotation", "annotation":
-            return walkAnnotation(node)
-        case "type_identifier":
-            classify(typeName: node)
-            return true
-        case "identifier":
-            classify(expressionName: node)
-            return true
-        default:
-            return walkChildren(node)
-        }
+    private enum WalkStep {
+        case visit(SyntaxNode)
+        case leaveScope
+        case declare(SyntaxNode, Binding, JavaSemanticTokenKind)
+        case emitField(SyntaxNode, isStatic: Bool, isFinal: Bool)
     }
 
-    private func walkChildren(_ node: SyntaxNode) -> Bool {
-        for child in node.children where child.isNamed {
-            if !walk(child) { return false }
+    private func walk(_ root: SyntaxNode) -> Bool {
+        var stack: [WalkStep] = [.visit(root)]
+        while let step = stack.popLast() {
+            switch step {
+            case .leaveScope:
+                scopes.removeLast()
+            case .declare(let node, let binding, let kind):
+                bindLocal(node, binding)
+                emit(node, kind, isDeclaration: true)
+            case .emitField(let node, let isStatic, let isFinal):
+                emit(node, .field, isStatic: isStatic, isFinal: isFinal)
+            case .visit(let node):
+                visited += 1
+                if visited % 512 == 0, Task.isCancelled { return false }
+                visit(node, steps: &stack)
+            }
         }
         return true
     }
 
-    private func inScope(_ body: () -> Bool) -> Bool {
-        scopes.append([:])
-        defer { scopes.removeLast() }
-        return body()
+    private func visit(_ node: SyntaxNode, steps: inout [WalkStep]) {
+        switch node.type {
+        case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration",
+             "annotation_type_declaration":
+            visitTypeDeclaration(node, steps: &steps)
+        case "method_declaration", "constructor_declaration", "compact_constructor_declaration":
+            visitMethod(node, steps: &steps)
+        case "lambda_expression":
+            scopes.append([:])
+            steps.append(.leaveScope)
+            var children = node.children.filter(\.isNamed)
+            if localSink != nil, let single = node.child(byFieldName: "parameters"), single.type == "identifier" {
+                bindLocal(single, .parameter(single.byteRange))
+                children.removeAll { $0.byteRange == single.byteRange }
+            }
+            appendVisits(children, to: &steps)
+        case "block", "constructor_body", "switch_block", "for_statement", "enhanced_for_statement", "catch_clause",
+             "try_with_resources_statement":
+            scopes.append([:])
+            steps.append(.leaveScope)
+            appendVisits(node.children.filter(\.isNamed), to: &steps)
+        case "local_variable_declaration":
+            visitLocalDeclaration(node, steps: &steps)
+        case "field_declaration":
+            visitFieldDeclaration(node, steps: &steps)
+        case "formal_parameter", "spread_parameter", "catch_formal_parameter", "inferred_parameters", "resource",
+             "type_pattern", "record_pattern", "record_pattern_component":
+            visitParameter(node, steps: &steps)
+        case "instanceof_expression":
+            let name = node.child(byFieldName: "name")
+            if let name { steps.append(.declare(name, .local(name.byteRange), .localVariable)) }
+            appendVisits(node.children.filter { $0.isNamed && $0.byteRange != name?.byteRange }, to: &steps)
+        case "method_invocation":
+            visitInvocation(node, steps: &steps)
+        case "object_creation_expression":
+            visitCreation(node, steps: &steps)
+        case "field_access":
+            visitFieldAccess(node, steps: &steps)
+        case "element_value_pair":
+            if let value = node.child(byFieldName: "value") { steps.append(.visit(value)) }
+        case "marker_annotation", "annotation":
+            visitAnnotation(node, steps: &steps)
+        case "type_identifier":
+            classify(typeName: node)
+        case "identifier":
+            classify(expressionName: node)
+        default:
+            appendVisits(node.children.filter(\.isNamed), to: &steps)
+        }
     }
 
-    private func walkTypeDeclaration(_ node: SyntaxNode) -> Bool {
-        guard let kind = Self.typeDeclarations[node.type], let name = node.child(byFieldName: "name") else { return walkChildren(node) }
+    private func visitTypeDeclaration(_ node: SyntaxNode, steps: inout [WalkStep]) {
+        guard let kind = Self.typeDeclarations[node.type], let name = node.child(byFieldName: "name") else {
+            appendVisits(node.children.filter(\.isNamed), to: &steps)
+            return
+        }
         emit(name, kind, isDeclaration: true)
         scopes.append([:])
-        defer { scopes.removeLast() }
-        // Type parameters, then record components (they are fields), then the members.
+        steps.append(.leaveScope)
+        var headerNodes: [SyntaxNode] = []
         if let parameters = node.child(byFieldName: "type_parameters") {
             for parameter in parameters.namedChildren(ofType: "type_parameter") {
                 if let id = parameter.namedChild(at: 0) {
                     bind(id.text, .typeParameter)
                     emit(id, .typeParameter, isDeclaration: true)
                 }
-                for child in parameter.namedChildren.dropFirst() where !walk(child) { return false }
+                headerNodes.append(contentsOf: parameter.namedChildren.dropFirst())
             }
         }
         if node.type == "record_declaration", let components = node.child(byFieldName: "parameters") {
@@ -234,42 +227,48 @@ final class JavaSemanticWalker {
                     bind(id.text, .field(isStatic: false, isFinal: true))
                     emit(id, .field, isFinal: true, isDeclaration: true)
                 }
-                if let type = component.child(byFieldName: "type"), !walk(type) { return false }
+                if let type = component.child(byFieldName: "type") { headerNodes.append(type) }
             }
         }
         let body = node.child(byFieldName: "body")
         if let body { bindMembers(of: body) }
+        var children = headerNodes
         for child in node.children where child.isNamed {
             let isBody = body.map { $0.byteRange == child.byteRange } ?? false
             let isName = child.byteRange == name.byteRange
-            let isHeader = child.type == "type_parameters" || (node.type == "record_declaration" && child.type == "formal_parameters")
-            if isBody || (!isName && !isHeader && child.type != "modifiers") {
-                if !walk(child) { return false }
-            } else if child.type == "modifiers", !walk(child) {
-                return false
+            let isHeader = child.type == "type_parameters"
+                || (node.type == "record_declaration" && child.type == "formal_parameters")
+            if isBody || (!isName && !isHeader && child.type != "modifiers") || child.type == "modifiers" {
+                children.append(child)
             }
         }
-        return true
+        appendVisits(children, to: &steps)
     }
 
     /// Fields and enum constants are visible throughout a type body, whatever their order.
     private func bindMembers(of body: SyntaxNode) {
-        for member in body.namedChildren {
-            switch member.type {
-            case "field_declaration":
-                let modifiers = member.children.first { $0.type == "modifiers" }?.text ?? ""
-                let isInterface = body.parent?.type == "interface_declaration" || body.parent?.type == "annotation_type_declaration"
-                let isStatic = modifiers.contains("static") || isInterface
-                let isFinal = modifiers.contains("final") || isInterface
-                for declarator in member.namedChildren(ofType: "variable_declarator") {
-                    if let id = declarator.child(byFieldName: "name") { bind(id.text, .field(isStatic: isStatic, isFinal: isFinal)) }
+        var stack = [body]
+        while let container = stack.popLast() {
+            for member in container.namedChildren {
+                switch member.type {
+                case "field_declaration":
+                    let modifiers = member.children.first { $0.type == "modifiers" }?.text ?? ""
+                    let parentType = body.parent?.type
+                    let isInterface = parentType == "interface_declaration" || parentType == "annotation_type_declaration"
+                    let isStatic = modifiers.contains("static") || isInterface
+                    let isFinal = modifiers.contains("final") || isInterface
+                    for declarator in member.namedChildren(ofType: "variable_declarator") {
+                        if let id = declarator.child(byFieldName: "name") {
+                            bind(id.text, .field(isStatic: isStatic, isFinal: isFinal))
+                        }
+                    }
+                case "enum_constant":
+                    if let id = member.child(byFieldName: "name") { bind(id.text, .enumConstant) }
+                case "enum_body_declarations":
+                    stack.append(member)
+                default:
+                    break
                 }
-            case "enum_constant":
-                if let id = member.child(byFieldName: "name") { bind(id.text, .enumConstant) }
-            case "enum_body_declarations":
-                bindMembers(of: member)
-            default:
-                break
             }
         }
         for constant in body.namedChildren(ofType: "enum_constant") {
@@ -277,11 +276,13 @@ final class JavaSemanticWalker {
         }
     }
 
-    private func walkMethod(_ node: SyntaxNode) -> Bool {
+    private func visitMethod(_ node: SyntaxNode, steps: inout [WalkStep]) {
         scopes.append([:])
-        defer { scopes.removeLast() }
+        steps.append(.leaveScope)
         let isConstructor = node.type != "method_declaration"
-        if let name = node.child(byFieldName: "name") { emit(name, isConstructor ? .constructor : .methodDeclaration, isStatic: isStatic(node), isDeclaration: true) }
+        if let name = node.child(byFieldName: "name") {
+            emit(name, isConstructor ? .constructor : .methodDeclaration, isStatic: isStatic(node), isDeclaration: true)
+        }
         if let parameters = node.child(byFieldName: "type_parameters") {
             for parameter in parameters.namedChildren(ofType: "type_parameter") {
                 if let id = parameter.namedChild(at: 0) {
@@ -291,102 +292,76 @@ final class JavaSemanticWalker {
             }
         }
         let name = node.child(byFieldName: "name")
-        for child in node.children where child.isNamed {
-            if child.byteRange == name?.byteRange || child.type == "type_parameters" { continue }
-            if !walk(child) { return false }
-        }
-        return true
+        appendVisits(node.children.filter {
+            $0.isNamed && $0.byteRange != name?.byteRange && $0.type != "type_parameters"
+        }, to: &steps)
     }
 
     private func isStatic(_ node: SyntaxNode) -> Bool {
         node.hasModifier("static")
     }
 
-    private func walkLocalDeclaration(_ node: SyntaxNode) -> Bool {
+    private func visitLocalDeclaration(_ node: SyntaxNode, steps: inout [WalkStep]) {
+        var ordered: [WalkStep] = []
         for child in node.children where child.isNamed {
-            if child.type == "variable_declarator" {
-                if let id = child.child(byFieldName: "name") {
-                    bindLocal(id, .local(id.byteRange))
-                    emit(id, .localVariable, isDeclaration: true)
-                }
-                for part in child.namedChildren where part.byteRange != child.child(byFieldName: "name")?.byteRange {
-                    if !walk(part) { return false }
-                }
-            } else if !walk(child) {
-                return false
+            if child.type == "variable_declarator", let id = child.child(byFieldName: "name") {
+                ordered.append(.declare(id, .local(id.byteRange), .localVariable))
+                ordered += child.namedChildren.filter { $0.byteRange != id.byteRange }.map(WalkStep.visit)
+            } else {
+                ordered.append(.visit(child))
             }
         }
-        return true
+        steps.append(contentsOf: ordered.reversed())
     }
 
-    private func walkFieldDeclaration(_ node: SyntaxNode) -> Bool {
+    private func visitFieldDeclaration(_ node: SyntaxNode, steps: inout [WalkStep]) {
+        var children: [SyntaxNode] = []
         for child in node.children where child.isNamed {
             guard child.type == "variable_declarator", let id = child.child(byFieldName: "name") else {
-                if !walk(child) { return false }
+                children.append(child)
                 continue
             }
             if case .field(let isStatic, let isFinal)? = lookup(id.text) {
                 emit(id, .field, isStatic: isStatic, isFinal: isFinal, isDeclaration: true)
             }
-            for part in child.namedChildren where part.byteRange != id.byteRange {
-                if !walk(part) { return false }
-            }
+            children += child.namedChildren.filter { $0.byteRange != id.byteRange }
         }
-        return true
+        appendVisits(children, to: &steps)
     }
 
-    /// A parameter-like declaration: its name is declared here; everything else is walked.
-    private func walkParameter(_ node: SyntaxNode) -> Bool {
+    private func visitParameter(_ node: SyntaxNode, steps: inout [WalkStep]) {
         if node.type == "inferred_parameters" {
             for id in node.namedChildren(ofType: "identifier") {
                 bindLocal(id, .parameter(id.byteRange))
                 emit(id, .parameter, isDeclaration: true)
             }
-            return true
+            return
         }
-        var nameNode = node.child(byFieldName: "name") ?? node.namedChildren(ofType: "variable_declarator").first?.child(byFieldName: "name")
-            ?? (node.type == "type_pattern" || node.type == "catch_formal_parameter" ? node.namedChildren(ofType: "identifier").last : nil)
-        // `Point(int x, int y)`: a component that names a variable has a type then an identifier; one
-        // that nests another record pattern has no name of its own.
-        if node.type == "record_pattern_component", nameNode == nil, node.firstNamedChild(ofType: "record_pattern") == nil {
-            nameNode = node.namedChildren(ofType: "identifier").last
+        var name = node.child(byFieldName: "name")
+            ?? node.namedChildren(ofType: "variable_declarator").first?.child(byFieldName: "name")
+            ?? (node.type == "type_pattern" || node.type == "catch_formal_parameter"
+                ? node.namedChildren(ofType: "identifier").last : nil)
+        if node.type == "record_pattern_component", name == nil,
+           node.firstNamedChild(ofType: "record_pattern") == nil {
+            name = node.namedChildren(ofType: "identifier").last
         }
         let isLocal = node.type == "resource" || node.type == "type_pattern" || node.type == "record_pattern_component"
-        if let nameNode {
-            bindLocal(nameNode, isLocal ? .local(nameNode.byteRange) : .parameter(nameNode.byteRange))
-            emit(nameNode, isLocal ? .localVariable : .parameter, isDeclaration: true)
+        if let name {
+            bindLocal(name, isLocal ? .local(name.byteRange) : .parameter(name.byteRange))
+            emit(name, isLocal ? .localVariable : .parameter, isDeclaration: true)
         }
-        for child in node.namedChildren where child.byteRange != nameNode?.byteRange {
+        var children: [SyntaxNode] = []
+        for child in node.namedChildren where child.byteRange != name?.byteRange {
             if child.type == "variable_declarator" {
-                for part in child.namedChildren where part.byteRange != nameNode?.byteRange {
-                    if !walk(part) { return false }
-                }
-            } else if !walk(child) {
-                return false
+                children += child.namedChildren.filter { $0.byteRange != name?.byteRange }
+            } else {
+                children.append(child)
             }
         }
-        return true
+        appendVisits(children, to: &steps)
     }
 
-    /// `o instanceof String s`: the tested expression and the type are walked as usual, and `s`
-    /// is a local declared here. It lands in the innermost enclosing scope, so it is still bound
-    /// where flow scoping keeps it alive (`if (!(o instanceof String s)) return; s.length();`);
-    /// a later binding of the same name shadows it from there on.
-    private func walkInstanceof(_ node: SyntaxNode) -> Bool {
-        let nameNode = node.child(byFieldName: "name")
-        for child in node.children where child.isNamed && child.byteRange != nameNode?.byteRange {
-            if !walk(child) { return false }
-        }
-        if let nameNode {
-            bindLocal(nameNode, .local(nameNode.byteRange))
-            emit(nameNode, .localVariable, isDeclaration: true)
-        }
-        return true
-    }
-
-    // MARK: - Uses
-
-    private func walkInvocation(_ node: SyntaxNode) -> Bool {
+    private func visitInvocation(_ node: SyntaxNode, steps: inout [WalkStep]) {
         let name = node.child(byFieldName: "name")
         let object = node.child(byFieldName: "object")
         var isStaticCall = false
@@ -396,64 +371,72 @@ final class JavaSemanticWalker {
             isStaticCall = staticMethodNames.contains(name.text) || staticImportedMembers.contains(name.text)
         }
         if let name { emit(name, .methodCall, isStatic: isStaticCall) }
+        var children: [SyntaxNode] = []
         for child in node.children where child.isNamed {
             if child.byteRange == name?.byteRange { continue }
             if child.byteRange == object?.byteRange, isStaticCall, child.type == "identifier" {
                 emitType(child)
-                continue
+            } else {
+                children.append(child)
             }
-            if !walk(child) { return false }
         }
-        return true
+        appendVisits(children, to: &steps)
     }
 
-    private func walkCreation(_ node: SyntaxNode) -> Bool {
-        // `new Foo(...)`: the type is a type; it is the constructor being called.
+    private func visitCreation(_ node: SyntaxNode, steps: inout [WalkStep]) {
+        var children: [SyntaxNode] = []
         for child in node.children where child.isNamed {
             if child.byteRange == node.child(byFieldName: "type")?.byteRange, child.type == "type_identifier" {
                 emitConstructorOrType(child)
-                continue
+            } else {
+                children.append(child)
             }
-            if !walk(child) { return false }
         }
-        return true
+        appendVisits(children, to: &steps)
     }
 
-    private func walkFieldAccess(_ node: SyntaxNode) -> Bool {
+    private func visitFieldAccess(_ node: SyntaxNode, steps: inout [WalkStep]) {
         let object = node.child(byFieldName: "object")
         let field = node.child(byFieldName: "field")
-        var isStaticAccess = false
-        if let object {
-            if object.type == "identifier", lookup(object.text) == nil, isTypeLike(object.text) {
-                isStaticAccess = true
-                emitType(object)
-            } else if !walk(object) {
-                return false
+        var isStatic = false
+        if let object, object.type == "identifier", lookup(object.text) == nil, isTypeLike(object.text) {
+            isStatic = true
+            emitType(object)
+        } else if let object {
+            if let field {
+                let isFinal = field.text.allSatisfy { $0.isUppercase || $0.isNumber || $0 == "_" }
+                    && field.text.contains(where: \.isUppercase)
+                steps.append(.emitField(field, isStatic: false, isFinal: isFinal))
             }
+            steps.append(.visit(object))
+            return
         }
-        if let field {
-            if isStaticAccess, let object, enumEntries[object.text]?.contains(field.text) == true {
-                emit(field, .enumConstant)
-                return true
-            }
-            let isConstantName = field.text.allSatisfy { $0.isUppercase || $0.isNumber || $0 == "_" } && field.text.contains { $0.isUppercase }
-            emit(field, .field, isStatic: isStaticAccess, isFinal: isConstantName)
+        guard let field else { return }
+        if isStatic, let object, enumEntries[object.text]?.contains(field.text) == true {
+            emit(field, .enumConstant)
+            return
         }
-        return true
+        let isFinal = field.text.allSatisfy { $0.isUppercase || $0.isNumber || $0 == "_" }
+            && field.text.contains(where: \.isUppercase)
+        emit(field, .field, isStatic: isStatic, isFinal: isFinal)
     }
 
-    private func walkAnnotation(_ node: SyntaxNode) -> Bool {
+    private func visitAnnotation(_ node: SyntaxNode, steps: inout [WalkStep]) {
+        let name = node.child(byFieldName: "name")
+        var children: [SyntaxNode] = []
         for child in node.children where child.isNamed {
-            if child.byteRange == node.child(byFieldName: "name")?.byteRange {
-                if child.type == "identifier" { emitType(child, forcedKind: .annotationType) }
-                else { _ = walk(child) }
-                continue
+            if child.byteRange == name?.byteRange, child.type == "identifier" {
+                emitType(child, forcedKind: .annotationType)
+            } else {
+                children.append(child)
             }
-            if !walk(child) { return false }
         }
-        return true
+        appendVisits(children, to: &steps)
     }
 
+    private func appendVisits(_ nodes: [SyntaxNode], to steps: inout [WalkStep]) {
+        steps.append(contentsOf: nodes.reversed().map(WalkStep.visit))
+    }
     private func classify(typeName node: SyntaxNode) {
         let name = node.text
         if case .typeParameter? = lookup(name) {

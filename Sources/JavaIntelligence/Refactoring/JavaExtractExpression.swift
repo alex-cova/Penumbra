@@ -476,29 +476,30 @@ enum JavaExtractExpression {
     }
 
     private static func collectUsedLocalNames(
-        in node: SyntaxNode, range: Range<Int>, localNames: Set<String>, into used: inout Set<String>
+        in root: SyntaxNode, range: Range<Int>, localNames: Set<String>, into used: inout Set<String>
     ) {
-        guard node.byteRange.overlaps(range) || range.contains(node.byteRange.lowerBound) else { return }
-        if node.type == "identifier", node.byteRange.overlaps(range), !isDeclarationName(node) {
-            if let reference = JavaReferenceClassifier.classify(token: node) {
-                switch reference {
-                case .bareName where localNames.contains(node.text):
-                    used.insert(node.text)
-                default:
-                    break
+        var stack = [root]
+        while let node = stack.popLast() {
+            guard node.byteRange.overlaps(range) || range.contains(node.byteRange.lowerBound) else { continue }
+            if node.type == "identifier", node.byteRange.overlaps(range), !isDeclarationName(node) {
+                if let reference = JavaReferenceClassifier.classify(token: node) {
+                    switch reference {
+                    case .bareName where localNames.contains(node.text):
+                        used.insert(node.text)
+                    default:
+                        break
+                    }
                 }
             }
-        }
-        if node.type == "field_access", let object = node.child(byFieldName: "object"),
-           object.type == "identifier", object.byteRange.overlaps(range), localNames.contains(object.text) {
-            used.insert(object.text)
-        }
-        if node.type == "method_invocation", let object = node.child(byFieldName: "object"),
-           object.type == "identifier", object.byteRange.overlaps(range), localNames.contains(object.text) {
-            used.insert(object.text)
-        }
-        for child in node.children {
-            collectUsedLocalNames(in: child, range: range, localNames: localNames, into: &used)
+            if node.type == "field_access", let object = node.child(byFieldName: "object"),
+               object.type == "identifier", object.byteRange.overlaps(range), localNames.contains(object.text) {
+                used.insert(object.text)
+            }
+            if node.type == "method_invocation", let object = node.child(byFieldName: "object"),
+               object.type == "identifier", object.byteRange.overlaps(range), localNames.contains(object.text) {
+                used.insert(object.text)
+            }
+            stack.append(contentsOf: node.children.reversed())
         }
     }
 

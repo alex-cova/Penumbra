@@ -177,18 +177,18 @@ enum JavaInlineVariable {
         }
     }
 
-    private static func referencedNames(in node: SyntaxNode) -> Set<String> {
+    private static func referencedNames(in root: SyntaxNode) -> Set<String> {
         var names = Set<String>()
-        func visit(_ node: SyntaxNode) {
+        var stack = [root]
+        while let node = stack.popLast() {
             if node.type == "identifier" {
                 let parent = node.parent
                 let isMember = (parent?.type == "field_access" && parent?.child(byFieldName: "field")?.byteRange == node.byteRange)
                     || (parent?.type == "method_invocation" && parent?.child(byFieldName: "name")?.byteRange == node.byteRange)
                 if !isMember { names.insert(node.text) }
             }
-            for child in node.namedChildren { visit(child) }
+            stack.append(contentsOf: node.namedChildren.reversed())
         }
-        visit(node)
         return names
     }
 

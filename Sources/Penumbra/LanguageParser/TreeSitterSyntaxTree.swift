@@ -57,7 +57,7 @@ struct TreeSitterSyntaxTree: EditorIntelligence.SyntaxTree {
         var symbols: [EditorIntelligence.Symbol]? = []
         var imports: [String]? = []
         walk(
-            node: root,
+            root: root,
             symbols: &symbols,
             imports: &imports,
             documentID: documentID,
@@ -82,67 +82,65 @@ struct TreeSitterSyntaxTree: EditorIntelligence.SyntaxTree {
     /// module names (when `imports` is non-nil). Collectors stay optional so an imports-only or
     /// symbols-only pass never builds the discarded array.
     private static func walk(
-        node: TreeSitterNode,
+        root: TreeSitterNode,
         symbols: inout [EditorIntelligence.Symbol]?,
         imports: inout [String]?,
         documentID: EditorIntelligence.DocumentID,
         text: String,
         emitLegacyDeclarations: Bool
     ) {
-        // Prune error recovery before emitting or descending: nothing under an ERROR/MISSING node
-        // is trustworthy enough to index.
-        guard !node.isError, !node.isMissing else { return }
-        if let type = node.type {
-            switch type {
-            case "identifier" where symbols != nil:
-                let name = textForNode(node, in: text)
-                let range = makeRange(node)
-                symbols?.append(EditorIntelligence.Symbol(name: name, kind: .variable, documentID: documentID, range: range))
-            case "property_identifier" where symbols != nil:
-                let name = textForNode(node, in: text)
-                let range = makeRange(node)
-                symbols?.append(EditorIntelligence.Symbol(name: name, kind: .property, documentID: documentID, range: range))
-            case "type_identifier" where symbols != nil:
-                let name = textForNode(node, in: text)
-                let range = makeRange(node)
-                symbols?.append(EditorIntelligence.Symbol(name: name, kind: .type, documentID: documentID, range: range))
-            case "function_declaration", "method_definition":
-                if emitLegacyDeclarations, symbols != nil, let nameNode = findChildIdentifier(in: node) {
-                    let name = textForNode(nameNode, in: text)
-                    let range = makeRange(nameNode)
-                    symbols?.append(EditorIntelligence.Symbol(name: name, kind: .function, documentID: documentID, range: range))
-                }
-            case "class_declaration":
-                if emitLegacyDeclarations, symbols != nil, let nameNode = findChildIdentifier(in: node) {
-                    let name = textForNode(nameNode, in: text)
-                    let range = makeRange(nameNode)
+        // Pre-order, with an explicit stack: a long method chain nests one level per link, and extraction runs on
+        // threads with small stacks.
+        var stack = [root]
+        while let node = stack.popLast() {
+            // Prune error recovery before emitting or descending: nothing under an ERROR/MISSING node
+            // is trustworthy enough to index.
+            guard !node.isError, !node.isMissing else { continue }
+            if let type = node.type {
+                switch type {
+                case "identifier" where symbols != nil:
+                    let name = textForNode(node, in: text)
+                    let range = makeRange(node)
+                    symbols?.append(EditorIntelligence.Symbol(name: name, kind: .variable, documentID: documentID, range: range))
+                case "property_identifier" where symbols != nil:
+                    let name = textForNode(node, in: text)
+                    let range = makeRange(node)
+                    symbols?.append(EditorIntelligence.Symbol(name: name, kind: .property, documentID: documentID, range: range))
+                case "type_identifier" where symbols != nil:
+                    let name = textForNode(node, in: text)
+                    let range = makeRange(node)
                     symbols?.append(EditorIntelligence.Symbol(name: name, kind: .type, documentID: documentID, range: range))
-                }
-            case "import_statement" where imports != nil:
-                for index in 0 ..< node.childCount {
-                    guard let child = node.child(at: index),
-                          !child.isError, !child.isMissing,
-                          let childType = child.type, childType == "string" else { continue }
-                    var source = textForNode(child, in: text)
-                    if source.count >= 2 {
-                        source = String(source.dropFirst().dropLast())
+                case "function_declaration", "method_definition":
+                    if emitLegacyDeclarations, symbols != nil, let nameNode = findChildIdentifier(in: node) {
+                        let name = textForNode(nameNode, in: text)
+                        let range = makeRange(nameNode)
+                        symbols?.append(EditorIntelligence.Symbol(name: name, kind: .function, documentID: documentID, range: range))
                     }
-                    imports?.append(source)
+                case "class_declaration":
+                    if emitLegacyDeclarations, symbols != nil, let nameNode = findChildIdentifier(in: node) {
+                        let name = textForNode(nameNode, in: text)
+                        let range = makeRange(nameNode)
+                        symbols?.append(EditorIntelligence.Symbol(name: name, kind: .type, documentID: documentID, range: range))
+                    }
+                case "import_statement" where imports != nil:
+                    for index in 0 ..< node.childCount {
+                        guard let child = node.child(at: index),
+                              !child.isError, !child.isMissing,
+                              let childType = child.type, childType == "string" else { continue }
+                        var source = textForNode(child, in: text)
+                        if source.count >= 2 {
+                            source = String(source.dropFirst().dropLast())
+                        }
+                        imports?.append(source)
+                    }
+                default:
+                    break
                 }
-            default:
-                break
             }
-        }
-        for index in 0 ..< node.childCount {
-            if let child = node.child(at: index) {
-                walk(
-                    node: child,
-                    symbols: &symbols,
-                    imports: &imports,
-                    documentID: documentID,
-                    text: text,
-                    emitLegacyDeclarations: emitLegacyDeclarations
-                )
+            for index in (0 ..< node.childCount).reversed() {
+                if let child = node.child(at: index) {
+                    stack.append(child)
+                }
             }
         }
     }
@@ -244,7 +242,7 @@ struct TreeSitterSyntaxTree: EditorIntelligence.SyntaxTree {
         var imports: [String]? = []
         // DocumentID is unused on the imports-only path; the value never escapes.
         walk(
-            node: root,
+            root: root,
             symbols: &symbols,
             imports: &imports,
             documentID: EditorIntelligence.DocumentID(),

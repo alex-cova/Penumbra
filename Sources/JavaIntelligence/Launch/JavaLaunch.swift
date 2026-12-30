@@ -85,16 +85,17 @@ public enum JavaMainMethod {
     ]
 
     private static func collectMains(
-        in node: SyntaxNode, packageName: String, fileName: String?, into result: inout [Candidate]
+        in root: SyntaxNode, packageName: String, fileName: String?, into result: inout [Candidate]
     ) {
-        if node.type == "method_declaration" {
-            if let candidate = candidate(node, packageName: packageName, fileName: fileName) {
-                result.append(candidate)
+        var stack = [root]
+        while let node = stack.popLast() {
+            if node.type == "method_declaration" {
+                if let candidate = candidate(node, packageName: packageName, fileName: fileName) {
+                    result.append(candidate)
+                }
+                continue
             }
-            return
-        }
-        for child in node.namedChildren {
-            collectMains(in: child, packageName: packageName, fileName: fileName, into: &result)
+            stack.append(contentsOf: node.namedChildren.reversed())
         }
     }
 
