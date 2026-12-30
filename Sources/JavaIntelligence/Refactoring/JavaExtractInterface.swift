@@ -184,11 +184,10 @@ enum JavaExtractInterface {
         }
 
         if request.useInterface, let interfaceStub {
-            let selected = chosen.map { ($0.name, $0.arity) }
             let context = JavaUseInterface.Context(
                 classQualifiedName: loaded.stub.qualifiedName, classSimpleName: loaded.stub.simpleName,
                 interfaceName: request.interfaceName, interfaceQualifiedName: interfaceQualified, interfaceStub: interfaceStub,
-                selectedCalls: Set(selected.map { "\($0.0)/\($0.1)" }),
+                selectedSignatures: Set(chosen.map(\.id)),
                 classMethodNames: Dictionary(grouping: all, by: \.name).mapValues { Set($0.map(\.arity)) },
                 extractedDeclarations: Set(chosen.map(\.node.startByte)), classFile: loaded.url
             )

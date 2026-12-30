@@ -16,8 +16,8 @@ enum JavaUseInterface {
         let interfaceName: String
         let interfaceQualifiedName: String
         let interfaceStub: JavaClassStub
-        /// `name/arity` of each method in the interface.
-        let selectedCalls: Set<String>
+        /// `name(keys)` of each method in the interface.
+        let selectedSignatures: Set<String>
         /// Every method the class declares, `name` to its arities, whether or not it is in the interface.
         let classMethodNames: [String: Set<Int>]
         /// Start bytes (in the class's file) of the declarations that became interface methods.
@@ -42,8 +42,9 @@ enum JavaUseInterface {
     }
 
     /// Methods every type has, callable through any interface.
-    private static let objectCalls: Set<String> = [
-        "toString/0", "hashCode/0", "equals/1", "getClass/0", "notify/0", "notifyAll/0", "wait/0", "wait/1", "wait/2"
+    private static let objectSignatures: Set<String> = [
+        "toString()", "hashCode()", "equals(Object)", "getClass()", "notify()", "notifyAll()", "wait()", "wait(long)",
+        "wait(long,int)"
     ]
 
     static func entries(
@@ -153,6 +154,33 @@ enum JavaUseInterface {
         return true
     }
 
+    /// Whether the method the call runs on the class is also what it would run through the interface: one of the
+    /// interface's, or one of `Object`'s. Overloads are told apart by the resolved declaration, not the name.
+    private static func callsInterfaceMethod(
+        _ name: SyntaxNode, context: Context, file: URL, text: String, environment: JavaReferenceEnvironment
+    ) async -> Bool {
+        let offset = JavaNavigationText.utf16Offset(forByte: name.startByte, in: text)
+        let resolved = await JavaSymbolIdentity.symbolIDs(at: offset, in: text, url: file, environment: environment)
+        guard !resolved.isEmpty else {
+            // `Object`'s methods resolve to nothing when the JDK isn't indexed.
+            let count = name.parent.map(JavaSyntaxLists.argumentCount(of:)) ?? 0
+            return objectSignatures.contains { $0.hasPrefix("\(name.text)(") && arity(of: $0) == count }
+        }
+        return resolved.allSatisfy { candidate in
+            guard case let .method(declaringClass, methodName, keys) = candidate.id else {
+                return false
+            }
+            let signature = "\(methodName)(\(keys.joined(separator: ",")))"
+            return objectSignatures.contains(signature)
+                || (declaringClass == context.classQualifiedName && context.selectedSignatures.contains(signature))
+        }
+    }
+
+    private static func arity(of signature: String) -> Int {
+        let parameters = signature.drop { $0 != "(" }.dropFirst().dropLast()
+        return parameters.isEmpty ? 0 : parameters.split(separator: ",").count
+    }
+
     private static func hasOverride(_ method: SyntaxNode) -> Bool {
         (method.firstNamedChild(ofType: "modifiers")?.children ?? []).contains {
             ($0.type == "marker_annotation" || $0.type == "annotation") && $0.text.trimmingCharacters(in: .whitespaces) == "@Override"
@@ -176,13 +204,16 @@ enum JavaUseInterface {
         for usage in usages where usage.kind != .declaration {
             guard usage.confidence == .exact else { return false }
             let node = tree.node(atByteOffset: usage.byteRange.lowerBound)
-            guard node.byteRange == usage.byteRange, isSafeUse(node, context: context) else { return false }
+            guard node.byteRange == usage.byteRange,
+                  await isSafeUse(node, context: context, file: file, text: text, environment: environment) else { return false }
         }
         return true
     }
 
     /// Whether the variable named by `node` is used in a way an interface-typed variable allows.
-    private static func isSafeUse(_ node: SyntaxNode, context: Context) -> Bool {
+    private static func isSafeUse(
+        _ node: SyntaxNode, context: Context, file: URL, text: String, environment: JavaReferenceEnvironment
+    ) async -> Bool {
         var expression = node
         if let parent = node.parent, parent.type == "field_access", parent.child(byFieldName: "field")?.byteRange == node.byteRange {
             expression = parent
@@ -191,9 +222,8 @@ enum JavaUseInterface {
         switch parent.type {
         case "method_invocation":
             guard parent.child(byFieldName: "object")?.byteRange == expression.byteRange,
-                  let name = parent.child(byFieldName: "name")?.text else { return false }
-            let call = "\(name)/\(JavaSyntaxLists.argumentCount(of: parent))"
-            return context.selectedCalls.contains(call) || objectCalls.contains(call)
+                  let name = parent.child(byFieldName: "name") else { return false }
+            return await callsInterfaceMethod(name, context: context, file: file, text: text, environment: environment)
         case "assignment_expression":
             return parent.child(byFieldName: "left")?.byteRange == expression.byteRange
         case "binary_expression":
@@ -205,7 +235,9 @@ enum JavaUseInterface {
             guard parent.namedChild(at: 0)?.byteRange == expression.byteRange, parent.namedChildCount > 1,
                   let name = parent.namedChildren.last?.text, let arities = context.classMethodNames[name], !arities.isEmpty
             else { return false }
-            return arities.allSatisfy { context.selectedCalls.contains("\(name)/\($0)") }
+            return arities.allSatisfy { arity in
+                context.selectedSignatures.contains { $0.hasPrefix("\(name)(") && Self.arity(of: $0) == arity }
+            }
         default:
             return false
         }

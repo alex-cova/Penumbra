@@ -17,37 +17,11 @@ extension JavaRenameProvider {
         if members.isEmpty {
             return RenamePlan(blockingError: "\(name) could not be found in the project index.")
         }
-        var declaringFiles: [URL] = []
-        for member in members {
-            guard case .source(let file, _)? = member.origin else {
-                let message = member.declaringClass == declaringClass
-                    ? "\(name) is declared in a library and cannot be renamed."
-                    : "\(name) overrides a library method (\(member.declaringClass)): cannot rename."
-                return RenamePlan(blockingError: message)
-            }
-            if isReadOnly(file) {
-                let message = member.declaringClass == declaringClass
-                    ? "\(name) is declared in generated code and cannot be renamed."
-                    : "\(name) overrides a method in generated code (\(member.declaringClass)): cannot rename."
-                return RenamePlan(blockingError: message)
-            }
-            declaringFiles.append(file.standardizedFileURL)
+        if let problem = unchangeable(members, name: name, declaringClass: declaringClass) {
+            return RenamePlan(blockingError: problem)
         }
-
-        var plan = RenamePlan()
-        // Same signature already present in a family class or its hierarchy.
-        var conflictClasses = Set<String>()
-        for member in members {
-            conflictClasses.formUnion(await JavaMemberLookup.supertypeClosure(of: member.declaringClass, index: index))
-            conflictClasses.insert(member.declaringClass)
-        }
-        for cls in conflictClasses.sorted() {
-            guard let stub = await index.classStub(qualifiedName: cls) else { continue }
-            if stub.methods.contains(where: { !$0.isConstructor && $0.name == newName && JavaTypeKeys.keys(of: $0) == keys }) {
-                plan.warnings.append("\(cls) already declares \(newName)(\(keys.joined(separator: ", "))).")
-                break
-            }
-        }
+        let declaringFiles = members.compactMap(Self.sourceFile)
+        var plan = RenamePlan(warnings: await duplicateWarnings(members, newName: newName, keys: keys))
 
         var targets = [id]
         for member in members {
@@ -57,13 +31,63 @@ extension JavaRenameProvider {
             if !targets.contains(memberID) { targets.append(memberID) }
         }
         let isStatic = members.contains { $0.method.modifiers.contains(.staticFlag) }
-        plan.entries = await collectEntries(
+        let implementations = JavaImplementationSites(environment: environment, candidates: candidates, roots: roots)
+        let overrides = await implementations.overrides(of: members, name: name)
+        let found = await collectEntries(
             targets, oldName: name, newName: newName, declaringFiles: declaringFiles,
             staticImportOwners: isStatic ? members.map(\.declaringClass) : [],
-            context: context, environment: environment
+            anonymous: overrides, context: context, environment: environment
+        )
+        plan.entries = found.entries
+        plan.blockingError = await methodConflict(
+            members, oldName: name, newName: newName, usages: found.usages, environment: environment
         )
         finish(&plan)
         return plan
+    }
+
+    /// Why a member of the family can't be edited.
+    private func unchangeable(_ members: [JavaMethodFamilyMember], name: String, declaringClass: String) -> String? {
+        for member in members {
+            let isOwn = member.declaringClass == declaringClass
+            guard let file = Self.sourceFile(member) else {
+                return isOwn
+                    ? "\(name) is declared in a library and cannot be renamed."
+                    : "\(name) overrides a library method (\(member.declaringClass)): cannot rename."
+            }
+            if isReadOnly(file) {
+                return isOwn
+                    ? "\(name) is declared in generated code and cannot be renamed."
+                    : "\(name) overrides a method in generated code (\(member.declaringClass)): cannot rename."
+            }
+        }
+        return nil
+    }
+
+    private static func sourceFile(_ member: JavaMethodFamilyMember) -> URL? {
+        guard case .source(let file, _)? = member.origin else {
+            return nil
+        }
+        return file.standardizedFileURL
+    }
+
+    /// The same signature already declared in a family class or above it: the rename won't compile.
+    private func duplicateWarnings(_ members: [JavaMethodFamilyMember], newName: String, keys: [String]) async -> [String] {
+        var classes = Set<String>()
+        for member in members {
+            classes.formUnion(await JavaMemberLookup.supertypeClosure(of: member.declaringClass, index: index))
+            classes.insert(member.declaringClass)
+        }
+        for cls in classes.sorted() {
+            let stub = await index.classStub(qualifiedName: cls)
+            let declares = stub?.methods.contains { method in
+                !method.isConstructor && method.name == newName && JavaTypeKeys.keys(of: method) == keys
+            }
+            if declares == true {
+                return ["\(cls) already declares \(newName)(\(keys.joined(separator: ", ")))."]
+            }
+        }
+        return []
     }
 
     // MARK: - Fields
@@ -82,45 +106,21 @@ extension JavaRenameProvider {
         if isReadOnly(file) {
             return RenamePlan(blockingError: "\(name) is declared in generated code and cannot be renamed.")
         }
-        var plan = RenamePlan()
-        let hierarchy = await JavaMemberLookup.supertypeClosure(of: declaringClass, index: index)
-        for cls in [declaringClass] + hierarchy.sorted().filter({ $0 != declaringClass }) {
-            guard let candidate = await index.classStub(qualifiedName: cls) else { continue }
-            if candidate.fields.contains(where: { $0.name == newName }) {
-                plan.warnings.append("\(cls) already has a field named \(newName).")
-                break
-            }
-        }
-        // Getters and setters keep their names; tell the user they exist.
-        let capitalized = name.prefix(1).uppercased() + name.dropFirst()
-        let accessors = ["get", "set", "is"].map { $0 + capitalized }
-        let present = Set(stub.methods.filter { accessors.contains($0.name) }.map(\.name))
-        if !present.isEmpty {
-            plan.warnings.append("\(present.sorted().joined(separator: ", ")) is not renamed with the field.")
-        }
-
-        var targets = [id]
-        var declaringFiles = [file.standardizedFileURL]
+        var plan = RenamePlan(warnings: await fieldNameWarnings(name, of: stub, newName: newName))
+        var accessor = ComponentAccessor()
         if stub.kind == .recordKind {
-            // A record component also names its accessor: `x()` follows the component. An explicit
-            // accessor joins the search through its family; the implicit one is searched by ID.
-            let accessor = JavaSymbolID.method(declaringClass: declaringClass, name: name, parameterKeys: [])
-            let members = await scoped(environment, context) { await JavaMethodFamily.members(of: accessor, index: index) }
-            for member in members {
-                guard case .source(let f, _)? = member.origin else {
-                    return RenamePlan(blockingError: "\(name)() implements a library method: cannot rename the record component.")
-                }
-                declaringFiles.append(f.standardizedFileURL)
-                targets.append(.method(
-                    declaringClass: member.declaringClass, name: name, parameterKeys: JavaTypeKeys.keys(of: member.method)
-                ))
+            accessor = await componentAccessor(name, of: stub, context: context, environment: environment)
+            if let problem = accessor.problem {
+                return RenamePlan(blockingError: problem)
             }
-            if members.isEmpty { targets.append(accessor) }
         }
-        plan.entries = await collectEntries(
+        let targets = [id] + accessor.targets
+        let declaringFiles = [file.standardizedFileURL] + accessor.files
+        let found = await collectEntries(
             targets, oldName: name, newName: newName, declaringFiles: declaringFiles,
-            staticImportOwners: [declaringClass], context: context, environment: environment
+            staticImportOwners: [declaringClass], anonymous: [], context: context, environment: environment
         )
+        plan.entries = found.entries
         if await Self.fieldDescription(declaringClass: declaringClass, name: name, index: index) == "enum constant" {
             plan.entries = await addSwitchLabelEntries(
                 plan.entries, owner: stub, oldName: name, newName: newName, context: context, environment: environment
@@ -131,9 +131,81 @@ extension JavaRenameProvider {
                 plan.entries, record: stub, oldName: name, newName: newName, environment: environment
             )
         }
-        plan.warnings += await shadowWarnings(for: plan.entries, newName: newName, environment: environment)
+        let field = stub.fields.first { $0.name == name }
+        await guardFieldMeaning(
+            &plan, field: JavaFieldRenameCapture.Field(
+                owner: stub, name: name, isStatic: field?.modifiers.contains(.staticFlag) ?? false,
+                isPrivate: field?.modifiers.contains(.privateFlag) ?? false
+            ),
+            newName: newName, environment: environment
+        )
+        if plan.blockingError == nil, !accessor.members.isEmpty {
+            plan.blockingError = await methodConflict(
+                accessor.members, oldName: name, newName: newName, usages: found.usages, environment: environment
+            )
+        }
         finish(&plan)
         return plan
+    }
+
+    /// The clashes a field rename only warns about: they don't compile, or keep their old names.
+    private func fieldNameWarnings(_ name: String, of stub: JavaClassStub, newName: String) async -> [String] {
+        var warnings: [String] = []
+        let hierarchy = await JavaMemberLookup.supertypeClosure(of: stub.qualifiedName, index: index)
+        for cls in [stub.qualifiedName] + hierarchy.sorted().filter({ $0 != stub.qualifiedName }) {
+            let candidate = await index.classStub(qualifiedName: cls)
+            if candidate?.fields.contains(where: { $0.name == newName }) == true {
+                warnings.append("\(cls) already has a field named \(newName).")
+                break
+            }
+        }
+        // Getters and setters keep their names; tell the user they exist.
+        let capitalized = name.prefix(1).uppercased() + name.dropFirst()
+        let accessors = ["get", "set", "is"].map { $0 + capitalized }
+        let present = Set(stub.methods.filter { accessors.contains($0.name) }.map(\.name))
+        if !present.isEmpty {
+            warnings.append("\(present.sorted().joined(separator: ", ")) is not renamed with the field.")
+        }
+        return warnings
+    }
+
+    /// A record component also names its accessor: `x()` follows the component.
+    private struct ComponentAccessor {
+        var targets: [JavaSymbolID] = []
+        var files: [URL] = []
+        var members: [JavaMethodFamilyMember] = []
+        var problem: String?
+    }
+
+    /// An explicit accessor joins the search through its family; the implicit one is searched by ID.
+    private func componentAccessor(
+        _ name: String, of record: JavaClassStub, context: NavigationContext, environment: JavaReferenceEnvironment
+    ) async -> ComponentAccessor {
+        let accessor = JavaSymbolID.method(declaringClass: record.qualifiedName, name: name, parameterKeys: [])
+        let index = self.index
+        let members = await scoped(environment, context) { await JavaMethodFamily.members(of: accessor, index: index) }
+        var result = ComponentAccessor()
+        for member in members {
+            guard case .source(let file, _)? = member.origin else {
+                result.problem = "\(name)() implements a library method: cannot rename the record component."
+                return result
+            }
+            result.files.append(file.standardizedFileURL)
+            result.targets.append(.method(
+                declaringClass: member.declaringClass, name: name, parameterKeys: JavaTypeKeys.keys(of: member.method)
+            ))
+        }
+        if members.isEmpty {
+            result.targets.append(accessor)
+        }
+        result.members = members.isEmpty ? [Self.implicitAccessor(name, of: record)] : members
+        return result
+    }
+
+    /// The accessor a record declares for a component without writing it.
+    private static func implicitAccessor(_ name: String, of record: JavaClassStub) -> JavaMethodFamilyMember {
+        let method = JavaMethodStub(name: name, parameters: [], returnType: .void, modifiers: .publicFlag)
+        return JavaMethodFamilyMember(declaringClass: record.qualifiedName, method: method, origin: record.origin)
     }
 
     static func fieldDescription(declaringClass: String, name: String, index: JavaIndex) async -> String {
@@ -182,12 +254,12 @@ extension JavaRenameProvider {
     /// Usages of every target (declarations included) plus static imports, deduped and sorted.
     private func collectEntries(
         _ targets: [JavaSymbolID], oldName: String, newName: String, declaringFiles: [URL], staticImportOwners: [String],
-        context: NavigationContext, environment: JavaReferenceEnvironment
-    ) async -> [RenamePlanEntry] {
+        anonymous: [JavaUsage], context: NavigationContext, environment: JavaReferenceEnvironment
+    ) async -> (entries: [RenamePlanEntry], usages: [JavaUsage]) {
         let documentURL = context.document.url?.standardizedFileURL
         let extra = declaringFiles + [documentURL].compactMap { $0 }
         let searchRoots = roots.isEmpty ? extra : roots
-        var usages: [JavaUsage] = []
+        var usages = anonymous
         var seenFiles = Set<String>()
         for target in targets {
             let found = await JavaUsageSearch.collect(
@@ -223,7 +295,7 @@ extension JavaRenameProvider {
                 }
             }
         }
-        return Self.sorted(entries)
+        return (Self.sorted(entries), usages)
     }
 
     /// The member name inside `import static pkg.Owner.member;` (wildcard imports need no edit).
@@ -313,47 +385,5 @@ extension JavaRenameProvider {
             result.append(entry(for: usage, url: file, newName: newName, readOnly: isReadOnly(file)))
         }
         return Self.sorted(result)
-    }
-
-    /// A local or parameter already called `newName` in the method around an unqualified use of the
-    /// renamed field would capture it.
-    private func shadowWarnings(
-        for entries: [RenamePlanEntry], newName: String, environment: JavaReferenceEnvironment
-    ) async -> [String] {
-        var warnings: [String] = []
-        let byFile = Dictionary(grouping: entries.filter { !$0.isReadOnly }, by: { $0.url.standardizedFileURL })
-        let scopes: Set<String> = ["method_declaration", "constructor_declaration", "compact_constructor_declaration", "lambda_expression"]
-        for file in byFile.keys.sorted(by: { $0.path < $1.path }) {
-            guard let text = await environment.text(of: file),
-                  let tree = JavaSyntaxParser().parse(text) else { continue }
-            for entry in byFile[file] ?? [] {
-                let byte = JavaNavigationText.utf8ByteOffset(forUTF16Offset: entry.range.start.utf16Offset, in: text)
-                let leaf = tree.node(atByteOffset: byte)
-                guard leaf.type == "identifier", let parent = leaf.parent else { continue }
-                switch parent.type {
-                case "field_access":
-                    if parent.child(byFieldName: "field")?.byteRange == leaf.byteRange { continue }
-                case "method_invocation", "method_reference", "variable_declarator", "formal_parameter", "record_declaration":
-                    continue
-                default: break
-                }
-                var scope: SyntaxNode? = leaf
-                while let current = scope, !scopes.contains(current.type) { scope = current.parent }
-                if let scope, Self.declaresLocal(named: newName, in: scope) {
-                    warnings.append("A local variable or parameter named \(newName) in \(file.lastPathComponent) would shadow the renamed field.")
-                    break
-                }
-            }
-        }
-        return warnings
-    }
-
-    private static func declaresLocal(named name: String, in node: SyntaxNode) -> Bool {
-        switch node.type {
-        case "formal_parameter", "spread_parameter", "catch_formal_parameter", "variable_declarator", "resource":
-            if node.child(byFieldName: "name")?.text == name { return true }
-        default: break
-        }
-        return node.namedChildren.contains { declaresLocal(named: name, in: $0) }
     }
 }

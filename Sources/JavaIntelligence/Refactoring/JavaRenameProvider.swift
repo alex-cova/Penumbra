@@ -77,7 +77,7 @@ public actor JavaRenameProvider: RenameProviding {
         let environment = makeEnvironment(for: context)
         switch id {
         case .local:
-            return localPlan(id, source: source, url: context.document.url, newName: newName)
+            return await localPlan(id, source: source, url: context.document.url, newName: newName, environment: environment)
         case .type(let qualifiedName):
             return await typePlan(qualifiedName, newName: newName, context: context, environment: environment)
         case .method:
@@ -130,9 +130,15 @@ public actor JavaRenameProvider: RenameProviding {
 
     // MARK: - Locals
 
-    private func localPlan(_ id: JavaSymbolID, source: String, url: URL?, newName: String) -> RenamePlan {
-        guard case .local(let file, _) = id else { return RenamePlan() }
+    private func localPlan(
+        _ id: JavaSymbolID, source: String, url: URL?, newName: String, environment: JavaReferenceEnvironment
+    ) async -> RenamePlan {
+        guard case let .local(file, declaration) = id else { return RenamePlan() }
         let target = url ?? file
+        let capture = JavaRenameCapture(environment: environment, newName: newName)
+        if let problem = await capture.localProblem(declaration: declaration, source: source, url: target) {
+            return RenamePlan(blockingError: problem)
+        }
         let usages = JavaLocalUsages.usages(of: id, in: source)
         return RenamePlan(entries: usages.map { entry(for: $0, url: target, newName: newName, readOnly: false) })
     }

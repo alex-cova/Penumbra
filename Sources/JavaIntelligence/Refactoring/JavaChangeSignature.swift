@@ -166,6 +166,9 @@ enum JavaChangeSignature {
             declarations.append(declaration)
         }
         let primaryParameters = parameterList(of: declarations[0])
+        let project = Project(environment: environment, candidates: candidates, roots: roots)
+        let overrides = isConstructor ? [] : await overridingDeclarations(of: members, name: oldName, project: project)
+        declarations += overrides.compactMap(\.declaration)
 
         // The list the method should have afterwards.
         var newParameters: [JavaSignatureParameter]
@@ -192,6 +195,11 @@ enum JavaChangeSignature {
             }
         }
         if let problem = JavaSignatureChange.problem(in: newParameters, oldCount: primaryParameters.count) {
+            return blocked(problem)
+        }
+        if let problem = await captureProblem(
+            in: declarations, parameters: newParameters, primaryNames: primaryParameters.map(\.name), index: index
+        ) {
             return blocked(problem)
         }
         let listUnchanged = newParameters.count == primaryParameters.count && newParameters.enumerated().allSatisfy { position, parameter in
@@ -248,7 +256,18 @@ enum JavaChangeSignature {
         let usages = await collectUsages(
             targets, declaringFiles: declaringFiles, documentURL: url,
             candidates: candidates, roots: roots, environment: environment
+        ) + overrides.compactMap(\.usage)
+        let change = Change(
+            members: members, parameters: newParameters, oldTypes: primaryParameters.map(\.type), oldName: oldName,
+            newName: request.newName, usages: usages, isConstructor: isConstructor, keepsDelegate: request.keepsDelegate
         )
+        if rename || newKeys != keys, let problem = await dispatchProblem(change, project: project) {
+            return blocked(problem)
+        }
+        let lambdas = isConstructor ? LambdaOutcome() : await lambdaEdits(change, declarations: declarations, project: project)
+        if let problem = lambdas.problem {
+            return blocked(problem)
+        }
 
         var entries: [WorkspaceEditPlanEntry] = []
         var seen = Set<String>()
@@ -257,11 +276,14 @@ enum JavaChangeSignature {
             guard seen.insert(key).inserted else { return }
             entries.append(entry)
         }
+        lambdas.entries.forEach(append)
 
         // Declarations: one per family member.
         let delegateRoots = request.keepsDelegate ? await familyRoots(members, index: index) : []
         var stillUsed: [String] = []
-        for (declaration, member) in zip(declarations, members) {
+        for (position, declaration) in declarations.enumerated() {
+            let member = position < members.count ? members[position] : nil
+            let isInterfaceMember = member.map { interfaceClasses.contains($0.declaringClass) } ?? false
             let own = JavaSyntaxLists.parameters(declaration.list)
             guard own.count == primaryParameters.count else {
                 plan.warnings.append("\(declaration.url.lastPathComponent): \(oldName) has a different number of parameters, left unchanged.")
@@ -312,17 +334,17 @@ enum JavaChangeSignature {
                     source: declaration.text, description: "update declaration", ambiguous: false, readOnly: false
                 ))
             }
-            if delegateRoots.contains(member.declaringClass) {
+            if let member, delegateRoots.contains(member.declaringClass) {
                 let text = delegateText(
                     for: declaration, oldName: oldName, newName: request.newName, newParameters: newParameters,
-                    request: request, isInterfaceMember: interfaceClasses.contains(member.declaringClass))
+                    request: request, isInterfaceMember: isInterfaceMember)
                 let end = declaration.node.endByte
                 append(entry(
                     url: declaration.url, byteRange: end..<end, oldText: "", newText: "\n\n" + indentOf(declaration) + text,
                     source: declaration.text, description: "keep old method as a delegate", ambiguous: false, readOnly: false
                 ))
             }
-            for edit in headerEdits(for: declaration, request: request, isInterfaceMember: interfaceClasses.contains(member.declaringClass)) {
+            for edit in headerEdits(for: declaration, request: request, isInterfaceMember: isInterfaceMember) {
                 append(entry(
                     url: declaration.url, byteRange: edit.range, oldText: edit.oldText, newText: edit.newText,
                     source: declaration.text, description: edit.description, ambiguous: false, readOnly: false
@@ -707,7 +729,7 @@ enum JavaChangeSignature {
         JavaSyntaxLists.parameters(declaration.list).map { (nameNode(of: $0)?.text ?? "", typeText(of: $0)) }
     }
 
-    private static func nameNode(of parameter: SyntaxNode) -> SyntaxNode? {
+    static func nameNode(of parameter: SyntaxNode) -> SyntaxNode? {
         parameter.child(byFieldName: "name")
             ?? parameter.firstNamedChild(ofType: "variable_declarator")?.child(byFieldName: "name")
     }

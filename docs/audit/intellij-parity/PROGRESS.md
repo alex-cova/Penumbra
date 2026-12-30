@@ -10,7 +10,7 @@ Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have no
 | 4 | Encapsulate Field and Inline Method | Done |
 | 5 | Inline Variable and the extract refactorings | Done |
 | 6 | Move Class, Safe Delete, Optimize Imports | Done, except REF-024 (auto-import can still collapse into `p.*`) |
-| 7 | Rename and Change Signature conflicts | Not started |
+| 7 | Rename and Change Signature conflicts | Done. Renames that would change what runs or what a name means are refused or qualified |
 | 8 | False-error sweep | Not started |
 | 9 | Analysis server with annotation processors | Done; the editor does not use `analyzed` until Task 11 |
 | 10 to 25 | Diagnostics inputs, error ownership, Lombok, grammar, warnings, completion, navigation, missing refactorings, debugging, Spring, other tools, editor, macOS, journeys, report | Not started |

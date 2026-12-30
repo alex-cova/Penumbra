@@ -327,6 +327,42 @@ final class JavaExtractInterfaceTests: XCTestCase {
         XCTAssertTrue(user.contains("void run(IService s)"), user)
     }
 
+    /// Retyping a variable to the interface must not switch the overload a call runs.
+    func testAVariableWhoseOtherOverloadIsCalledKeepsItsType() async throws {
+        // Telling the overloads apart needs `Object` and `String`.
+        fixture.indexesJDK = true
+        try add("p/Printer.java", """
+        package p;
+
+        public class €Printer {
+            public void print(Object value) {
+                System.out.println("object");
+            }
+
+            public void print(String value) {
+                System.out.println("string");
+            }
+        }
+        """)
+        try add("p/Main.java", """
+        package p;
+
+        public class Main {
+            public static void main(String[] args) {
+                Printer printer = new Printer();
+                printer.print("x");
+                Printer other = new Printer();
+                other.print(new Object());
+            }
+        }
+        """)
+        let plan = try await planExtract(file: "p/Printer.java", name: "Printing", members: ["print(Object)"], use: true)
+        let files = try assertBehaviorPreserved(plan, fixture: fixture)
+        let main = try XCTUnwrap(files["p/Main.java"])
+        XCTAssertTrue(main.contains("Printer printer = new Printer();"), main)
+        XCTAssertTrue(main.contains("Printing other = new Printer();"), main)
+    }
+
     func testUseInterfaceOffLeavesEveryUseAlone() async throws {
         try add("p/Service.java", service)
         try add("p/User.java", "package p;\nclass User {\n    void run(Service s) { s.start(); }\n}")
