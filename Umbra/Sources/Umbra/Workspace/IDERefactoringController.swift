@@ -125,12 +125,16 @@ final class IDERefactoringController {
 
     // MARK: - Preview
 
+    /// - Parameter requiresUnchangedFiles: apply nothing when a file changed while the preview was open.
+    ///   Replace in Files turns it off: it applies the matches that are still there itself.
     func presentPreview(
         _ plan: WorkspaceEditPlan,
         style: IDEWorkspaceEditPreviewStyle = .singleLine,
+        requiresUnchangedFiles: Bool = true,
         apply: @escaping (WorkspaceEdit) async -> WorkspaceEditApplyResult
     ) {
-        preview = IDEWorkspaceEditPreviewModel(plan: plan, style: style) { [weak self] edit in
+        let read: (URL) -> String? = { [weak self] url in self?.currentText(of: url) }
+        preview = IDEWorkspaceEditPreviewModel(plan: plan, style: style, currentText: requiresUnchangedFiles ? read : nil) { [weak self] edit in
             let result = await apply(edit)
             self?.refreshAfterEdit(result)
             return result

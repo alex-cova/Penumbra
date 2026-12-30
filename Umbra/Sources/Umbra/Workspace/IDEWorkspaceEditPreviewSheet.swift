@@ -19,17 +19,33 @@ final class IDEWorkspaceEditPreviewModel: Identifiable {
     var selection: Set<WorkspaceEditPlanEntry.ID>
     private(set) var isApplying = false
     private(set) var errorSummary: String?
+    /// A failed apply that couldn't put every file back: applying again would repeat the part that stayed.
+    private(set) var leftFilesChanged = false
     private let applyHandler: (WorkspaceEdit) async -> WorkspaceEditApplyResult
+    private let currentText: (URL) -> String?
+    /// The files as they were when the preview opened. Empty when the caller checks staleness itself.
+    private let openedTexts: [URL: Int]
 
+    /// - Parameter currentText: reads a file as the editor or disk has it now. When given, nothing is applied
+    ///   if a file the plan edits changed while the preview was open.
     init(
         plan: WorkspaceEditPlan,
         style: IDEWorkspaceEditPreviewStyle = .singleLine,
+        currentText: ((URL) -> String?)? = nil,
         apply: @escaping (WorkspaceEdit) async -> WorkspaceEditApplyResult
     ) {
         self.plan = plan
         self.style = style
         self.selection = Set(plan.entries.filter(\.isSelectedByDefault).map(\.id))
         self.applyHandler = apply
+        self.currentText = currentText ?? { _ in nil }
+        var texts: [URL: Int] = [:]
+        if let currentText {
+            for url in Set(plan.entries.map(\.url)) {
+                texts[url] = currentText(url)?.hashValue
+            }
+        }
+        openedTexts = texts
     }
 
     var groups: [(url: URL, entries: [WorkspaceEditPlanEntry])] {
@@ -39,7 +55,8 @@ final class IDEWorkspaceEditPreviewModel: Identifiable {
     }
 
     var canApply: Bool {
-        !isApplying && (!selection.isEmpty || !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty || !plan.fileCreations.isEmpty)
+        !isApplying && !leftFilesChanged
+            && (!selection.isEmpty || !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty || !plan.fileCreations.isEmpty)
     }
 
     func toggle(_ entry: WorkspaceEditPlanEntry) {
@@ -52,10 +69,16 @@ final class IDEWorkspaceEditPreviewModel: Identifiable {
     }
 
     func apply() async -> Bool {
-        isApplying = true
         errorSummary = nil
+        let changed = openedTexts.keys.filter { currentText($0)?.hashValue != openedTexts[$0] }
+        if let file = changed.min(by: { $0.path < $1.path }) {
+            errorSummary = "\(file.lastPathComponent) changed after this preview was made, so nothing was applied. Run it again."
+            return false
+        }
+        isApplying = true
         let result = await applyHandler(plan.workspaceEdit(including: selection))
         isApplying = false
+        leftFilesChanged = !result.appliedFiles.isEmpty || !result.renamedFiles.isEmpty || !result.deletedFiles.isEmpty
         guard !result.isSuccess else { return true }
         errorSummary = result.failures
             .sorted { $0.key.path < $1.key.path }

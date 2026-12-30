@@ -7,7 +7,25 @@ import Foundation
 /// Edits inside one file address the *original* text of that file and must not overlap; hosts
 /// apply them from the end of the file to the start (see ``orderedEdits(for:)``).
 public struct WorkspaceEdit: Sendable {
+    /// Text a file must still hold for its edits to be right: what the plan replaced, where it was.
+    public struct Precondition: Hashable, Sendable {
+        public let range: TextRange
+        public let expected: String
+        /// The whole line the range starts on, when the plan knows it. The replaced text alone can't tell
+        /// `id` from the start of `identifier`.
+        public let line: String?
+
+        public init(range: TextRange, expected: String, line: String? = nil) {
+            self.range = range
+            self.expected = expected
+            self.line = line
+        }
+    }
+
     public var changes: [URL: [TextEdit]]
+    /// Checked by the host before anything changes, keyed like `changes`. A file that no longer matches means
+    /// the edit was planned from other text.
+    public var preconditions: [URL: [Precondition]]
     /// File renames to perform after the text edits, in order. Edits address the old URLs.
     public var fileRenames: [(from: URL, to: URL)]
     /// Files to create before anything else, with their contents. A host refuses one that exists.
@@ -25,8 +43,10 @@ public struct WorkspaceEdit: Sendable {
         fileDeletions: [URL] = [],
         warnings: [String] = [],
         fileCreations: [(url: URL, contents: String)] = [],
-        title: String? = nil
+        title: String? = nil,
+        preconditions: [URL: [Precondition]] = [:]
     ) {
+        self.preconditions = preconditions
         self.changes = changes
         self.fileRenames = fileRenames
         self.fileDeletions = fileDeletions
@@ -138,21 +158,10 @@ public struct WorkspaceEdit: Sendable {
     public static func apply(_ edits: [TextEdit], to text: String) throws -> String {
         let ns = text as NSString
         let lineStarts = lineStartOffsets(in: ns)
-        func offset(_ position: TextPosition) throws -> Int {
-            guard position.line >= 0, position.line < lineStarts.count, position.column >= 0 else {
-                throw ApplyError.rangeOutOfBounds
-            }
-            let lineEnd = position.line + 1 < lineStarts.count ? lineStarts[position.line + 1] : ns.length
-            let value = lineStarts[position.line] + position.column
-            guard value <= lineEnd else { throw ApplyError.rangeOutOfBounds }
-            return value
-        }
         var resolved: [(range: NSRange, replacement: String, index: Int)] = []
         for (index, edit) in edits.enumerated() {
-            let start = try offset(edit.range.start)
-            let end = try offset(edit.range.end)
-            guard end >= start else { throw ApplyError.rangeOutOfBounds }
-            resolved.append((NSRange(location: start, length: end - start), edit.replacement, index))
+            let range = try nsRange(edit.range, lineStarts: lineStarts, length: ns.length)
+            resolved.append((range, edit.replacement, index))
         }
         resolved.sort {
             $0.range.location != $1.range.location ? $0.range.location < $1.range.location : $0.index < $1.index
@@ -165,6 +174,50 @@ public struct WorkspaceEdit: Sendable {
             result.replaceCharacters(in: edit.range, with: edit.replacement)
         }
         return result as String
+    }
+
+    /// The first precondition `text` no longer meets, or nil when the file is as the plan expected.
+    public static func unmetPrecondition(_ preconditions: [Precondition], in text: String) -> Precondition? {
+        let ns = text as NSString
+        let lineStarts = lineStartOffsets(in: ns)
+        return preconditions.first { precondition in
+            guard let range = try? nsRange(precondition.range, lineStarts: lineStarts, length: ns.length) else {
+                return true
+            }
+            if let line = precondition.line, !isLine(line, at: precondition.range.start.line, of: ns, lineStarts: lineStarts) {
+                return true
+            }
+            return ns.substring(with: range) != precondition.expected
+        }
+    }
+
+    private static func isLine(_ line: String, at number: Int, of text: NSString, lineStarts: [Int]) -> Bool {
+        let start = lineStarts[number]
+        var end = number + 1 < lineStarts.count ? lineStarts[number + 1] : text.length
+        while end > start, text.character(at: end - 1) == 0x0A || text.character(at: end - 1) == 0x0D {
+            end -= 1
+        }
+        return text.substring(with: NSRange(location: start, length: end - start)) == line
+    }
+
+    private static func nsRange(_ range: TextRange, lineStarts: [Int], length: Int) throws -> NSRange {
+        func offset(_ position: TextPosition) throws -> Int {
+            guard position.line >= 0, position.line < lineStarts.count, position.column >= 0 else {
+                throw ApplyError.rangeOutOfBounds
+            }
+            let lineEnd = position.line + 1 < lineStarts.count ? lineStarts[position.line + 1] : length
+            let value = lineStarts[position.line] + position.column
+            guard value <= lineEnd else {
+                throw ApplyError.rangeOutOfBounds
+            }
+            return value
+        }
+        let start = try offset(range.start)
+        let end = try offset(range.end)
+        guard end >= start else {
+            throw ApplyError.rangeOutOfBounds
+        }
+        return NSRange(location: start, length: end - start)
     }
 
     /// UTF-16 offset of the start of every line (`\n`, `\r\n` and lone `\r` end a line).

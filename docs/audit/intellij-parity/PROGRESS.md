@@ -6,7 +6,7 @@ Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have no
 |---|---|---|
 | 1 | Baseline | Done (`BASELINE.md`, `PERFORMANCE_BASELINE.md`) |
 | 2 | Security and data-loss leads | Done |
-| 3 | Atomic apply for multi-file edits | Designed, not started |
+| 3 | Atomic apply for multi-file edits | Done |
 | 4 | Encapsulate Field and Inline Method | Done |
 | 5 | Inline Variable and the extract refactorings | Done |
 | 6 | Move Class, Safe Delete, Optimize Imports | Done, except REF-024 (auto-import can still collapse into `p.*`) |

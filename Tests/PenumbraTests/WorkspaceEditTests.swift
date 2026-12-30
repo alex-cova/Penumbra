@@ -79,5 +79,32 @@ final class WorkspaceEditTests: XCTestCase {
         XCTAssertEqual(picked.affectedURLs, [b])
         XCTAssertEqual(picked.editCount, 1, "read-only entries are never applied")
         XCTAssertFalse(plan.isBlocked)
+        XCTAssertEqual(picked.preconditions[b], [.init(range: range, expected: "Foo", line: "Foo")], "only what is applied is checked")
+        XCTAssertNil(picked.preconditions[a])
+    }
+
+    func testARecordedLineCatchesARenameThatIsAlreadyApplied() {
+        let range = TextRange(start: pos(0, 4), end: pos(0, 6))
+        let entry = RenamePlanEntry(url: a, range: range, oldText: "id", newText: "identifier", lineText: "int id;\n")
+        let preconditions = RenamePlan(entries: [entry]).workspaceEdit().preconditions[a] ?? []
+
+        XCTAssertNil(WorkspaceEdit.unmetPrecondition(preconditions, in: "int id;\r\n"))
+        XCTAssertNotNil(WorkspaceEdit.unmetPrecondition(preconditions, in: "int identifier;\n"))
+    }
+
+    func testALineThatIsNotTheFilesLineIsNotRequired() {
+        let range = TextRange(start: pos(0, 4), end: pos(0, 6))
+        let entry = RenamePlanEntry(url: a, range: range, oldText: "id", newText: "n", lineText: "preview of n")
+
+        XCTAssertNil(RenamePlan(entries: [entry]).workspaceEdit().preconditions[a]?.first?.line)
+    }
+
+    func testPreconditionsFailWhenTheTextAtTheRangeChangedOrIsGone() {
+        let precondition = WorkspaceEdit.Precondition(range: TextRange(start: pos(1, 4), end: pos(1, 6)), expected: "id")
+
+        XCTAssertNil(WorkspaceEdit.unmetPrecondition([precondition], in: "class A {\nint id;\n}\n"))
+        XCTAssertEqual(WorkspaceEdit.unmetPrecondition([precondition], in: "// new\nclass A {\nint id;\n}\n"), precondition)
+        XCTAssertEqual(WorkspaceEdit.unmetPrecondition([precondition], in: "class A {\nint n;\n}\n"), precondition)
+        XCTAssertEqual(WorkspaceEdit.unmetPrecondition([precondition], in: "class A {\n"), precondition, "the line is gone")
     }
 }

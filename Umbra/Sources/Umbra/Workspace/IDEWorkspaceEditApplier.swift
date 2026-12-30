@@ -17,6 +17,8 @@ enum IDEWorkspaceEditTarget {
 protocol IDEWorkspaceEditHost: AnyObject {
     var editProjectRoot: URL? { get }
     func editTarget(for url: URL) async -> IDEWorkspaceEditTarget
+    /// The buffer of `url` when it is open, without bringing its tab forward; nil when it isn't.
+    func openText(of url: URL) async -> String?
     /// Whether an input method is composing text in an editor that shows `url`: its buffer refuses edits.
     func isComposingText(in url: URL) -> Bool
     /// Renames a file within its folder and retargets open tabs, like the Explorer's rename.
@@ -33,14 +35,22 @@ protocol IDEWorkspaceEditHost: AnyObject {
 extension IDEWorkspaceEditHost {
     func isComposingText(in url: URL) -> Bool { false }
 
+    func openText(of url: URL) async -> String? {
+        guard case .live(let textView) = await editTarget(for: url) else {
+            return nil
+        }
+        return textView.text
+    }
+
     func createFile(at: URL, contents: String) throws {
         throw IDEWorkspaceEditApplier.Failure.invalidEdit("new files cannot be created here.")
     }
 }
 
-/// Applies a ``WorkspaceEdit``: files with a live editor go through `TextEditApplicator`, the
-/// rest are rewritten on disk (atomically, only inside the project folder), then file renames run.
-/// Validation happens first, so a malformed edit changes nothing.
+/// Applies a ``WorkspaceEdit``, all of it or none of it: files with a live editor go through
+/// `TextEditApplicator`, the rest are rewritten on disk (atomically, only inside the project folder), then file
+/// renames and deletions run. Everything that can be checked is checked before anything changes, and a failure
+/// part way through puts back what was already changed.
 @MainActor
 struct IDEWorkspaceEditApplier {
     enum Failure: LocalizedError {
@@ -51,16 +61,38 @@ struct IDEWorkspaceEditApplier {
         case invalidEdit(String)
         case moveNotSupported
         case deleteFailed(String)
+        case changedSincePlanned
+        case missing
+        case notWritable
+        case composing(String)
+        case unavailable(String)
 
         var errorDescription: String? {
             switch self {
-            case .outsideProject: return "The file is outside the project folder."
-            case .alreadyExists: return "A file already exists at that path."
-            case .notUTF8: return "The file isn't UTF-8 text."
-            case .noProject: return "Open a project folder to edit files that aren't open."
-            case .invalidEdit(let detail): return "Nothing was changed: \(detail)"
-            case .moveNotSupported: return "Moving a file to another folder isn't supported."
-            case .deleteFailed(let detail): return detail
+            case .outsideProject:
+                return "The file is outside the project folder."
+            case .alreadyExists:
+                return "A file already exists at that path."
+            case .notUTF8:
+                return "The file isn't UTF-8 text."
+            case .noProject:
+                return "Open a project folder to edit files that aren't open."
+            case .invalidEdit(let detail):
+                return "Nothing was changed: \(detail)"
+            case .moveNotSupported:
+                return "Moving a file to another folder isn't supported."
+            case .deleteFailed(let detail):
+                return detail
+            case .changedSincePlanned:
+                return "It changed after this change was planned, so nothing was applied. Run it again."
+            case .missing:
+                return "The file no longer exists."
+            case .notWritable:
+                return "The file is read-only."
+            case .composing(let message):
+                return message
+            case .unavailable(let reason):
+                return reason
             }
         }
     }
@@ -73,125 +105,44 @@ struct IDEWorkspaceEditApplier {
     var actionName: String?
 
     func apply(_ edit: WorkspaceEdit) async -> WorkspaceEditApplyResult {
-        var result = WorkspaceEditApplyResult()
         let issues = edit.validate()
         if !issues.isEmpty {
-            for issue in issues {
-                switch issue {
-                case .overlappingEdits(let url, _, _), .invalidRange(let url, _):
-                    result.failures[url] = Failure.invalidEdit("""
-                    two of the edits change the same text. Save the file and try again.
-                    """).localizedDescription
-                case .duplicateFileRenameSource(let url), .duplicateFileRenameTarget(let url):
-                    result.failures[url] = Failure.invalidEdit("""
-                        two of the files would get the same name, or one would be renamed twice.
-                        """).localizedDescription
-                case .duplicateFileDeletion(let url):
-                    result.failures[url] = Failure.invalidEdit("a file would be deleted twice.").localizedDescription
-                case .duplicateFileCreation(let url):
-                    result.failures[url] = Failure.invalidEdit("a file would be created twice.").localizedDescription
-                }
-            }
-            return result
+            return WorkspaceEditApplyResult(failures: failures(for: issues))
         }
 
         // Before anything changes: a rename that skipped one file would leave the project half renamed.
+        var composing: [URL: String] = [:]
         for url in edit.affectedURLs where host.isComposingText(in: url) {
-            result.failures[url] = TextEditApplicator.composingMessage
+            composing[url] = TextEditApplicator.composingMessage
         }
-        guard result.failures.isEmpty else { return result }
-
-        for creation in edit.fileCreations {
-            do {
-                guard let root = host.editProjectRoot else { throw Failure.noProject }
-                let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
-                // The file doesn't exist yet, so its folder is the nearest ancestor that does.
-                var ancestor = creation.url.deletingLastPathComponent()
-                while !FileManager.default.fileExists(atPath: ancestor.path), ancestor.path != "/" {
-                    ancestor = ancestor.deletingLastPathComponent()
-                }
-                let resolved = ancestor.resolvingSymlinksInPath().standardizedFileURL.path
-                guard resolved == rootPath || resolved.hasPrefix(rootPath + "/") else { throw Failure.outsideProject }
-                guard !FileManager.default.fileExists(atPath: creation.url.path) else { throw Failure.alreadyExists }
-                try host.createFile(at: creation.url, contents: creation.contents)
-                result.createdFiles.append(creation.url)
-            } catch {
-                result.failures[creation.url] = error.localizedDescription
-            }
+        guard composing.isEmpty else {
+            return WorkspaceEditApplyResult(failures: composing)
         }
 
-        for url in edit.affectedURLs {
-            let edits = edit.orderedEdits(for: url)
-            do {
-                switch await host.editTarget(for: url) {
-                case .live(let textView):
-                    guard TextEditApplicator.apply(edits, in: textView, actionName: actionName) else {
-                        result.failures[url] = TextEditApplicator.composingMessage
-                        continue
-                    }
-                case .closed:
-                    let rewrite = try applyOnDisk(edits, to: url)
-                    onDiskRewrite?(url, rewrite.before, rewrite.after)
-                case .unavailable(let reason):
-                    result.failures[url] = reason
-                    continue
-                }
-                result.appliedFiles.append(url)
-            } catch {
-                result.failures[url] = error.localizedDescription
-            }
+        let problems = await preflight(edit)
+        guard problems.isEmpty else {
+            return WorkspaceEditApplyResult(failures: problems)
         }
+        return await commit(edit)
+    }
 
-        for rename in edit.fileRenames {
-            // A file whose edits failed is left where it is.
-            guard result.failures[rename.from] == nil else { continue }
-            do {
-                let sameFolder = rename.from.deletingLastPathComponent().standardizedFileURL
-                    == rename.to.deletingLastPathComponent().standardizedFileURL
-                if sameFolder {
-                    try host.renameFile(from: rename.from, to: rename.to)
-                } else {
-                    try host.moveFile(from: rename.from, to: rename.to)
-                }
-                result.renamedFiles.append(rename)
-            } catch {
-                result.failures[rename.from] = error.localizedDescription
-            }
-        }
-
-        for url in edit.fileDeletions {
-            guard result.failures[url] == nil else { continue }
-            do {
-                try host.deleteFile(at: url)
-                result.deletedFiles.append(url)
-            } catch {
-                result.failures[url] = error.localizedDescription
+    private func failures(for issues: [WorkspaceEdit.Issue]) -> [URL: String] {
+        var result: [URL: String] = [:]
+        for issue in issues {
+            switch issue {
+            case .overlappingEdits(let url, _, _), .invalidRange(let url, _):
+                result[url] = Failure.invalidEdit("two of the edits change the same text. Save the file and try again.")
+                    .localizedDescription
+            case .duplicateFileRenameSource(let url), .duplicateFileRenameTarget(let url):
+                result[url] = Failure.invalidEdit("two of the files would get the same name, or one would be renamed twice.")
+                    .localizedDescription
+            case .duplicateFileDeletion(let url):
+                result[url] = Failure.invalidEdit("a file would be deleted twice.").localizedDescription
+            case .duplicateFileCreation(let url):
+                result[url] = Failure.invalidEdit("a file would be created twice.").localizedDescription
             }
         }
         return result
-    }
-
-    /// Rewrites `url` with `edits` (already ordered end-to-start; positions address the file's
-    /// current text). The write is atomic and only allowed inside the project folder, the
-    /// location the user granted access to.
-    @discardableResult
-    private func applyOnDisk(_ edits: [TextEdit], to url: URL) throws -> (before: String, after: String) {
-        guard let root = host.editProjectRoot else { throw Failure.noProject }
-        let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
-        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-        guard path.hasPrefix(rootPath + "/") else { throw Failure.outsideProject }
-
-        // The file itself, not a link to it: an atomic write replaces what it is given.
-        let url = url.resolvingSymlinksInPath()
-        let data = try Data(contentsOf: url)
-        guard let text = String(data: data, encoding: .utf8) else { throw Failure.notUTF8 }
-        let updated = try WorkspaceEdit.apply(edits, to: text)
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        try Data(updated.utf8).write(to: url, options: .atomic)
-        if let permissions = attributes?[.posixPermissions] {
-            try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
-        }
-        return (text, updated)
     }
 }
 
@@ -204,6 +155,13 @@ extension IDEWorkspace: IDEWorkspaceEditHost {
             guard let host = editorHosts.peek(pane.id), host.loadedDocumentID == document.id else { return false }
             return host.textView.isComposingText
         }
+    }
+
+    func openText(of url: URL) async -> String? {
+        guard let (_, document) = paneAndDocument(matching: url), document.contentKind == .text else {
+            return nil
+        }
+        return sourceText(for: document)
     }
 
     func editTarget(for url: URL) async -> IDEWorkspaceEditTarget {

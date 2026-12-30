@@ -16,7 +16,7 @@ A score marked "provisional" rests on the suite or the earlier audit only.
 | B | Java semantics and diagnostics | 2 | Run | Known false errors (DIAG-004 to DIAG-008); Lombok gaps in the native checker |
 | C | Completion | 3 | Suite, `docs/JAVA_COMPLETION_QUALITY.md` | COMP-001 to COMP-004; latency and top-5 not measured |
 | D | Navigation and search | 3 | Earlier audit, code reading | NAV-001, NAV-002; Search Everywhere never driven by a test |
-| E | Refactoring | 3 | Run | Rename and Change Signature conflicts (REF-009, 012, 014 to 017); apply is not atomic (REF-005, 006); pull up, push down, extract superclass, move members and rename package are missing |
+| E | Refactoring | 3 | Run | Rename and Change Signature conflicts (REF-009, 012, 014 to 017); pull up, push down, extract superclass, move members and rename package are missing |
 | F | Inspections and quick fixes | 3, provisional | Suite, earlier audit | Warnings never compared with IntelliJ (Task 14) |
 | G | Debugging | 3, provisional | Suite, earlier audit | Not re-run (Task 20) |
 | H | Spring Boot | 2, provisional | Suite | No behavioral run on a Spring project (Task 21) |
@@ -26,7 +26,7 @@ A score marked "provisional" rests on the suite or the earlier audit only.
 | L | AI agents (ACP) | 3, provisional | Suite | Live agents not run |
 | M | Language servers | 2, provisional | Suite | Live servers not run |
 | N | macOS experience | 3, provisional | Suite | 53 window-server UI tests are opt-in and not run |
-| O | Reliability and security | 3 | Run, suite | Non-atomic multi-file apply |
+| O | Reliability and security | 3 | Run, suite | None open at P0 or P1 |
 
 ## Per-area notes
 

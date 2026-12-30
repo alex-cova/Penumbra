@@ -34,8 +34,18 @@ enum IDEReplaceInFilesGuard {
                 }
             }
         }
+        // The dropped replacements must not make the applier refuse the ones that are still current: only the
+        // kept matches are checked, and without their line, which may have changed elsewhere.
+        let preconditions = Dictionary(uniqueKeysWithValues: kept.map { url, edits in
+            let ranges = Set(edits.map(\.range))
+            let current = (edit.preconditions[url] ?? []).filter { ranges.contains($0.range) }
+            return (url, current.map { WorkspaceEdit.Precondition(range: $0.range, expected: $0.expected) })
+        })
         return Outcome(
-            edit: WorkspaceEdit(changes: kept, fileRenames: edit.fileRenames, fileDeletions: edit.fileDeletions, warnings: edit.warnings),
+            edit: WorkspaceEdit(
+                changes: kept, fileRenames: edit.fileRenames, fileDeletions: edit.fileDeletions, warnings: edit.warnings,
+                preconditions: preconditions
+            ),
             staleCounts: stale
         )
     }

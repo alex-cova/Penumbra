@@ -84,15 +84,35 @@ public struct WorkspaceEditPlan: Sendable {
     /// Read-only entries are never included.
     public func workspaceEdit(including selection: Set<WorkspaceEditPlanEntry.ID>? = nil) -> WorkspaceEdit {
         var changes: [URL: [TextEdit]] = [:]
+        var preconditions: [URL: [WorkspaceEdit.Precondition]] = [:]
         for entry in entries where !entry.isReadOnly {
             let included = selection.map { $0.contains(entry.id) } ?? entry.isSelectedByDefault
             guard included else { continue }
             changes[entry.url, default: []].append(TextEdit(range: entry.range, replacement: entry.newText))
+            preconditions[entry.url, default: []].append(.init(range: entry.range, expected: entry.oldText, line: entry.plannedLine))
         }
         return WorkspaceEdit(
             changes: changes, fileRenames: fileRenames, fileDeletions: fileDeletions, warnings: warnings, fileCreations: fileCreations,
-            title: title ?? "Rename"
+            title: title ?? "Rename", preconditions: preconditions
         )
+    }
+}
+
+private extension WorkspaceEditPlanEntry {
+    /// The line the range starts on, when ``lineText`` really is that line: providers may record something
+    /// else for the preview, and an insertion replaces nothing to anchor it with.
+    var plannedLine: String? {
+        let first = String(oldText.prefix { !$0.isNewline })
+        guard !oldText.isEmpty else {
+            return nil
+        }
+        let line = String(lineText.prefix { !$0.isNewline })
+        let ns = line as NSString
+        let found = NSRange(location: range.start.column, length: first.utf16.count)
+        guard found.location >= 0, NSMaxRange(found) <= ns.length, ns.substring(with: found) == first else {
+            return nil
+        }
+        return line
     }
 }
 

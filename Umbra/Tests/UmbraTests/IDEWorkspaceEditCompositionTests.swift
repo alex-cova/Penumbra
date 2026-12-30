@@ -70,11 +70,13 @@ final class IDEWorkspaceEditCompositionTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: closed, encoding: .utf8), "x\n")
     }
 
-    func testARefusedEditIsAFailureNotAnAppliedFile() async {
+    /// The closed file is written first; the refusal in the editor puts it back.
+    func testARefusedEditPutsBackTheFilesAlreadyChanged() async throws {
         host.reportsComposition = false
         let result = await IDEWorkspaceEditApplier(host: host).apply(rename())
         XCTAssertEqual(result.failures, [open: TextEditApplicator.composingMessage])
-        XCTAssertEqual(result.appliedFiles, [closed])
+        XCTAssertTrue(result.appliedFiles.isEmpty, "\(result.appliedFiles)")
+        XCTAssertEqual(try String(contentsOf: closed, encoding: .utf8), "x\n")
         XCTAssertFalse(host.renamed, "a file whose edits were refused is not renamed")
     }
 
