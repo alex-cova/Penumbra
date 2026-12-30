@@ -223,7 +223,13 @@ struct JavaCompletionItemFactory {
     }
 
     /// An `@Override` stub for a supertype method, inserted as a snippet with the caret in its body.
-    func overrideItem(_ method: JavaMethodStub, isInterfaceMethod: Bool, indentation: String) -> CompletionItem {
+    /// The signature keeps method type parameter bounds and `throws`, qualifies types whose simple
+    /// name would clash (`qualifiedNames`), and adds imports through `additionalEdits`, so the
+    /// inserted method compiles.
+    func overrideItem(
+        _ method: JavaMethodStub, isInterfaceMethod: Bool, indentation: String,
+        declaringTypeName: String? = nil, qualifiedNames: Set<String> = [], additionalEdits: [TextEdit] = []
+    ) -> CompletionItem {
         let visibility = method.modifiers.contains(.publicFlag) || isInterfaceMethod ? "public " : method.modifiers.contains(.protectedFlag) ? "protected " : ""
         var parameterNames: [String] = []
         let parameters = method.parameters.enumerated().map { position, parameter -> String in
@@ -231,15 +237,34 @@ struct JavaCompletionItemFactory {
             parameterNames.append(name)
             let isVarargs = method.modifiers.contains(.varargs) && position == method.parameters.count - 1
             if isVarargs, case .array(let element) = parameter.type {
-                return "\(Self.display(element))... \(name)"
+                return "\(Self.signatureType(element, qualifiedNames: qualifiedNames))... \(name)"
             }
-            return "\(Self.display(parameter.type)) \(name)"
+            return "\(Self.signatureType(parameter.type, qualifiedNames: qualifiedNames)) \(name)"
         }
-        let typeParameters = method.typeParameters.isEmpty ? "" : "<\(method.typeParameters.map(\.name).joined(separator: ", "))> "
-        let signature = "\(visibility)\(typeParameters)\(Self.display(method.returnType)) \(method.name)(\(parameters.joined(separator: ", ")))"
+        let typeParameters: String
+        if method.typeParameters.isEmpty {
+            typeParameters = ""
+        } else {
+            let declared = method.typeParameters.map { parameter -> String in
+                guard !parameter.bounds.isEmpty else { return parameter.name }
+                let bounds = parameter.bounds.map { Self.signatureType($0, qualifiedNames: qualifiedNames) }
+                return "\(parameter.name) extends \(bounds.joined(separator: " & "))"
+            }
+            typeParameters = "<\(declared.joined(separator: ", "))> "
+        }
+        let throwsClause: String
+        if method.thrownTypes.isEmpty {
+            throwsClause = ""
+        } else {
+            let types = method.thrownTypes.map { Self.signatureType($0, qualifiedNames: qualifiedNames) }
+            throwsClause = " throws \(types.joined(separator: ", "))"
+        }
+        let signature = "\(visibility)\(typeParameters)\(Self.signatureType(method.returnType, qualifiedNames: qualifiedNames)) \(method.name)(\(parameters.joined(separator: ", ")))\(throwsClause)"
         let isAbstract = method.modifiers.contains(.abstractFlag) || (isInterfaceMethod && !method.modifiers.contains(.defaultMethod))
         let body: String
-        if isAbstract {
+        if isAbstract || isInterfaceMethod {
+            // An interface default method cannot be called with `super.m()` from a class that only
+            // implements an indirect subinterface; the default body compiles everywhere.
             body = Self.defaultReturnStatement(for: method.returnType).map { "$0\($0)" } ?? "$0"
         } else {
             let call = "super.\(Self.escapeSnippet(method.name))(\(parameterNames.map(Self.escapeSnippet).joined(separator: ", ")))"
@@ -257,9 +282,83 @@ struct JavaCompletionItemFactory {
             filterText: method.name,
             detail: isAbstract ? "implement" : "override",
             labelDetail: Self.parameterList(method),
+            isDeprecated: method.modifiers.contains(.deprecatedFlag),
             insertTextIsSnippet: true,
+            additionalEdits: additionalEdits,
             priority: JavaCompletionPriority.inheritedMember
         )
+    }
+
+    /// Every named type mentioned by a method's signature, for planning imports with it.
+    static func referencedTypeNames(of method: JavaMethodStub) -> [String] {
+        var names: [String] = []
+        func collect(_ type: JavaTypeRef) {
+            switch type {
+            case .classType(let qualifiedName, let arguments, let outer):
+                names.append(qualifiedName)
+                for argument in arguments { collect(argument) }
+                if let outer { collect(outer) }
+            case .unresolved(_, let arguments):
+                for argument in arguments { collect(argument) }
+            case .array(let element):
+                collect(element)
+            case .wildcard(let bound):
+                if case .extends(let inner)? = bound { collect(inner) }
+                if case .superBound(let inner)? = bound { collect(inner) }
+            case .primitive, .void, .typeVariable:
+                break
+            }
+        }
+        func collect(_ argument: JavaTypeArgument) {
+            switch argument {
+            case .type(let type): collect(type)
+            case .wildcard(let bound):
+                if case .extends(let inner)? = bound { collect(inner) }
+                if case .superBound(let inner)? = bound { collect(inner) }
+            }
+        }
+        collect(method.returnType)
+        for parameter in method.parameters { collect(parameter.type) }
+        for thrown in method.thrownTypes { collect(thrown) }
+        for parameter in method.typeParameters {
+            for bound in parameter.bounds { collect(bound) }
+        }
+        return names
+    }
+
+    /// A type as written in a generated signature: simple when imported, qualified when its simple
+    /// name would be ambiguous, with generic arguments and bounds.
+    private static func signatureType(_ type: JavaTypeRef, qualifiedNames: Set<String>) -> String {
+        switch type {
+        case .primitive(let p): return p.rawValue
+        case .void: return "void"
+        case .typeVariable(let name): return name
+        case .array(let element): return "\(signatureType(element, qualifiedNames: qualifiedNames))[]"
+        case .wildcard(let bound):
+            switch bound {
+            case nil: return "?"
+            case .extends(let inner)?: return "? extends \(signatureType(inner, qualifiedNames: qualifiedNames))"
+            case .superBound(let inner)?: return "? super \(signatureType(inner, qualifiedNames: qualifiedNames))"
+            }
+        case .classType(let qualifiedName, let arguments, _):
+            let simple = String(qualifiedName.split(separator: ".").last ?? Substring(qualifiedName))
+            let base = qualifiedNames.contains(qualifiedName) ? qualifiedName : simple
+            return arguments.isEmpty ? base : "\(base)<\(arguments.map { signatureType($0, qualifiedNames: qualifiedNames) }.joined(separator: ", "))>"
+        case .unresolved(let simpleName, let arguments):
+            return arguments.isEmpty ? simpleName : "\(simpleName)<\(arguments.map { signatureType($0, qualifiedNames: qualifiedNames) }.joined(separator: ", "))>"
+        }
+    }
+
+    private static func signatureType(_ argument: JavaTypeArgument, qualifiedNames: Set<String>) -> String {
+        switch argument {
+        case .type(let type): return signatureType(type, qualifiedNames: qualifiedNames)
+        case .wildcard(let bound):
+            switch bound {
+            case nil: return "?"
+            case .extends(let inner)?: return "? extends \(signatureType(inner, qualifiedNames: qualifiedNames))"
+            case .superBound(let inner)?: return "? super \(signatureType(inner, qualifiedNames: qualifiedNames))"
+            }
+        }
     }
 
     // MARK: - Display

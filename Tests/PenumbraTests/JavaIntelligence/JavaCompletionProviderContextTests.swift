@@ -503,4 +503,83 @@ final class JavaCompletionProviderContextTests: XCTestCase {
         XCTAssertFalse(reference.statementCaretInsideParens)
         XCTAssertNil(reference.caretOffset)
     }
+    // MARK: - Task 15: keywords, annotation values, case lists, newline dot, override stubs
+
+    func testDeclarationKeywordsAreOffered() async throws {
+        let index = try await makeIndex(stubs: [stringStub])
+        let top = labels(await complete("class Foo €", index: index))
+        for keyword in ["extends", "implements", "permits"] {
+            XCTAssertTrue(top.contains(keyword), "top-level completion is missing \(keyword): \(top.sorted())")
+        }
+        let throwsItems = labels(await complete("class Foo { void m() th€ }", index: index))
+        XCTAssertTrue(throwsItems.contains("throws"), "\(throwsItems.sorted())")
+        let member = labels(await complete("class Foo { pub€ }", index: index))
+        XCTAssertTrue(member.contains("public"), "\(member.sorted())")
+    }
+
+    func testAnnotationValuesOfferEnumConstantsAndBooleans() async throws {
+        let color = stub("Color", kind: .enumKind, fields: [
+            JavaFieldStub(name: "RED", type: classType("Color"), modifiers: [.publicFlag, .staticFlag, .finalFlag, .enumConstant]),
+            JavaFieldStub(name: "BLUE", type: classType("Color"), modifiers: [.publicFlag, .staticFlag, .finalFlag, .enumConstant])
+        ])
+        let annotation = stub("com.acme.Paint", kind: .annotationKind, methods: [
+            JavaMethodStub(name: "color", parameters: [], returnType: classType("Color"), modifiers: [.publicFlag, .abstractFlag]),
+            JavaMethodStub(name: "bold", parameters: [], returnType: .primitive(.boolean), modifiers: [.publicFlag, .abstractFlag]),
+        ])
+        let index = try await makeIndex(stubs: [color, annotation])
+        let colors = await complete("package com.acme; @Paint(color = €) class Foo {}", index: index)
+        XCTAssertEqual(Set(colors.map(\.label)), ["RED", "BLUE"])
+        XCTAssertTrue(colors.allSatisfy { $0.insertText.hasPrefix("Color.") }, "enum values are inserted qualified")
+        let booleans = labels(await complete("package com.acme; @Paint(bold = €) class Foo {}", index: index))
+        XCTAssertEqual(booleans, ["true", "false"])
+    }
+
+    func testCaseListsContinueAfterAComma() async throws {
+        let color = stub("Color", kind: .enumKind, fields: [
+            JavaFieldStub(name: "RED", type: classType("Color"), modifiers: [.publicFlag, .staticFlag, .finalFlag, .enumConstant]),
+            JavaFieldStub(name: "GREEN", type: classType("Color"), modifiers: [.publicFlag, .staticFlag, .finalFlag, .enumConstant]),
+        ])
+        let index = try await makeIndex(stubs: [color])
+        let items = await complete("class Foo { void m(Color c) { switch (c) { case RED, € } } }", index: index)
+        XCTAssertEqual(Set(items.map(\.label)), ["RED", "GREEN"])
+        let typed = await complete("class Foo { void m(Color c) { switch (c) { case RED, GR€ } } }", index: index)
+        XCTAssertEqual(Set(typed.map(\.label)), ["RED", "GREEN"])
+    }
+
+    func testMemberAccessWorksAfterADotAndNewline() async throws {
+        let index = try await makeIndex(stubs: [stringStub])
+        let items = await complete("class Foo { void m(String s) { s.\n        le€ } }", index: index)
+        XCTAssertTrue(labels(items).contains("length"), "\(labels(items).sorted())")
+    }
+
+    func testOverrideStubKeepsBoundsThrowsAndAddsImports() async throws {
+        let comparable = stub("java.lang.Comparable", kind: .interfaceKind, typeParameters: [JavaTypeParameter(name: "T", bounds: [])], methods: [
+            JavaMethodStub(name: "compareTo", parameters: [JavaParameterStub(name: "o", type: .typeVariable(name: "T"))], returnType: .primitive(.int), modifiers: [.publicFlag, .abstractFlag])
+        ])
+        let base = stub("Base", modifiers: [.publicFlag, .abstractFlag], methods: [
+            JavaMethodStub(
+                name: "transform",
+                typeParameters: [JavaTypeParameter(name: "T", bounds: [classType("java.lang.Comparable", [.typeVariable(name: "T")])])],
+                parameters: [JavaParameterStub(name: "items", type: classType("java.util.List", [.typeVariable(name: "T")]))],
+                returnType: classType("java.util.List", [.typeVariable(name: "T")]),
+                thrownTypes: [classType("java.io.IOException")],
+                modifiers: [.publicFlag, .abstractFlag]
+            )
+        ])
+        let source = "class Foo extends Base {\n    tran€\n}"
+        let indexed = source.replacingOccurrences(of: "tran€", with: "")
+        let list = stub("java.util.List", kind: .interfaceKind)
+        let io = stub("java.io.IOException")
+        let index = try await makeIndex(stubs: [comparable, base, list, io], indexedSource: indexed)
+        let items = await complete(source, index: index)
+        let stubItem = try XCTUnwrap(items.first { $0.label == "transform" && $0.insertTextIsSnippet })
+        let inserted = stubItem.insertText
+        XCTAssertTrue(inserted.contains("<T extends Comparable<T>>"), inserted)
+        XCTAssertTrue(inserted.contains("List<T> items"), inserted)
+        XCTAssertTrue(inserted.contains("throws IOException"), inserted)
+        let imports = stubItem.additionalEdits.map(\.replacement).joined()
+        XCTAssertTrue(imports.contains("import java.util.List;"), imports)
+        XCTAssertTrue(imports.contains("import java.io.IOException;"), imports)
+    }
+
 }

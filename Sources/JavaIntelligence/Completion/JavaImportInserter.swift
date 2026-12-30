@@ -56,6 +56,28 @@ struct JavaImportInserter {
         return add(qualifiedName: importName, isStatic: false)
     }
 
+    /// Plans imports for several referenced types at once: usable (non-conflicting) types get a
+    /// single combined set of import edits, and conflicting names are returned in `qualified` so
+    /// the caller inserts them fully qualified. Used by generated override stubs, whose several
+    /// parameter, return and throws types must all resolve together.
+    func planAdding(_ stubs: [JavaClassStub]) -> (edits: [TextEdit], qualified: Set<String>) {
+        var additions: [(qualifiedName: String, isStatic: Bool)] = []
+        var qualified = Set<String>()
+        var seen = Set<String>()
+        for stub in stubs where seen.insert(stub.qualifiedName).inserted {
+            switch decision(for: stub) {
+            case .none:
+                break
+            case .useQualifiedName:
+                qualified.insert(stub.qualifiedName)
+            case .addImport:
+                additions.append((stub.qualifiedName, false))
+            }
+        }
+        let edits = additions.isEmpty ? [] : JavaImportOrganizer.editsAdding(additions, list: list, bytes: bytes)
+        return (edits, qualified)
+    }
+
     /// `import static owner.member`, or the qualified name when that simple name is already taken.
     func decisionForStaticMember(owner: String, member: String) -> Decision {
         let qualified = "\(owner).\(member)"

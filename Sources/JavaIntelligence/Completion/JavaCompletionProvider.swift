@@ -467,6 +467,10 @@ public actor JavaCompletionProvider: CompletionProvider {
             return await annotationUpdates(request: request)
         case .annotationAttribute(let annotationName):
             return finished(await annotationAttributeItems(annotationName: annotationName, request: request))
+        case .annotationValue(let annotationName, let attribute):
+            let items = await annotationValueItems(annotationName: annotationName, attribute: attribute, request: request)
+            if !items.isEmpty { return finished(items) }
+            return await statementUpdates(request: request)
         case .newExpression:
             return await newExpressionUpdates(request: request)
         case .typeOnly(let keyword):
@@ -977,6 +981,60 @@ public actor JavaCompletionProvider: CompletionProvider {
         }
     }
 
+    /// Values for an annotation attribute: enum constants (inserted qualified, so they compile
+    /// without a static import), booleans, and class literals for `Class` attributes.
+    private func annotationValueItems(
+        annotationName: String, attribute: String?, request: Request
+    ) async -> [CompletionItem] {
+        let type = await JavaTypeResolver.resolve(
+            annotationName.contains(".") ? .classType(qualifiedName: annotationName, arguments: [], outer: nil) : .unresolved(simpleName: annotationName, arguments: []),
+            context: request.context, index: index
+        )
+        guard let qualifiedName = type.erasedQualifiedName,
+              let annotation = await index.classStub(qualifiedName: qualifiedName) else { return [] }
+        let attributes = annotation.methods.filter { !$0.isConstructor && !$0.modifiers.contains(.staticFlag) }
+        let chosen = attribute.flatMap { name in attributes.first { $0.name == name } }
+            ?? (attributes.count == 1 ? attributes.first : attributes.first { $0.name == "value" })
+        guard let declaredReturn = chosen?.returnType else { return [] }
+        let returnType = await JavaTypeResolver.resolve(declaredReturn, context: request.context, index: index)
+        func enumItems(_ name: String, showSimpleName: Bool) async -> [CompletionItem] {
+            guard let stub = await index.classStub(qualifiedName: name), stub.kind == .enumKind else { return [] }
+            return stub.fields.filter { $0.modifiers.contains(.enumConstant) }.map { field in
+                CompletionItem(
+                    label: field.name, insertText: showSimpleName ? "\(stub.simpleName).\(field.name)" : "\(stub.qualifiedName).\(field.name)",
+                    kind: .enumMember, range: request.factory.range, source: name,
+                    detail: stub.simpleName, priority: JavaCompletionPriority.ownMember
+                )
+            }
+        }
+        switch returnType {
+        case .classType(let name, _, _):
+            if await index.classStub(qualifiedName: name)?.kind == .enumKind {
+                return await enumItems(name, showSimpleName: true)
+            }
+            if name == "java.lang.Class" || name == "java.lang.Object" {
+                return await inScopeClassStubs(request: request).map { stub in
+                    CompletionItem(
+                        label: "\(stub.simpleName).class", insertText: "\(stub.simpleName).class",
+                        kind: .class, range: request.factory.range, source: self.name,
+                        detail: stub.packageName, priority: JavaCompletionPriority.classInScope
+                    )
+                }
+            }
+            return []
+        case .unresolved(let name, let arguments):
+            if arguments.isEmpty { return await enumItems(name, showSimpleName: true) }
+            return []
+        case .primitive(.boolean):
+            return ["true", "false"].map { value in
+                CompletionItem(label: value, insertText: value, kind: .keyword, range: request.factory.range, source: name,
+                               priority: JavaCompletionPriority.keyword)
+            }
+        default:
+            return []
+        }
+    }
+
     // MARK: - new
 
     private func newExpressionUpdates(request: Request) async -> [CompletionUpdate] {
@@ -1204,7 +1262,8 @@ public actor JavaCompletionProvider: CompletionProvider {
 
     private static let memberModifierKeywords = [
         "public", "private", "protected", "static", "final", "abstract", "synchronized", "native",
-        "transient", "volatile", "default", "class", "interface", "enum", "record", "void",
+        "transient", "volatile", "default", "class", "interface", "enum", "record", "void", "extends",
+        "implements", "throws", "permits",
         "boolean", "byte", "char", "short", "int", "long", "float", "double"
     ]
 
@@ -1236,31 +1295,59 @@ public actor JavaCompletionProvider: CompletionProvider {
         let indentation = Self.lineIndentation(before: request.prefixStart, bytes: request.bytes)
         var items: [CompletionItem] = []
         var unimplemented: [CompletionItem] = []
+        var unimplementedMethods: [JavaMethodStub] = []
+        let samePackage = request.context.packageName
         for member in members {
-            guard case .method(let method, let declaringClass) = member, declaringClass != selfName else { continue }
+            guard case .method(let method, let declaringClass) = member, declaringClass != selfName,
+                  !method.isConstructor else { continue }
             let modifiers = method.modifiers
             guard !modifiers.contains(.finalFlag), !modifiers.contains(.staticFlag), !modifiers.contains(.privateFlag) else { continue }
-            let declaringKind = await index.classStub(qualifiedName: declaringClass)?.kind
+            let declaringStub = await index.classStub(qualifiedName: declaringClass)
+            let declaringKind = declaringStub?.kind
+            // A package-private method of another package is not inherited and cannot be overridden.
+            if !modifiers.contains(.publicFlag), !modifiers.contains(.protectedFlag),
+               declaringStub?.packageName != samePackage { continue }
+            let typeNames = JavaCompletionItemFactory.referencedTypeNames(of: method)
+            var typeStubs: [JavaClassStub] = []
+            for name in typeNames {
+                if let stub = await index.classStub(qualifiedName: name) { typeStubs.append(stub) }
+            }
+            let plan = request.importer.planAdding(typeStubs)
             let item = request.factory.overrideItem(
-                method, isInterfaceMethod: declaringKind == .interfaceKind, indentation: indentation
+                method, isInterfaceMethod: declaringKind == .interfaceKind, indentation: indentation,
+                declaringTypeName: declaringClass, qualifiedNames: plan.qualified, additionalEdits: plan.edits
             )
             items.append(item)
             // Members come most-derived first with overrides folded in, so an abstract method
             // still listed here has no implementation anywhere between it and this class.
             let isAbstract = modifiers.contains(.abstractFlag) || (declaringKind == .interfaceKind && !modifiers.contains(.defaultMethod))
-            if isAbstract { unimplemented.append(item) }
+            if isAbstract {
+                unimplemented.append(item)
+                unimplementedMethods.append(method)
+            }
         }
         let selfKind = request.fileStubs.classes.first { $0.qualifiedName == selfName }?.kind
         let selfIsConcrete = (selfKind == .classKind || selfKind == .enumKind || selfKind == .recordKind)
             && request.fileStubs.classes.first { $0.qualifiedName == selfName }?.modifiers.contains(.abstractFlag) == false
         if selfIsConcrete, unimplemented.count >= 2 {
-            items.append(implementAllItem(unimplemented, indentation: indentation, factory: request.factory))
+            let allNames = Set(unimplementedMethods.flatMap(JavaCompletionItemFactory.referencedTypeNames))
+            var stubs: [JavaClassStub] = []
+            for name in allNames.sorted() {
+                if let stub = await index.classStub(qualifiedName: name) { stubs.append(stub) }
+            }
+            let plan = request.importer.planAdding(stubs)
+            items.append(implementAllItem(
+                unimplemented, indentation: indentation, factory: request.factory, additionalEdits: plan.edits
+            ))
         }
         return items
     }
 
     /// One item that inserts every missing abstract method, caret in the first body.
-    private func implementAllItem(_ stubs: [CompletionItem], indentation: String, factory: JavaCompletionItemFactory) -> CompletionItem {
+    private func implementAllItem(
+        _ stubs: [CompletionItem], indentation: String, factory: JavaCompletionItemFactory,
+        additionalEdits: [TextEdit] = []
+    ) -> CompletionItem {
         let bodies = stubs.enumerated().map { position, item in
             position == 0 ? item.insertText : item.insertText.replacingOccurrences(of: "$0", with: "")
         }
@@ -1268,7 +1355,7 @@ public actor JavaCompletionProvider: CompletionProvider {
             label: "implement methods", insertText: bodies.joined(separator: "\n\n\(indentation)"), kind: .snippet,
             range: factory.range, source: name, filterText: "implement",
             detail: "\(stubs.count) abstract methods", labelDetail: " (\(stubs.map(\.label).joined(separator: ", ")))",
-            insertTextIsSnippet: true, priority: JavaCompletionPriority.ownMember
+            insertTextIsSnippet: true, additionalEdits: additionalEdits, priority: JavaCompletionPriority.ownMember
         )
     }
 
@@ -1294,7 +1381,8 @@ public actor JavaCompletionProvider: CompletionProvider {
     ]
 
     private static let topLevelKeywords = [
-        "package", "import", "public", "final", "abstract", "sealed", "class", "interface", "enum", "record"
+        "package", "import", "public", "final", "abstract", "sealed", "non-sealed", "class", "interface", "enum", "record",
+        "extends", "implements", "permits"
     ]
 
     private func statementUpdates(request: Request) async -> [CompletionUpdate] {
@@ -1790,7 +1878,7 @@ public actor JavaCompletionProvider: CompletionProvider {
         "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "continue",
         "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for",
         "if", "implements", "import", "instanceof", "int", "interface", "long", "new", "null",
-        "package", "private", "protected", "public", "return", "short", "static", "super", "switch",
+        "permits", "package", "private", "protected", "public", "return", "short", "static", "super", "switch",
         "synchronized", "this", "throw", "throws", "true", "false", "try", "void", "volatile", "while"
     ]
 }

@@ -16,6 +16,9 @@ public enum JavaCompletionSite: Equatable, Sendable {
     case annotation
     /// `@Foo(<prefix>` / `@Foo(a = 1, <prefix>`; `annotationName` as written.
     case annotationAttribute(annotationName: String)
+    /// `@Foo(a = <prefix>` / `@Foo(value = <prefix>`; `attribute` is the named attribute, or
+    /// `value` when the shorthand follows `(`? (`nil` when the position is not named).
+    case annotationValue(annotationName: String, attribute: String?)
     /// `new <prefix>`.
     case newExpression
     /// Only a type makes sense: after `extends`, `implements`, `throws`, `instanceof`, `catch (`.
@@ -56,13 +59,14 @@ public enum JavaCompletionContextClassifier {
         if let path = importOrPackagePath(bytes: bytes, prefixStart: prefixStart) {
             return path
         }
-        if previousByte == UInt8(ascii: ".") && before == prefixStart {
+        if previousByte == UInt8(ascii: ".") {
             // `foo..` is command completion. A second dot is not a member access, so turning
-            // commands off does not offer the members of `foo.`.
+            // commands off does not offer the members of `foo.`. Whitespace (a newline) may sit
+            // between the dot and the caret: `foo.\n    ba|` is still member access.
             if before >= 2, bytes[before - 2] == UInt8(ascii: ".") {
                 return structuralSite(tree: tree, bytes: bytes, offset: prefixStart)
             }
-            return .memberAccess(dotOffset: prefixStart - 1)
+            return .memberAccess(dotOffset: before - 1)
         }
         if previousByte == UInt8(ascii: ":"), before >= 2, bytes[before - 2] == UInt8(ascii: ":") {
             return .methodReference(colonOffset: before - 2)
@@ -70,15 +74,18 @@ public enum JavaCompletionContextClassifier {
         if previousByte == UInt8(ascii: "@") && before == prefixStart {
             return .annotation
         }
-        if let annotationName = enclosingAnnotationArgumentList(bytes: bytes, before: before) {
-            return .annotationAttribute(annotationName: annotationName)
+        if let annotation = enclosingAnnotationContext(bytes: bytes, before: before) {
+            if let attribute = annotation.attribute {
+                return .annotationValue(annotationName: annotation.name, attribute: attribute)
+            }
+            return .annotationAttribute(annotationName: annotation.name)
         }
 
         let previousWord = word(endingAt: before, in: bytes)
         switch previousWord {
         case "new":
             return .newExpression
-        case "extends", "implements", "throws", "instanceof":
+        case "extends", "implements", "throws", "permits", "instanceof":
             return .typeOnly(keyword: previousWord!)
         case "case":
             if let selector = switchSelector(tree: tree, offset: prefixStart) {
@@ -86,6 +93,9 @@ public enum JavaCompletionContextClassifier {
             }
         default:
             break
+        }
+        if let selector = caseLabelSelector(bytes: bytes, tree: tree, prefixStart: prefixStart) {
+            return .caseLabel(selectorText: selector)
         }
         if previousByte == UInt8(ascii: "(") {
             let wordBefore = word(endingAt: skipWhitespace(backwardFrom: before - 1, in: bytes), in: bytes)
@@ -259,12 +269,20 @@ public enum JavaCompletionContextClassifier {
         return byte == UInt8(ascii: ";") || byte == UInt8(ascii: "}") || byte == UInt8(ascii: "{") || byte == UInt8(ascii: "/")
     }
 
-    /// `@Name(` ... caret with no closing `)` in between -> `Name`.
-    private static func enclosingAnnotationArgumentList(bytes: [UInt8], before: Int) -> String? {
+    private struct AnnotationContext {
+        let name: String
+        /// Set when the caret is in a value position after `=`.
+        let attribute: String?
+    }
+
+    /// The annotation invocation whose argument list contains `before`, when `before` is at an
+    /// attribute-name or attribute-value position. `@Foo(<prefix>` -> name only; `@Foo(a = 1,
+    /// <prefix>` -> name only; `@Foo(a = <prefix>` -> name and attribute.
+    private static func enclosingAnnotationContext(bytes: [UInt8], before: Int) -> AnnotationContext? {
         var depth = 0
         var cursor = before
         var scanned = 0
-        while cursor > 0, scanned < 400 {
+        while cursor > 0, scanned < 800 {
             cursor -= 1
             scanned += 1
             let byte = bytes[cursor]
@@ -278,10 +296,33 @@ public enum JavaCompletionContextClassifier {
                         nameStart -= 1
                     }
                     guard nameStart > 0, nameStart < nameEnd, bytes[nameStart - 1] == UInt8(ascii: "@") else { return nil }
-                    // Only attribute-name positions: right after `(` or `,`.
-                    let last = before > 0 ? bytes[before - 1] : 0
-                    guard last == UInt8(ascii: "(") || last == UInt8(ascii: ",") else { return nil }
-                    return String(decoding: bytes[nameStart..<nameEnd], as: UTF8.self)
+                    let name = String(decoding: bytes[nameStart..<nameEnd], as: UTF8.self)
+                    let arguments = bytes[(cursor + 1)..<before]
+                    // Find the last top-level comma; its following text is the current argument.
+                    var parens = 0, brackets = 0, braces = 0
+                    var segmentStart = arguments.startIndex
+                    var index = arguments.startIndex
+                    while index < arguments.endIndex {
+                        let b = arguments[index]
+                        if b == UInt8(ascii: "(") { parens += 1 }
+                        else if b == UInt8(ascii: ")") { parens = max(0, parens - 1) }
+                        else if b == UInt8(ascii: "[") { brackets += 1 }
+                        else if b == UInt8(ascii: "]") { brackets = max(0, brackets - 1) }
+                        else if b == UInt8(ascii: "{") { braces += 1 }
+                        else if b == UInt8(ascii: "}") { braces = max(0, braces - 1) }
+                        else if b == UInt8(ascii: ","), parens == 0, brackets == 0, braces == 0 {
+                            segmentStart = index + 1
+                        }
+                        index += 1
+                    }
+                    let segment = String(decoding: bytes[segmentStart..<before], as: UTF8.self)
+                    if let equals = segment.firstIndex(of: "=") {
+                        let attribute = segment[..<equals].trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !attribute.isEmpty, attribute.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" }) else { return nil }
+                        return AnnotationContext(name: name, attribute: attribute)
+                    }
+                    // Before `=` (or in the first argument with no `=`) only attribute names make sense.
+                    return AnnotationContext(name: name, attribute: nil)
                 }
                 depth -= 1
             } else if byte == UInt8(ascii: ";") || byte == UInt8(ascii: "{") || byte == UInt8(ascii: "}") {
@@ -289,6 +330,41 @@ public enum JavaCompletionContextClassifier {
             }
         }
         return nil
+    }
+
+    /// `case A, B|` and `case A, |`: the caret is in an existing case label list, after a comma
+    /// (or directly after `case`).
+    private static func caseLabelSelector(bytes: [UInt8], tree: JavaSyntaxTree, prefixStart: Int) -> String? {
+        var cursor = skipWhitespace(backwardFrom: prefixStart, in: bytes)
+        var sawComma = false
+        while cursor > 0 {
+            let byte = bytes[cursor - 1]
+            if byte == UInt8(ascii: ",") {
+                sawComma = true
+                cursor -= 1
+                while cursor > 0, isWhitespace(bytes[cursor - 1]) { cursor -= 1 }
+            } else if isIdentifierByte(byte) || byte == UInt8(ascii: ".") {
+                let tokenEnd = cursor
+                while cursor > 0, isIdentifierByte(bytes[cursor - 1]) || bytes[cursor - 1] == UInt8(ascii: ".") { cursor -= 1 }
+                let token = String(decoding: bytes[cursor..<tokenEnd], as: UTF8.self)
+                if token == "case" {
+                    guard sawComma || skipWhitespace(forwardFrom: tokenEnd, in: bytes) == prefixStart else { return nil }
+                    return switchSelector(tree: tree, offset: prefixStart)
+                }
+                while cursor > 0, isWhitespace(bytes[cursor - 1]) { cursor -= 1 }
+            } else if isWhitespace(byte) {
+                cursor -= 1
+            } else {
+                return nil
+            }
+        }
+        return nil
+    }
+
+    private static func skipWhitespace(forwardFrom offset: Int, in bytes: [UInt8]) -> Int {
+        var cursor = min(offset, bytes.count)
+        while cursor < bytes.count, isWhitespace(bytes[cursor]) { cursor += 1 }
+        return cursor
     }
 
     private static func isInsideCatchParameter(bytes: [UInt8], before: Int) -> Bool {
