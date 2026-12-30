@@ -4,7 +4,7 @@ Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have no
 
 | Task | What | Status |
 |---|---|---|
-| 1 | Baseline | Build and tests done (`BASELINE.md`); performance measurements pending |
+| 1 | Baseline | Done (`BASELINE.md`, `PERFORMANCE_BASELINE.md`) |
 | 2 | Security and data-loss leads | Done |
 | 3 | Atomic apply for multi-file edits | Designed, not started |
 | 4 | Encapsulate Field and Inline Method | Done |
