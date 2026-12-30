@@ -212,12 +212,13 @@ public enum JavaSourceStubBuilder {
         } else if kind == .recordKind, superclass == nil {
             superclass = .classType(qualifiedName: "java.lang.Record", arguments: [], outer: nil)
         }
-        if kind == .classKind {
+        if kind == .classKind || kind == .enumKind || kind == .recordKind {
             let lombok = JavaLombokMembers.synthesize(
                 classNode: node, body: node.child(byFieldName: "body"), selfType: selfType, existing: methods,
                 packageName: packageName, url: url
             )
             methods.append(contentsOf: lombok.methods)
+            fields.append(contentsOf: lombok.fields)
             for nested in lombok.nested where !innerTypeNames.contains(nested.qualifiedName) {
                 result.append(nested)
                 innerTypeNames.append(nested.qualifiedName)

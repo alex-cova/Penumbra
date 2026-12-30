@@ -286,4 +286,167 @@ final class JavaLombokMembersTests: XCTestCase {
         let chained = await complete("package p; class Use { void m(Person person) { person.getName().€ } }")
         XCTAssertTrue(chained.contains("length"), "the generated method's return type resolves")
     }
+    // MARK: - Task 12: logs, builders, records, enums, qualified annotations
+
+    func testFullyQualifiedLombokAnnotationsNeedNoImport() throws {
+        let person = try stub("""
+        package p;
+        @lombok.Data
+        public class Person {
+            private String name;
+            private boolean active;
+        }
+        """)
+        XCTAssertEqual(names(person), ["Person", "getName", "isActive", "setActive", "setName"].sorted())
+        let point = try stub("""
+        package p;
+        @lombok.Value
+        public record Point(int x, int y) {}
+        """, named: "Point")
+        XCTAssertTrue(point.methods.contains { $0.name == "getX" || $0.name == "x" })
+    }
+
+    func testLogAnnotationsAddTheStaticLogField() throws {
+        let service = try stub("""
+        package p;
+        import lombok.extern.slf4j.Slf4j;
+        @Slf4j
+        public class Service {
+            void run() { log.info("hi"); }
+        }
+        """, named: "Service")
+        let log = try XCTUnwrap(service.fields.first { $0.name == "log" })
+        XCTAssertEqual(log.type, .classType(qualifiedName: "org.slf4j.Logger", arguments: [], outer: nil))
+        XCTAssertTrue(log.modifiers.contains(.staticFlag))
+        XCTAssertTrue(log.modifiers.contains(.finalFlag))
+
+        let qualified = try stub("""
+        package p;
+        @lombok.extern.slf4j.Slf4j
+        public class Qualified { void run() { log.debug("x"); } }
+        """, named: "Qualified")
+        XCTAssertNotNil(qualified.fields.first { $0.name == "log" })
+
+        let jul = try stub("""
+        package p;
+        import lombok.extern.java.Log;
+        @Log
+        public class Jul {}
+        """, named: "Jul")
+        XCTAssertEqual(
+            jul.fields.first { $0.name == "log" }?.type,
+            .classType(qualifiedName: "java.util.logging.Logger", arguments: [], outer: nil)
+        )
+    }
+
+    func testBuilderToBuilderAndSingularMethods() throws {
+        let classes = try allClasses("""
+        import lombok.*;
+        @Value @Builder(toBuilder = true)
+        class Order {
+            String id;
+            @Singular List<String> items;
+            @Builder.Default int priority = 1;
+        }
+        """)
+        let order = try XCTUnwrap(classes.first { $0.simpleName == "Order" })
+        let toBuilder = try XCTUnwrap(order.methods.first { $0.name == "toBuilder" })
+        XCTAssertFalse(toBuilder.modifiers.contains(.staticFlag))
+        XCTAssertEqual(toBuilder.returnType, .classType(qualifiedName: "Order.OrderBuilder", arguments: [], outer: nil))
+
+        let builder = try XCTUnwrap(classes.first { $0.simpleName == "OrderBuilder" })
+        XCTAssertEqual(names(builder), ["build", "clearItems", "id", "item", "items", "priority"])
+        let item = try XCTUnwrap(builder.methods.first { $0.name == "item" })
+        XCTAssertEqual(item.parameters.map(\.name), ["item"])
+        XCTAssertEqual(item.parameters.first?.type, .unresolved(simpleName: "String", arguments: []))
+        XCTAssertEqual(builder.methods.first { $0.name == "clearItems" }?.parameters.count, 0)
+        XCTAssertEqual(builder.methods.first { $0.name == "clearItems" }?.returnType, .classType(qualifiedName: "Order.OrderBuilder", arguments: [], outer: nil))
+    }
+
+    func testSuperBuilderLinksTheSuperclassBuilder() throws {
+        let classes = try allClasses("""
+        package p;
+        import lombok.Getter;
+        import lombok.experimental.SuperBuilder;
+        @Getter @SuperBuilder
+        public class Vehicle {
+            private final String plate;
+        }
+        """)
+        let vehicle = try XCTUnwrap(classes.first { $0.simpleName == "Vehicle" })
+        XCTAssertTrue(vehicle.methods.contains { $0.name == "builder" })
+        XCTAssertTrue(vehicle.innerTypeNames.contains("p.Vehicle.VehicleBuilder"))
+        let builder = try XCTUnwrap(classes.first { $0.simpleName == "VehicleBuilder" })
+        XCTAssertEqual(names(builder), ["build", "plate"])
+
+        let truckClasses = try allClasses("""
+        package p;
+        import lombok.Getter;
+        import lombok.experimental.SuperBuilder;
+        @Getter @SuperBuilder(toBuilder = true)
+        public class Truck extends Vehicle {
+            private final int axles;
+        }
+        """)
+        let truck = try XCTUnwrap(truckClasses.first { $0.simpleName == "Truck" })
+        XCTAssertTrue(truck.methods.contains { $0.name == "toBuilder" })
+        let truckBuilder = try XCTUnwrap(truckClasses.first { $0.simpleName == "TruckBuilder" })
+        XCTAssertEqual(
+            truckBuilder.superclass,
+            .classType(qualifiedName: "p.Vehicle.VehicleBuilder", arguments: [], outer: nil),
+            "the inherited builder setters come from the superclass builder"
+        )
+        XCTAssertTrue(names(truckBuilder).contains("axles"))
+    }
+
+    func testEnumAndRecordLombokAnnotations() throws {
+        let color = try stub("""
+        package p;
+        import lombok.Getter;
+        import lombok.RequiredArgsConstructor;
+        @Getter
+        @RequiredArgsConstructor
+        public enum Color {
+            RED("#f00");
+            private final String hex;
+        }
+        """, named: "Color")
+        XCTAssertTrue(names(color).contains("getHex"))
+        XCTAssertTrue(color.methods.contains { $0.isConstructor && $0.parameters.map(\.name) == ["hex"] })
+
+        let classes = try allClasses("""
+        package p;
+        import lombok.Builder;
+        import lombok.With;
+        @Builder
+        public record Point(int x, int y) {}
+        """)
+        let point = try XCTUnwrap(classes.first { $0.simpleName == "Point" })
+        XCTAssertTrue(point.methods.contains { $0.name == "builder" && $0.modifiers.contains(.staticFlag) })
+        let builder = try XCTUnwrap(classes.first { $0.simpleName == "PointBuilder" })
+        XCTAssertEqual(names(builder), ["build", "x", "y"])
+    }
+
+    func testFieldNameConstantsAndDelegate() throws {
+        let classes = try allClasses("""
+        package p;
+        import java.util.ArrayList;
+        import java.util.List;
+        import lombok.experimental.Delegate;
+        import lombok.experimental.FieldNameConstants;
+        @FieldNameConstants
+        public class Service {
+            private final String name = "x";
+            @Delegate
+            private final List<String> names = new ArrayList<>();
+        }
+        """)
+        let service = try XCTUnwrap(classes.first { $0.simpleName == "Service" })
+        XCTAssertTrue(service.methods.contains { $0.name == "add" && $0.parameters.count == 1 })
+        XCTAssertTrue(service.methods.contains { $0.name == "size" && $0.parameters.isEmpty })
+        let fields = try XCTUnwrap(classes.first { $0.simpleName == "Fields" })
+        XCTAssertEqual(fields.fields.map(\.name), ["name", "names"])
+        XCTAssertEqual(fields.fields.first?.modifiers.contains(.staticFlag), true)
+    }
+
 }
