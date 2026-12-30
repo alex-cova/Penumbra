@@ -5,6 +5,8 @@ import com.sun.source.tree.LineMap;
 import com.sun.source.tree.Tree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.SourcePositions;
+import com.sun.source.util.TaskEvent;
+import com.sun.source.util.TaskListener;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreeScanner;
 import com.sun.source.util.Trees;
@@ -34,18 +36,26 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.io.Reader;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +65,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Warm {@code javac} analysis server for Umbra. Reads JSON lines from stdin, writes JSON lines to
@@ -178,10 +190,12 @@ public final class JavaAnalysisServer {
     /** A buffer held in memory but addressed by its real file URI, so diagnostics map back. */
     private static final class MemorySource extends SimpleJavaFileObject {
         private final String text;
+        final Path path;
 
         MemorySource(Path file, String text) {
             super(file.toUri(), Kind.SOURCE);
             this.text = text;
+            this.path = file;
         }
 
         @Override
@@ -195,8 +209,14 @@ public final class JavaAnalysisServer {
      * annotations, attribute, flow) so positions and annotation-processor behaviour match a
      * real build, but it never emits.
      */
-    private static final class DiscardingOutputs extends ForwardingJavaFileManager<StandardJavaFileManager> {
-        DiscardingOutputs(StandardJavaFileManager files) {
+    /**
+     * Class files go nowhere, but what a processor writes is kept in memory: javac reads generated
+     * sources back in the next round, and a resource must not land in the server's working directory.
+     */
+    private static final class MemoryOutputs extends ForwardingJavaFileManager<StandardJavaFileManager> {
+        private final Map<URI, MemoryFile> written = new HashMap<>();
+
+        MemoryOutputs(StandardJavaFileManager files) {
             super(files);
         }
 
@@ -204,13 +224,65 @@ public final class JavaAnalysisServer {
         public JavaFileObject getJavaFileForOutput(
                 JavaFileManager.Location location, String className, JavaFileObject.Kind kind,
                 FileObject sibling) {
-            return new SimpleJavaFileObject(
-                    URI.create("mem:///" + className.replace('.', '/') + kind.extension), kind) {
+            String name = className.replace('.', '/') + kind.extension;
+            return file(URI.create("mem:///" + location.getName() + "/" + name), kind);
+        }
+
+        @Override
+        public FileObject getFileForOutput(
+                JavaFileManager.Location location, String packageName, String relativeName, FileObject sibling) {
+            String folder = packageName.isEmpty() ? "" : packageName.replace('.', '/') + "/";
+            String name = (folder + relativeName).replace(" ", "%20");
+            return file(URI.create("mem:///" + location.getName() + "/" + name), JavaFileObject.Kind.OTHER);
+        }
+
+        @Override
+        public boolean isSameFile(FileObject a, FileObject b) {
+            if (a instanceof MemoryFile || b instanceof MemoryFile) return a.toUri().equals(b.toUri());
+            return super.isSameFile(a, b);
+        }
+
+        private MemoryFile file(URI uri, JavaFileObject.Kind kind) {
+            return written.computeIfAbsent(uri, key -> new MemoryFile(key, kind));
+        }
+    }
+
+    private static final class MemoryFile extends SimpleJavaFileObject {
+        private byte[] content = new byte[0];
+
+        MemoryFile(URI uri, Kind kind) {
+            super(uri, kind);
+        }
+
+        @Override
+        public OutputStream openOutputStream() {
+            return new ByteArrayOutputStream() {
                 @Override
-                public OutputStream openOutputStream() {
-                    return OutputStream.nullOutputStream();
+                public void close() throws IOException {
+                    super.close();
+                    content = toByteArray();
                 }
             };
+        }
+
+        @Override
+        public Writer openWriter() {
+            return new OutputStreamWriter(openOutputStream(), StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public InputStream openInputStream() {
+            return new ByteArrayInputStream(content);
+        }
+
+        @Override
+        public Reader openReader(boolean ignoreEncodingErrors) {
+            return new InputStreamReader(openInputStream(), StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+            return new String(content, StandardCharsets.UTF_8);
         }
     }
 
@@ -324,7 +396,7 @@ public final class JavaAnalysisServer {
                 return;
             }
             try {
-                respond(id, Map.of("diagnostics", check(module, main, overlays)), null);
+                respond(id, check(module, main, overlays), null);
             } catch (IllegalArgumentException badOptions) {
                 // Unsupported --release, bad paths: the client falls back to the CLI path.
                 respond(id, null, badOptions.getMessage());
@@ -334,21 +406,103 @@ public final class JavaAnalysisServer {
         });
     }
 
-    private List<Object> check(Module module, MemorySource main, List<MemorySource> overlays)
+    private Map<String, Object> check(Module module, MemorySource main, List<MemorySource> overlays)
             throws Exception {
+        boolean mainParses = parses(main);
         List<JavaFileObject> units = new ArrayList<>();
         units.add(main);
-        units.addAll(overlays);
-        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        // The full pipeline, like a real build: positions and processor behaviour match CLI
-        // javac. Class files go nowhere (see DiscardingOutputs).
-        task(module, units, diagnostics).call();
+        // A buffer that doesn't parse would stop annotation processing for the whole check; its saved
+        // file stands in for it through the sourcepath.
+        for (MemorySource overlay : overlays) {
+            if (parses(overlay)) units.add(overlay);
+        }
+        Set<Path> included = new HashSet<>();
+        included.add(main.path);
+        for (MemorySource overlay : overlays) included.add(overlay.path);
+        DiagnosticCollector<JavaFileObject> diagnostics;
+        boolean[] analyzed = new boolean[1];
+        int round = 0;
+        while (true) {
+            diagnostics = new DiagnosticCollector<>();
+            analyzed[0] = false;
+            // The full pipeline, like a real build: positions and processor behaviour match CLI javac.
+            JavacTask javac = task(module, units, diagnostics);
+            javac.addTaskListener(new TaskListener() {
+                @Override
+                public void finished(TaskEvent event) {
+                    if (event.getKind() == TaskEvent.Kind.ANALYZE && event.getSourceFile() != null
+                            && event.getSourceFile().toUri().equals(main.toUri())) {
+                        analyzed[0] = true;
+                    }
+                }
+            });
+            javac.call();
+            List<MemorySource> missing = ++round < 4
+                    ? lombokSources(module, diagnostics.getDiagnostics(), included) : List.of();
+            if (missing.isEmpty()) break;
+            units.addAll(missing);
+        }
 
         List<Object> encoded = new ArrayList<>();
         for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
             encoded.add(encode(diagnostic));
         }
-        return encoded;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("diagnostics", encoded);
+        // Whether javac's silence about the checked file means anything.
+        result.put("analyzed", analyzed[0] && mainParses);
+        return result;
+    }
+
+    private static final Pattern NAMED_CLASS = Pattern.compile("(?:class|interface|record|enum|of type) ([\\w.$]+)");
+
+    /**
+     * Sources of Lombok classes an error names. javac runs processors over explicit units only, so a class it
+     * loads from the sourcepath has none of its generated members until it is compiled too.
+     */
+    private static List<MemorySource> lombokSources(
+            Module module, List<Diagnostic<? extends JavaFileObject>> diagnostics, Set<Path> included) {
+        List<MemorySource> result = new ArrayList<>();
+        if (module.processorPath.isEmpty()) return result;
+        for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
+            String code = String.valueOf(diagnostic.getCode());
+            if (diagnostic.getKind() != Diagnostic.Kind.ERROR
+                    || !(code.startsWith("compiler.err.cant.resolve") || code.startsWith("compiler.err.cant.apply"))) {
+                continue;
+            }
+            Matcher named = NAMED_CLASS.matcher(diagnostic.getMessage(Locale.ENGLISH));
+            while (named.find()) {
+                Path source = sourceOf(module.sourcepath, named.group(1));
+                if (source == null || !included.add(source)) continue;
+                try {
+                    String text = Files.readString(source);
+                    if (text.contains("lombok")) result.add(new MemorySource(source, text));
+                } catch (IOException unreadable) {
+                    // The sourcepath copy stays as javac read it.
+                }
+            }
+        }
+        return result;
+    }
+
+    private static Path sourceOf(List<Path> sourcepath, String qualifiedName) {
+        String[] parts = qualifiedName.split("[.$]");
+        for (int length = parts.length; length > 0; length--) {
+            String relative = String.join("/", Arrays.copyOf(parts, length)) + ".java";
+            for (Path root : sourcepath) {
+                Path candidate = root.resolve(relative);
+                if (Files.isRegularFile(candidate)) return candidate;
+            }
+        }
+        return null;
+    }
+
+    private boolean parses(MemorySource source) throws Exception {
+        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+        JavacTask parser = (JavacTask) compiler.getTask(
+                null, null, diagnostics, List.of("-proc:none"), null, List.of(source));
+        parser.parse();
+        return diagnostics.getDiagnostics().stream().noneMatch(d -> d.getKind() == Diagnostic.Kind.ERROR);
     }
 
     // MARK: - attribute
@@ -721,9 +875,12 @@ public final class JavaAnalysisServer {
         if (module.processorPath.isEmpty()) {
             options.add("-proc:none");
         }
+        // Attribute and check flow even after errors, and stop there: no class files are wanted.
+        options.add("-XDshould-stop.at=FLOW");
+        options.add("-XDshouldStopPolicyIfNoError=FLOW");
         options.addAll(module.options);
         return (JavacTask) compiler.getTask(
-                null, new DiscardingOutputs(files), diagnostics, options, null, units);
+                null, new MemoryOutputs(files), diagnostics, options, null, units);
     }
 
     private static Map<String, Object> encode(Diagnostic<? extends JavaFileObject> diagnostic) {

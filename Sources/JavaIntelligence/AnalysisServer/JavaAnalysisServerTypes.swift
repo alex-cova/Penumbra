@@ -47,6 +47,19 @@ public struct JavaAnalysisServerModule: Sendable, Equatable {
     }
 }
 
+/// What a `check` found, and whether `javac` got far enough for silence about the checked file to mean it is
+/// clean.
+public struct JavaAnalysisCheck: Sendable, Equatable {
+    public let diagnostics: [JavaAnalysisServerDiagnostic]
+    /// `false` when the file doesn't parse or `javac` stopped before attributing it.
+    public let analyzed: Bool
+
+    public init(diagnostics: [JavaAnalysisServerDiagnostic], analyzed: Bool) {
+        self.diagnostics = diagnostics
+        self.analyzed = analyzed
+    }
+}
+
 /// One diagnostic from the server's `check`.
 ///
 /// `start`/`end` are UTF-16 code-unit offsets into the buffer text the diagnostic is about

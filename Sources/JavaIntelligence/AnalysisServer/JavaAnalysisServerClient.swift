@@ -34,11 +34,12 @@ public actor JavaAnalysisServerClient {
     private var earlyResults: [Int64: Result<ServerResult, Error>] = [:]
     private var consecutiveFailures = 0
 
-    /// JSON-decoded `result` of one response: `{"ok":true}`, `{"diagnostics":[…]}` or
+    /// JSON-decoded `result` of one response: `{"ok":true}`, `{"diagnostics":[…],"analyzed":true}` or
     /// `{"symbols":[…]}`.
     private struct ServerResult: Sendable {
         var ok = false
         var diagnostics: [JavaAnalysisServerDiagnostic] = []
+        var analyzed = false
         var symbols: [JavaAnalysisSymbol] = []
         var usages: [JavaAnalysisUsage] = []
     }
@@ -89,6 +90,12 @@ public actor JavaAnalysisServerClient {
         try await response(for: handle).diagnostics
     }
 
+    /// Like ``result(for:)``, with whether `javac` attributed the checked file.
+    public func report(for handle: CheckHandle) async throws -> JavaAnalysisCheck {
+        let result = try await response(for: handle)
+        return JavaAnalysisCheck(diagnostics: result.diagnostics, analyzed: result.analyzed)
+    }
+
     /// Sends `cancel` for a `check` handle and fails its waiter with `cancelled`. Best effort:
     /// an in-flight compilation still finishes on the server, but its response is dropped.
     public func cancel(_ handle: CheckHandle) {
@@ -103,6 +110,11 @@ public actor JavaAnalysisServerClient {
     /// `beginCheck` plus `result(for:)`.
     public func check(moduleId: String, file: URL, text: String, overlays: [JavaAnalysisServerOverlay] = []) async throws -> [JavaAnalysisServerDiagnostic] {
         try await result(for: try await beginCheck(moduleId: moduleId, file: file, text: text, overlays: overlays))
+    }
+
+    /// `beginCheck` plus ``report(for:)``.
+    public func checkReport(moduleId: String, file: URL, text: String, overlays: [JavaAnalysisServerOverlay] = []) async throws -> JavaAnalysisCheck {
+        try await report(for: try await beginCheck(moduleId: moduleId, file: file, text: text, overlays: overlays))
     }
 
     /// The symbols `javac` resolves at `positions` (UTF-16 offsets into `text`). A position with
@@ -326,6 +338,7 @@ public actor JavaAnalysisServerClient {
         decoded.ok = (result["ok"] as? NSNumber)?.boolValue ?? false
         if let items = result["diagnostics"] as? [[String: Any]] {
             decoded.diagnostics = items.compactMap(Self.decodeDiagnostic)
+            decoded.analyzed = (result["analyzed"] as? NSNumber)?.boolValue ?? false
             decoded.ok = true
         }
         if let items = result["symbols"] as? [[String: Any]] {
