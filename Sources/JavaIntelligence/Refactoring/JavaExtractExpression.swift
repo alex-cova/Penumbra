@@ -13,7 +13,6 @@ enum JavaExtractExpression {
     struct TypedExpression {
         let context: PlanContext
         let resolvedType: JavaTypeRef
-        let typeText: String
         let expressionText: String
         let warnings: [String]
     }
@@ -106,9 +105,6 @@ enum JavaExtractExpression {
               let statements = statementsMatching(trimmed, in: block, tree: tree),
               let span = normalizedStatementSpan(for: trimmed, statements: statements, tree: tree),
               let method = enclosingMethodDeclaration(for: statements[0]) else { return nil }
-        if statements.contains(where: containsLocalDeclaration) {
-            return nil
-        }
         if statements.contains(where: { !isExtractableStatement($0) }) {
             return nil
         }
@@ -225,6 +221,9 @@ enum JavaExtractExpression {
         if case .unresolved("var", _) = resolvedType {
             return (nil, blocked("Cannot infer the type — add an explicit type first.", title: title))
         }
+        if case .void = resolvedType {
+            return (nil, blocked("This call returns no value.", title: title))
+        }
         var warnings: [String] = []
         if resolvedType != typed.type {
             warnings.append("The declared type is approximate.")
@@ -233,7 +232,6 @@ enum JavaExtractExpression {
             TypedExpression(
                 context: context,
                 resolvedType: resolvedType,
-                typeText: JavaRefactoringText.typeSourceText(resolvedType),
                 expressionText: context.expression.text,
                 warnings: warnings
             ),
@@ -309,38 +307,80 @@ enum JavaExtractExpression {
         return prefix
     }
 
-    static func importEntryIfNeeded(
-        type: JavaTypeRef, fileStubs: JavaSourceFileStubs, tree: JavaSyntaxTree, url: URL, source: String,
-        index: JavaIndex
-    ) async -> WorkspaceEditPlanEntry? {
-        guard case .classType(let qualifiedName, _, _) = type else { return nil }
-        var stub = fileStubs.classes.first(where: { $0.qualifiedName == qualifiedName })
-        if stub == nil {
-            stub = await index.classStub(qualifiedName: qualifiedName)
+    /// The type to declare for `typed`, and the imports that needs.
+    static func declaredType(
+        of typed: TypedExpression, url: URL, source: String, index: JavaIndex
+    ) async -> (text: String, imports: [WorkspaceEditPlanEntry]) {
+        if let text = declaredTypeText(initializedBy: typed.context.expression) { return (text, []) }
+        var writer = JavaTypeWriter(source: source, tree: typed.context.tree, fileStubs: typed.context.fileStubs, index: index)
+        let text = await writer.text(for: typed.resolvedType)
+        return (text, writer.importEntries(url: url, source: source))
+    }
+
+    /// The explicit type of the local `expression` initializes, which stays right wherever the value moves.
+    static func declaredTypeText(initializedBy expression: SyntaxNode) -> String? {
+        guard let declarator = expression.parent, declarator.type == "variable_declarator",
+              declarator.child(byFieldName: "value")?.byteRange == expression.byteRange,
+              let declaration = declarator.parent, declaration.type == "local_variable_declaration",
+              let type = declaration.child(byFieldName: "type"), type.text != "var" else { return nil }
+        return type.text + (declarator.child(byFieldName: "dimensions")?.text ?? "")
+    }
+
+    /// A name in `typeText` that a field can't use: a type parameter or local class of the method around
+    /// `expression`, or, for a static field, a type parameter of its class.
+    static func typeNameOutOfScope(in typeText: String, around expression: SyntaxNode, isStatic: Bool) -> String? {
+        var names: Set<String> = []
+        func parameters(of node: SyntaxNode) {
+            for parameter in node.child(byFieldName: "type_parameters")?.namedChildren(ofType: "type_parameter") ?? [] {
+                if let name = parameter.namedChildren.first(where: { !$0.isExtra && $0.type.hasSuffix("identifier") }) {
+                    names.insert(name.text)
+                }
+            }
         }
-        guard let stub else { return nil }
-        let inserter = JavaImportInserter(
-            text: source, bytes: tree.sourceBytes, tree: tree, fileStubs: fileStubs
-        )
-        guard case .addImport(let edit) = inserter.decision(for: stub) else { return nil }
-        let startUTF16 = edit.range.start.utf16Offset
-        let endUTF16 = edit.range.end.utf16Offset
-        let byteRange = JavaNavigationText.utf8ByteOffset(forUTF16Offset: startUTF16, in: source)
-            ..< JavaNavigationText.utf8ByteOffset(forUTF16Offset: endUTF16, in: source)
-        // A star collapse replaces existing import lines. The preview checks this text against them.
-        let oldText: String
-        if startUTF16 == endUTF16 {
-            oldText = ""
-        } else {
-            let ns = source as NSString
-            let start = min(max(0, startUTF16), ns.length)
-            let end = min(max(start, endUTF16), ns.length)
-            oldText = ns.substring(with: NSRange(location: start, length: end - start))
+        var current = expression.parent
+        while let node = current {
+            if node.type == "method_declaration" || node.type == "constructor_declaration" {
+                parameters(of: node)
+                node.forEachDescendant { child in
+                    if typeDeclarationTypes.contains(child.type), let name = child.child(byFieldName: "name") {
+                        names.insert(name.text)
+                    }
+                }
+            }
+            if isStatic, typeDeclarationTypes.contains(node.type) { parameters(of: node) }
+            current = node.parent
         }
-        return JavaRefactoringText.planEntry(
-            url: url, byteRange: byteRange, oldText: oldText, newText: edit.replacement, source: source,
-            description: "Add import"
-        )
+        let words = typeText.split { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" || $0 == ".") }
+        return words.map(String.init).first { names.contains($0) }
+    }
+
+    /// Where a field goes ahead of `member`: the start of the line its own comments begin on.
+    static func insertionOffset(before member: SyntaxNode, in source: String) -> Int {
+        let bytes = Array(source.utf8)
+        func lineStart(_ offset: Int) -> Int? {
+            var start = offset
+            while start > 0, bytes[start - 1] == 32 || bytes[start - 1] == 9 { start -= 1 }
+            return start == 0 || bytes[start - 1] == 10 ? start : nil
+        }
+        var first = member
+        while let previous = first.previousNamedSibling, previous.isExtra, lineStart(previous.startByte) != nil {
+            first = previous
+        }
+        return lineStart(first.startByte) ?? first.startByte
+    }
+
+    /// The end of the last field of `typeDecl` that `expression` reads; a static initializer can't run before it.
+    static func endOfFields(readBy expression: SyntaxNode, in typeDecl: SyntaxNode) -> Int? {
+        guard let body = typeDecl.child(byFieldName: "body") else { return nil }
+        var names = Set<String>()
+        if expression.type == "identifier" { names.insert(expression.text) }
+        expression.forEachDescendant { if $0.type == "identifier" { names.insert($0.text) } }
+        var end: Int?
+        for member in body.namedChildren where member.type == "field_declaration" || member.type == "constant_declaration" {
+            let declared = member.namedChildren(ofType: "variable_declarator").compactMap { $0.child(byFieldName: "name")?.text }
+            if !names.isDisjoint(with: declared) { end = max(end ?? 0, member.endByte) }
+        }
+        return end
     }
 
     static func constantName(from base: String) -> String {
@@ -415,10 +455,6 @@ enum JavaExtractExpression {
             guard let parent = node.parent else { return nil }
             node = parent
         }
-    }
-
-    private static func containsLocalDeclaration(_ statement: SyntaxNode) -> Bool {
-        statement.type == "local_variable_declaration"
     }
 
     private static func isExtractableStatement(_ statement: SyntaxNode) -> Bool {

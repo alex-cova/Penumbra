@@ -1,6 +1,8 @@
 import EditorIntelligence
 import Foundation
 
+/// Extracts a value into a `static final` field. Only literals, constants and immutable values qualify: anything
+/// else would be computed once instead of each time.
 enum JavaExtractConstant {
     static func suggestedName(
         source: String, selection: Selection, url: URL
@@ -8,64 +10,44 @@ enum JavaExtractConstant {
         JavaExtractExpression.suggestedConstantName(source: source, selection: selection, url: url)
     }
 
-    static func plan(
-        source: String,
-        selection: Selection,
-        url: URL,
-        name: String,
-        index: JavaIndex
-    ) async -> WorkspaceEditPlan {
+    static func plan(source: String, selection: Selection, url: URL, name: String, index: JavaIndex) async -> WorkspaceEditPlan {
         let title = "Extract Constant"
-        if let problem = JavaRefactoringText.validateIdentifier(name) {
-            return WorkspaceEditPlan(blockingError: problem, title: title)
+        do {
+            let request = JavaExtractFieldSite.Request(source: source, url: url, name: name, index: index)
+            return try await plan(try await JavaExtractFieldSite.find(request, selection: selection, title: title))
+        } catch let refusal as JavaExtractFieldSite.Refusal {
+            return WorkspaceEditPlan(blockingError: refusal.reason, title: title)
+        } catch {
+            return WorkspaceEditPlan(blockingError: error.localizedDescription, title: title)
         }
-        let (typed, blocked) = await JavaExtractExpression.typedExpression(
-            source: source, selection: selection, url: url, index: index, title: title
-        )
-        if let blocked { return blocked }
-        guard let typed else {
-            return WorkspaceEditPlan(blockingError: "Select a complete expression to extract.", title: title)
-        }
-        guard let typeDecl = JavaExtractExpression.enclosingTypeDeclaration(for: typed.context.expression),
-              let kind = JavaExtractExpression.typeKind(of: typeDecl) else {
-            return WorkspaceEditPlan(blockingError: "Could not find an enclosing type.", title: title)
-        }
-        if kind == .annotationKind {
-            return WorkspaceEditPlan(blockingError: "Extract Constant is not supported in annotation types.", title: title)
-        }
-        if JavaExtractExpression.fieldNames(in: typeDecl).contains(name) {
-            return WorkspaceEditPlan(blockingError: "A field named \(name) already exists in this type.", title: title)
-        }
-        guard let member = JavaExtractExpression.enclosingMember(for: typed.context.expression),
-              member.type == "method_declaration" || member.type == "constructor_declaration"
-                || member.type == "static_initializer" else {
-            return WorkspaceEditPlan(blockingError: "Could not find a place to insert the constant.", title: title)
-        }
+    }
 
-        var entries: [WorkspaceEditPlanEntry] = []
-        if let importEntry = await JavaExtractExpression.importEntryIfNeeded(
-            type: typed.resolvedType, fileStubs: typed.context.fileStubs, tree: typed.context.tree,
-            url: url, source: source, index: index
-        ) {
-            entries.append(importEntry)
+    private static func plan(_ site: JavaExtractFieldSite) async throws -> WorkspaceEditPlan {
+        if site.kind == .annotationKind {
+            throw JavaExtractFieldSite.Refusal("Extract Constant is not supported in annotation types.")
         }
+        guard ["method_declaration", "constructor_declaration", "static_initializer"].contains(site.member.type) else {
+            throw JavaExtractFieldSite.Refusal("Could not find a place to insert the constant.")
+        }
+        guard await site.constantCheck.isConstant(site.expression) else {
+            throw JavaExtractFieldSite.Refusal("Only literals, constants and immutable values can become a constant: "
+                + "anything else would be evaluated once instead of each time.")
+        }
+        let type = try await site.declaredType(isStatic: true, subject: "a constant")
+        let entries = type.imports + [declaration(of: type.text, at: site), site.replacementEntry()]
+        return WorkspaceEditPlan(entries: entries, warnings: site.typed.warnings, title: "Extract Constant")
+    }
 
-        let indent = JavaExtractExpression.leadingIndent(forNode: member, in: source)
-        let declaration: String
-        switch kind {
-        case .interfaceKind:
-            declaration = "\(indent)\(typed.typeText) \(name) = \(typed.expressionText);\n"
-        default:
-            declaration = "\(indent)private static final \(typed.typeText) \(name) = \(typed.expressionText);\n"
+    /// Ahead of the member, or after the last field the value reads: a static initializer can't read a field
+    /// declared later.
+    private static func declaration(of type: String, at site: JavaExtractFieldSite) -> WorkspaceEditPlanEntry {
+        let modifiers = site.kind == .interfaceKind ? "" : "private static final "
+        let declaration = "\(modifiers)\(type) \(site.request.name) = \(site.typed.expressionText);"
+        guard let after = JavaExtractExpression.endOfFields(readBy: site.expression, in: site.typeDecl),
+              after > site.member.startByte else {
+            return site.declarationEntry(declaration, description: "Insert constant")
         }
-        entries.append(JavaRefactoringText.planEntry(
-            url: url, byteRange: member.startByte..<member.startByte, oldText: "", newText: declaration,
-            source: source, description: "Insert constant"
-        ))
-        entries.append(JavaRefactoringText.planEntry(
-            url: url, byteRange: typed.context.expression.byteRange, oldText: typed.expressionText, newText: name,
-            source: source, description: "Replace expression"
-        ))
-        return WorkspaceEditPlan(entries: entries, warnings: typed.warnings, title: title)
+        let indent = JavaExtractExpression.leadingIndent(forNode: site.member, in: site.request.source)
+        return site.entry(after..<after, old: "", new: "\n\(indent)\(declaration)", description: "Insert constant")
     }
 }

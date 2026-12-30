@@ -1,6 +1,8 @@
 import EditorIntelligence
 import Foundation
 
+/// Extracts a value into an instance field. A constant value initializes the field where it is declared; anything
+/// else is assigned where it was computed, so it is evaluated as often as before.
 enum JavaExtractField {
     static func suggestedName(
         source: String, selection: Selection, url: URL
@@ -8,66 +10,74 @@ enum JavaExtractField {
         JavaExtractExpression.suggestedName(source: source, selection: selection, url: url)
     }
 
-    static func plan(
-        source: String,
-        selection: Selection,
-        url: URL,
-        name: String,
-        index: JavaIndex
-    ) async -> WorkspaceEditPlan {
+    static func plan(source: String, selection: Selection, url: URL, name: String, index: JavaIndex) async -> WorkspaceEditPlan {
         let title = "Extract Field"
-        if let problem = JavaRefactoringText.validateIdentifier(name) {
-            return WorkspaceEditPlan(blockingError: problem, title: title)
+        do {
+            let request = JavaExtractFieldSite.Request(source: source, url: url, name: name, index: index)
+            return try await plan(try await JavaExtractFieldSite.find(request, selection: selection, title: title))
+        } catch let refusal as JavaExtractFieldSite.Refusal {
+            return WorkspaceEditPlan(blockingError: refusal.reason, title: title)
+        } catch {
+            return WorkspaceEditPlan(blockingError: error.localizedDescription, title: title)
         }
-        let (typed, blocked) = await JavaExtractExpression.typedExpression(
-            source: source, selection: selection, url: url, index: index, title: title
-        )
-        if let blocked { return blocked }
-        guard let typed else {
-            return WorkspaceEditPlan(blockingError: "Select a complete expression to extract.", title: title)
-        }
-        guard let typeDecl = JavaExtractExpression.enclosingTypeDeclaration(for: typed.context.expression),
-              let kind = JavaExtractExpression.typeKind(of: typeDecl) else {
-            return WorkspaceEditPlan(blockingError: "Could not find an enclosing type.", title: title)
-        }
-        if kind == .interfaceKind || kind == .annotationKind {
-            return WorkspaceEditPlan(blockingError: "Interfaces cannot have instance fields.", title: title)
-        }
-        if kind == .recordKind {
-            return WorkspaceEditPlan(blockingError: "Extract Field is not supported in records yet.", title: title)
-        }
-        if JavaCompletionProvider.isStaticContext(tree: typed.context.tree, offset: typed.context.expression.startByte) {
-            return WorkspaceEditPlan(
-                blockingError: "An instance field cannot be extracted from a static context. Try Extract Constant instead.",
-                title: title
-            )
-        }
-        if JavaExtractExpression.fieldNames(in: typeDecl).contains(name) {
-            return WorkspaceEditPlan(blockingError: "A field named \(name) already exists in this type.", title: title)
-        }
-        guard let member = JavaExtractExpression.enclosingMember(for: typed.context.expression),
-              member.type == "method_declaration" || member.type == "constructor_declaration" else {
-            return WorkspaceEditPlan(blockingError: "Could not find a method to place the field near.", title: title)
-        }
+    }
 
-        var entries: [WorkspaceEditPlanEntry] = []
-        if let importEntry = await JavaExtractExpression.importEntryIfNeeded(
-            type: typed.resolvedType, fileStubs: typed.context.fileStubs, tree: typed.context.tree,
-            url: url, source: source, index: index
-        ) {
-            entries.append(importEntry)
+    private static func plan(_ site: JavaExtractFieldSite) async throws -> WorkspaceEditPlan {
+        try checkTarget(site)
+        let type = try await site.declaredType(isStatic: false, subject: "a field")
+        // A superclass constructor can call into this class before field initializers run. Only a `final` field
+        // with a compile-time constant reads right that early.
+        let extendsClass = site.typeDecl.child(byFieldName: "superclass") != nil
+        var initializesAtDeclaration = JavaConstantExpression.isCompileTimeConstant(site.expression)
+        if !initializesAtDeclaration, !extendsClass {
+            initializesAtDeclaration = await site.constantCheck.isConstant(site.expression)
         }
+        var entries = type.imports
+        if initializesAtDeclaration {
+            let modifiers = extendsClass ? "private final" : "private"
+            let declaration = "\(modifiers) \(type.text) \(site.request.name) = \(site.typed.expressionText);"
+            entries += [site.declarationEntry(declaration, description: "Insert field"), site.replacementEntry()]
+        } else {
+            entries += try assignedInPlace(site, type: type.text)
+        }
+        return WorkspaceEditPlan(entries: entries, warnings: site.typed.warnings, title: "Extract Field")
+    }
 
-        let indent = JavaExtractExpression.leadingIndent(forNode: member, in: source)
-        let declaration = "\(indent)private \(typed.typeText) \(name) = \(typed.expressionText);\n"
-        entries.append(JavaRefactoringText.planEntry(
-            url: url, byteRange: member.startByte..<member.startByte, oldText: "", newText: declaration,
-            source: source, description: "Insert field"
-        ))
-        entries.append(JavaRefactoringText.planEntry(
-            url: url, byteRange: typed.context.expression.byteRange, oldText: typed.expressionText, newText: name,
-            source: source, description: "Replace expression"
-        ))
-        return WorkspaceEditPlan(entries: entries, warnings: typed.warnings, title: title)
+    private static func checkTarget(_ site: JavaExtractFieldSite) throws {
+        if site.kind == .interfaceKind || site.kind == .annotationKind {
+            throw JavaExtractFieldSite.Refusal("Interfaces cannot have instance fields.")
+        }
+        if site.kind == .recordKind {
+            throw JavaExtractFieldSite.Refusal("Extract Field is not supported in records yet.")
+        }
+        if JavaCompletionProvider.isStaticContext(tree: site.typed.context.tree, offset: site.expression.startByte) {
+            throw JavaExtractFieldSite.Refusal("An instance field cannot be extracted from a static context. Try Extract Constant instead.")
+        }
+        guard site.member.type == "method_declaration" || site.member.type == "constructor_declaration" else {
+            throw JavaExtractFieldSite.Refusal("Could not find a method to place the field near.")
+        }
+    }
+
+    /// The field declared without a value, assigned just before the statement that computed it.
+    private static func assignedInPlace(_ site: JavaExtractFieldSite, type: String) throws -> [WorkspaceEditPlanEntry] {
+        let name = site.request.name
+        guard let statement = JavaExtractExpression.enclosingStatement(for: site.expression) else {
+            throw JavaExtractFieldSite.Refusal("Could not find where to assign the field.")
+        }
+        if let reason = JavaExtractVariable.problem(moving: site.expression, before: statement, locals: site.locals, name: name) {
+            throw JavaExtractFieldSite.Refusal(reason)
+        }
+        if JavaEvaluationSafety.happens(before: site.expression, in: statement, where: JavaEvaluationSafety.isEffect) {
+            throw JavaExtractFieldSite.Refusal("Something earlier in the statement could change the field before it is read.")
+        }
+        let field = site.declarationEntry("private \(type) \(name);", description: "Insert field")
+        let assignment = "\(name) = \(site.typed.expressionText);"
+        if site.expression.parent?.byteRange == statement.byteRange, statement.type == "expression_statement" {
+            return [field, site.entry(statement.byteRange, old: statement.text, new: assignment, description: "Assign field")]
+        }
+        let indent = JavaExtractExpression.leadingIndent(forNode: statement, in: site.request.source)
+        let lineStart = max(0, statement.startByte - indent.utf8.count)
+        let insert = site.entry(lineStart..<lineStart, old: "", new: "\(indent)\(assignment)\n", description: "Assign field")
+        return [field, insert, site.replacementEntry()]
     }
 }
