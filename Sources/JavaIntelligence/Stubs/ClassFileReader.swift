@@ -544,7 +544,64 @@ extension JavaModifiers {
     }
 }
 
+/// The parts of a compiled `module-info.class` that module imports need.
+public struct ClassModuleInfo: Sendable, Equatable {
+    public let name: String
+    public let requiresTransitive: [String]
+    public let exports: Set<String>
+
+    public init(name: String, requiresTransitive: [String], exports: Set<String>) {
+        self.name = name
+        self.requiresTransitive = requiresTransitive
+        self.exports = exports
+    }
+}
+
 extension ClassFileReader {
+    /// Reads a compiled `module-info.class`: module name, `requires transitive` names and the
+    /// unqualified exports (qualified `exports … to …` are left out), dotted. `nil` when the bytes
+    /// carry no `Module` attribute.
+    public static func moduleInfo(ofModuleInfo bytes: Data) throws -> ClassModuleInfo? {
+        var cursor = BinaryCursor(bytes)
+        guard try cursor.readUInt32() == 0xCAFE_BABE else { throw ClassFileError.badMagic }
+        _ = try cursor.readUInt16()
+        _ = try cursor.readUInt16()
+        let pool = try ConstantPool(reading: &cursor)
+        _ = try cursor.readUInt16() // access flags
+        _ = try cursor.readUInt16() // this_class
+        _ = try cursor.readUInt16() // super_class
+        guard try cursor.readUInt16() == 0, try cursor.readUInt16() == 0, try cursor.readUInt16() == 0 else { return nil }
+        let attributeCount = try cursor.readUInt16()
+        for _ in 0..<attributeCount {
+            let name = (try? pool.utf8(at: try cursor.readUInt16())) ?? ""
+            let length = Int(try cursor.readUInt32())
+            let end = cursor.offset + length
+            defer { cursor.offset = end }
+            guard name == "Module" else { continue }
+            let moduleName = try pool.moduleName(at: try cursor.readUInt16())
+            _ = try cursor.readUInt16() // module_flags
+            _ = try cursor.readUInt16() // module_version_index
+            let requiresCount = Int(try cursor.readUInt16())
+            var transitive: [String] = []
+            for _ in 0..<requiresCount {
+                let required = try pool.moduleName(at: try cursor.readUInt16())
+                let flags = try cursor.readUInt16()
+                _ = try cursor.readUInt16() // requires_version_index
+                if flags & 0x0020 != 0 { transitive.append(required) }
+            }
+            var exports = Set<String>()
+            for _ in 0..<(try cursor.readUInt16()) {
+                let packageIndex = try cursor.readUInt16()
+                _ = try cursor.readUInt16() // exports_flags
+                let targets = try cursor.readUInt16()
+                cursor.offset += Int(targets) * 2
+                if targets == 0 { exports.insert(try pool.packageName(at: packageIndex).replacingOccurrences(of: "/", with: ".")) }
+            }
+            return ClassModuleInfo(name: moduleName, requiresTransitive: transitive, exports: exports)
+        }
+        return nil
+    }
+
     /// The packages a `module-info.class` exports to every module (JVMS §4.7.25 `Module`
     /// attribute; qualified `exports … to …` are left out), dotted. `nil` when the bytes carry no
     /// `Module` attribute.
@@ -629,6 +686,8 @@ struct ConstantPool {
         case classRef(nameIndex: UInt16)
         /// `CONSTANT_Package` (module-info only), the internal-form package name's index.
         case packageRef(nameIndex: UInt16)
+        /// `CONSTANT_Module` (module-info only), the module name's UTF-8 index.
+        case moduleRef(nameIndex: UInt16)
         case other
         /// Long/Double entries occupy two consecutive pool slots (JVMS §4.4.5); the following index
         /// is unusable and must be skipped by the reader.
@@ -652,9 +711,11 @@ struct ConstantPool {
                 entries.append(.classRef(nameIndex: nameIndex))
             case 20: // Package
                 entries.append(.packageRef(nameIndex: try cursor.readUInt16()))
-            case 8, 16, 19: // String, MethodType, Module
+            case 8, 16: // String, MethodType
                 _ = try cursor.readUInt16()
                 entries.append(.other)
+            case 19: // Module
+                entries.append(.moduleRef(nameIndex: try cursor.readUInt16()))
             case 15: // MethodHandle
                 _ = try cursor.readUInt8()
                 _ = try cursor.readUInt16()
@@ -688,6 +749,13 @@ struct ConstantPool {
 
     func packageName(at index: UInt16) throws -> String {
         guard index > 0, Int(index) < entries.count, case .packageRef(let nameIndex) = entries[Int(index)] else {
+            throw ClassFileError.badConstantPoolIndex(Int(index))
+        }
+        return try utf8(at: nameIndex)
+    }
+
+    func moduleName(at index: UInt16) throws -> String {
+        guard index > 0, Int(index) < entries.count, case .moduleRef(let nameIndex) = entries[Int(index)] else {
             throw ClassFileError.badConstantPoolIndex(Int(index))
         }
         return try utf8(at: nameIndex)

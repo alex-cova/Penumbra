@@ -130,4 +130,61 @@ final class JavaCompilerDiagnosticsRealJDKTests: XCTestCase {
         let diagnostics = try XCTUnwrap(box.results.first, "javac never reported")
         XCTAssertTrue(diagnostics.isEmpty, "expected no diagnostics, got \(diagnostics.map(\.message))")
     }
+    /// A project dependency's compiled output on the classpath resolves a class whose source is
+    /// not on the source path (generated, or a dependency module not opened here).
+    func testAProjectDependencyOutputResolvesWithoutItsSource() async throws {
+        let jdk = try requireJavacJDK()
+        let libSource = root.appendingPathComponent("libsrc/com/lib/Lib.java")
+        let libOutput = root.appendingPathComponent("lib/build/classes/java/main")
+        try FileManager.default.createDirectory(at: libSource.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: libOutput, withIntermediateDirectories: true)
+        let libText = "package com.lib; public class Lib { public static String name() { return \"lib\"; } }"
+        try libText.write(to: libSource, atomically: true, encoding: .utf8)
+        let javac = try XCTUnwrap(jdk.javac)
+        let compile = Process()
+        compile.executableURL = javac
+        compile.arguments = ["-d", libOutput.path, libSource.path]
+        try compile.run()
+        compile.waitUntilExit()
+        XCTAssertEqual(compile.terminationStatus, 0)
+
+        let appSourceDir = root.appendingPathComponent("app/src/main/java", isDirectory: true)
+        try FileManager.default.createDirectory(at: appSourceDir, withIntermediateDirectories: true)
+        let text = "package app; class Use { String n() { return com.lib.Lib.name(); } }"
+        let file = appSourceDir.appendingPathComponent("Use.java")
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let lib = JavaGradleProjectModel.Subproject(
+            path: ":lib", directory: root.appendingPathComponent("lib"),
+            sourceSets: [.init(name: "main", sourceDirs: [root.appendingPathComponent("lib/src/main/java")], outputDirs: [libOutput])]
+        )
+        let app = JavaGradleProjectModel.Subproject(
+            path: ":app", directory: root.appendingPathComponent("app"),
+            sourceSets: [.init(
+                name: "main", sourceDirs: [appSourceDir],
+                projectDependencies: [.init(projectPath: ":lib", sourceSetName: "main")]
+            )]
+        )
+        let model = JavaGradleProjectModel(formatVersion: 11, gradleVersion: "9.0", subprojects: [app, lib])
+        let service = JavaCompilerDiagnosticsService()
+        let box = ResultBox()
+        await service.setResultHandler { _, diagnostics in box.append(diagnostics) }
+        await service.configure(.init(
+            kind: .gradle(model), jdk: jdk, projectRoot: root, workDirectory: root.appendingPathComponent(".work2")
+        ))
+        let position = TextPosition(line: 0, column: 0, utf16Offset: 0)
+        let document = Document(
+            url: file, displayName: "Use.java", contentSnapshot: TextSnapshot(version: 0, text: text),
+            selection: Selection(range: EditorIntelligence.TextRange(start: position, end: position)),
+            cursor: Cursor(position: position), viewport: Viewport(x: 0, y: 0, width: 1, height: 1),
+            languageIdentifier: "java"
+        )
+        await service.compileNow(document)
+        let deadline = Date().addingTimeInterval(60)
+        while box.results.isEmpty, Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let diagnostics = try XCTUnwrap(box.results.first, "javac never reported")
+        XCTAssertTrue(diagnostics.isEmpty, "expected the lib output class to resolve, got \(diagnostics.map(\.message))")
+    }
+
 }

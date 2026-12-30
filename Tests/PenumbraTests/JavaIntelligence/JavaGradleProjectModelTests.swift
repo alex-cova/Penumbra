@@ -468,6 +468,41 @@ final class JavaGradleProjectModelTests: XCTestCase {
         }
     }
 
+    func testSourceSetExcludesKeepExcludedFilesOut() throws {
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let testDir = root.appendingPathComponent("src/test/java", isDirectory: true)
+        let excluded = testDir.appendingPathComponent("io/github/sample/DatabaseTestcontainer.java")
+        let included = testDir.appendingPathComponent("io/github/sample/AppTest.java")
+        let set = JavaGradleProjectModel.SourceSet(
+            name: "test", sourceDirs: [testDir],
+            sourceExcludes: ["io/github/sample/DatabaseTestcontainer.java", "**/*Generated.java"]
+        )
+        XCTAssertTrue(JavaGradleProjectModel.isSourceFileExcluded(excluded, in: set))
+        XCTAssertFalse(JavaGradleProjectModel.isSourceFileExcluded(included, in: set))
+        XCTAssertTrue(JavaGradleProjectModel.matches(pattern: "**/*Generated.java", path: "a/b/FooGenerated.java"))
+        XCTAssertFalse(JavaGradleProjectModel.matches(pattern: "**/*Generated.java", path: "a/b/Foo.java"))
+
+        // Decoding an older model leaves the list empty; a format-12 model keeps it.
+        let old = #"{"name":"test","sourceDirs":["file:///p/src/test/java/"]}"#
+        XCTAssertEqual(try JSONDecoder().decode(JavaGradleProjectModel.SourceSet.self, from: Data(old.utf8)).sourceExcludes, [])
+        let model = JavaGradleProjectModel(formatVersion: 12, gradleVersion: "9.0", subprojects: [
+            .init(path: ":", directory: root, sourceSets: [set])
+        ])
+        XCTAssertEqual(model.sourceExcludes(forDirectory: testDir), set.sourceExcludes.sorted())
+        try FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
+        let paths = JavaIndexPaths(root: root.appendingPathComponent("index"))
+        let targets = model.sourceIndexTargets(paths: paths)
+        let rootTarget = try XCTUnwrap(targets.first?.root as? SourceRoot)
+        XCTAssertEqual(rootTarget.excludes, set.sourceExcludes.sorted())
+    }
+
+    func testTheGradleScriptExportsSourceExcludes() {
+        let script = GradleProjectModelScript.source
+        XCTAssertTrue(script.contains("sourceExcludes: umbraSourceExcludes(ss)"))
+        XCTAssertTrue(script.contains("umbraSourceExcludes"))
+    }
+
     // MARK: - Helpers
 
     private func makeTempDir() throws -> URL {
@@ -512,4 +547,6 @@ private struct NoOpLauncher: GradleProcessLaunching {
     func launch(_ command: GradleCommand, timeout: Duration, output: GradleOutputHandler?) async throws -> GradleCommandResult {
         GradleCommandResult(exitCode: exitCode, stdout: "", stderr: "")
     }
+
+
 }

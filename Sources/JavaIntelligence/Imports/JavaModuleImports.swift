@@ -3,8 +3,7 @@ import Foundation
 /// `import module M;` (JEP 511) makes every public top-level class that `M` exports, or that a module it
 /// requires transitively exports, visible on demand. It loses to any single-type or package import.
 enum JavaModuleImports {
-    /// `requires transitive` among the JDK's `java.` modules, from `java --describe-module` (JDK 25). Module
-    /// descriptors of jars aren't indexed, so a library module's import isn't resolved here.
+    /// `requires transitive` among the JDK's `java.` modules, from `java --describe-module` (JDK 25).
     private static let transitive: [String: [String]] = [
         "java.desktop": ["java.datatransfer", "java.xml"],
         "java.management.rmi": ["java.management", "java.rmi"],
@@ -43,9 +42,18 @@ enum JavaModuleImports {
     }
 
     static func isProvided(_ stub: JavaClassStub, by modules: Set<String>) -> Bool {
-        guard case .jdkModule(let module) = stub.origin else {
+        switch stub.origin {
+        case .jdkModule(let module):
+            return modules.contains(module)
+        case .jar(let jarURL):
+            guard let descriptor = JavaJarModuleCatalog.descriptor(for: jarURL),
+                  modules.contains(descriptor.name) else { return false }
+            if let exports = descriptor.exports {
+                return exports.contains(stub.packageName)
+            }
+            return true
+        case .source:
             return false
         }
-        return modules.contains(module)
     }
 }

@@ -137,7 +137,7 @@ final class IDEJavaDiagnosticsSweepTests: XCTestCase {
         for directory in directories where !directory.path.contains("/build/") {
             let found = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)
             while let url = found?.nextObject() as? URL {
-                if url.pathExtension == "java" {
+                if url.pathExtension == "java", !model.isSourceFileExcluded(url) {
                     files.insert(url.resolvingSymlinksInPath())
                 }
             }

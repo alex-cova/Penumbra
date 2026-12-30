@@ -17,6 +17,9 @@ public struct SourceRoot: JavaIndexableRoot {
     /// True for annotation-processor output (`build/generated/...`). Its files are indexed like any
     /// others but must never be edited, so refactorings (rename) refuse to touch them.
     public let isGenerated: Bool
+    /// Ant-style relative patterns a Gradle source set excludes from compilation; those files are
+    /// not indexed either.
+    public let excludes: [String]
 
     /// Directory names never worth descending into: VCS metadata, build output, and dependency
     /// caches that may themselves contain (irrelevant, possibly huge numbers of) `.java` files.
@@ -24,10 +27,28 @@ public struct SourceRoot: JavaIndexableRoot {
         ".git", "build", ".gradle", "out", "node_modules", ".idea", "target", ".swiftpm", "bin"
     ]
 
-    public init(directory: URL, isGenerated: Bool = false) {
+    public init(directory: URL, isGenerated: Bool = false, excludes: [String] = []) {
         self.directory = directory
         self.isGenerated = isGenerated
+        self.excludes = excludes
         self.id = "source-\(directory.path)"
+    }
+
+    private var excludesFingerprint: Int {
+        var hasher = Hasher()
+        for pattern in excludes { hasher.combine(pattern) }
+        return hasher.finalize()
+    }
+
+    /// Whether a file under the root is excluded by the source set's patterns.
+    public func isExcluded(_ url: URL) -> Bool {
+        guard !excludes.isEmpty else { return false }
+        let path = url.standardizedFileURL.path
+        let root = directory.standardizedFileURL.path
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        guard path.hasPrefix(prefix) else { return false }
+        let relative = String(path.dropFirst(prefix.count))
+        return excludes.contains { JavaGradleProjectModel.matches(pattern: $0, path: relative) }
     }
 
     public var stamp: JavaStamp {
@@ -44,7 +65,10 @@ public struct SourceRoot: JavaIndexableRoot {
         let modificationDate = (try? directory.resourceValues(forKeys: [.contentModificationDateKey]))?
             .contentModificationDate?.timeIntervalSince1970 ?? 0
         // 0 unless folders are excluded here, so marking or unmarking one re-reads a stored index.
-        return JavaStamp(size: ExcludedSourceFolders.shared.fingerprint(under: directory.path), modificationDate: modificationDate)
+        return JavaStamp(
+            size: ExcludedSourceFolders.shared.fingerprint(under: directory.path) ^ Int64(excludesFingerprint),
+            modificationDate: modificationDate
+        )
     }
 
     /// Size: how many `.java` files and how many bytes they hold. Date: the newest modification
@@ -73,13 +97,13 @@ public struct SourceRoot: JavaIndexableRoot {
                 }
                 continue
             }
-            guard url.pathExtension == "java" else { continue }
+            guard url.pathExtension == "java", !isExcluded(url) else { continue }
             count += 1
             bytes += Int64(values?.fileSize ?? 0)
             note(url, values)
         }
         // Count and bytes share the size field: either alone can stay equal across an edit.
-        return JavaStamp(size: count << 40 ^ bytes, modificationDate: newest)
+        return JavaStamp(size: count << 40 ^ bytes ^ Int64(excludesFingerprint), modificationDate: newest)
     }
 
     public func readStubs() throws -> [JavaClassStub] {
@@ -133,7 +157,7 @@ public struct SourceRoot: JavaIndexableRoot {
                 }
                 continue
             }
-            if url.pathExtension == "java" {
+            if url.pathExtension == "java", !isExcluded(url) {
                 results.append(url)
             }
         }

@@ -347,4 +347,71 @@ extension JavacInvocationBuilderTests {
         XCTAssertNil(JavacInvocationBuilder.serverModule(file: appFile, text: "class Foo {}", kind: kind, jdk: jdk))
         XCTAssertNil(JavacInvocationBuilder.build(file: appFile, text: "class Foo {}", kind: kind, jdk: jdk, workDirectory: work))
     }
+    func testProjectDependenciesOutputsAreOnTheClasspath() throws {
+        let jdk = try makeJDK()
+        let core = JavaGradleProjectModel.Subproject(
+            path: ":core", directory: URL(fileURLWithPath: "/p/core"),
+            sourceSets: [.init(
+                name: "main", sourceDirs: [URL(fileURLWithPath: "/p/core/src/main/java")],
+                outputDirs: [URL(fileURLWithPath: "/p/core/build/classes/java/main")]
+            )]
+        )
+        let lib = JavaGradleProjectModel.Subproject(
+            path: ":lib", directory: URL(fileURLWithPath: "/p/lib"),
+            sourceSets: [.init(
+                name: "main", sourceDirs: [URL(fileURLWithPath: "/p/lib/src/main/java")],
+                outputDirs: [URL(fileURLWithPath: "/p/lib/build/classes/java/main")],
+                projectDependencies: [.init(projectPath: ":core", sourceSetName: "main")]
+            )]
+        )
+        let app = JavaGradleProjectModel.Subproject(
+            path: ":app", directory: URL(fileURLWithPath: "/p/app"),
+            sourceSets: [
+                .init(
+                    name: "main", sourceDirs: [URL(fileURLWithPath: "/p/app/src/main/java")],
+                    outputDirs: [URL(fileURLWithPath: "/p/app/build/classes/java/main")],
+                    compileClasspathJars: [URL(fileURLWithPath: "/jars/guava.jar")],
+                    projectDependencies: [.init(projectPath: ":lib", sourceSetName: "main")]
+                ),
+                .init(
+                    name: "test", sourceDirs: [URL(fileURLWithPath: "/p/app/src/test/java")],
+                    compileClasspathJars: [URL(fileURLWithPath: "/jars/guava.jar")],
+                    projectDependencies: [.init(projectPath: ":lib", sourceSetName: "main")]
+                ),
+            ]
+        )
+        let invocation = try XCTUnwrap(JavacInvocationBuilder.build(
+            file: URL(fileURLWithPath: "/p/app/src/test/java/FooTest.java"), text: "class FooTest {}",
+            kind: .gradle(model([app, lib, core])), jdk: jdk, workDirectory: work
+        ))
+        let classpath = value(after: "-classpath", in: invocation.arguments) ?? ""
+        let entries = classpath.split(separator: ":").map(String.init)
+        XCTAssertTrue(entries.contains("/jars/guava.jar"), classpath)
+        XCTAssertTrue(entries.contains("/p/app/build/classes/java/main"), "test sees its own main output: \(classpath)")
+        XCTAssertTrue(entries.contains("/p/lib/build/classes/java/main"), "project dependency output: \(classpath)")
+        XCTAssertTrue(entries.contains("/p/core/build/classes/java/main"), "transitive project dependency output: \(classpath)")
+        XCTAssertFalse(entries.contains("/p/app/build/classes/java/test"), "the compiling set's own output is not an input")
+    }
+
+    func testAFileTheSourceSetExcludesIsNotChecked() throws {
+        let jdk = try makeJDK()
+        let app = JavaGradleProjectModel.Subproject(
+            path: ":app", directory: URL(fileURLWithPath: "/p/app"),
+            sourceSets: [.init(
+                name: "test", sourceDirs: [URL(fileURLWithPath: "/p/app/src/test/java")],
+                sourceExcludes: ["io/github/sample/DatabaseTestcontainer.java"]
+            )]
+        )
+        XCTAssertNil(JavacInvocationBuilder.build(
+            file: URL(fileURLWithPath: "/p/app/src/test/java/io/github/sample/DatabaseTestcontainer.java"),
+            text: "class DatabaseTestcontainer {}",
+            kind: .gradle(model([app])), jdk: jdk, workDirectory: work
+        ))
+        XCTAssertNotNil(JavacInvocationBuilder.build(
+            file: URL(fileURLWithPath: "/p/app/src/test/java/io/github/sample/AppTest.java"),
+            text: "class AppTest {}",
+            kind: .gradle(model([app])), jdk: jdk, workDirectory: work
+        ))
+    }
+
 }

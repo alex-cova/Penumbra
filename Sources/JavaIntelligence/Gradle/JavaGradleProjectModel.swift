@@ -64,6 +64,10 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
         /// The compile task's `-A` processor options and `--enable-preview`, which change what `javac` reports.
         /// Empty for a model synced before format version 11.
         public let compilerOptions: [String]
+        /// Pattern filters the source set's `SourceDirectorySet` applies (`sourceSets.main.java.exclude`)
+        /// as relative Ant-style paths. A file the build excludes from compilation is not checked or
+        /// indexed. Empty for a model synced before format version 12.
+        public let sourceExcludes: [String]
         /// Module roots the project's `JavaCompile` passes via `--add-modules` (e.g.
         /// `jdk.incubator.vector`). `--add-modules` is the one compile-time module flag that
         /// composes with `--release`; `--add-exports` is rejected alongside it and
@@ -87,6 +91,7 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
             annotationProcessorJars: [URL] = [],
             annotationProcessorProjects: [ProjectDependency] = [],
             compilerOptions: [String] = [],
+            sourceExcludes: [String] = [],
             addModules: [String] = [],
             compiler: JavaCompilerSettings? = nil
         ) {
@@ -102,6 +107,7 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
             self.annotationProcessorJars = annotationProcessorJars
             self.annotationProcessorProjects = annotationProcessorProjects
             self.compilerOptions = compilerOptions
+            self.sourceExcludes = sourceExcludes
             self.addModules = addModules
         }
 
@@ -119,6 +125,7 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
             annotationProcessorProjects =
                 try container.decodeIfPresent([ProjectDependency].self, forKey: .annotationProcessorProjects) ?? []
             compilerOptions = try container.decodeIfPresent([String].self, forKey: .compilerOptions) ?? []
+            sourceExcludes = try container.decodeIfPresent([String].self, forKey: .sourceExcludes) ?? []
             addModules = try container.decodeIfPresent([String].self, forKey: .addModules) ?? []
             compiler = try container.decodeIfPresent(JavaCompilerSettings.self, forKey: .compiler)
         }
@@ -281,6 +288,69 @@ extension JavaGradleProjectModel {
             }
         }
         return best
+    }
+
+    /// Whether the build excludes `file` from `sourceSet`'s compilation. Patterns are relative to
+    /// the source directory that contains the file, as Gradle's `SourceDirectorySet.exclude` declares
+    /// them (`io/.../Excluded.java`, `**/*Generated.java`, …).
+    public static func isSourceFileExcluded(_ file: URL, in sourceSet: SourceSet) -> Bool {
+        guard !sourceSet.sourceExcludes.isEmpty else { return false }
+        let path = file.standardizedFileURL.path
+        for directory in sourceSet.sourceDirs {
+            let dirPath = directoryPath(directory)
+            guard path.hasPrefix(dirPath + "/") else { continue }
+            let relative = String(path.dropFirst(dirPath.count + 1))
+            if sourceSet.sourceExcludes.contains(where: { matches(pattern: $0, path: relative) }) { return true }
+        }
+        return false
+    }
+
+    /// Whether the build excludes `file` from the source set that owns it.
+    public func isSourceFileExcluded(_ file: URL) -> Bool {
+        guard let match = sourceSet(containing: file) else { return false }
+        return Self.isSourceFileExcluded(file, in: match.sourceSet)
+    }
+
+    /// The exclude patterns common to every source set using `directory`, so `SourceRoot` leaves
+    /// out exactly the files none of them compile.
+    public func sourceExcludes(forDirectory directory: URL) -> [String] {
+        let path = Self.directoryPath(directory)
+        var lists: [Set<String>] = []
+        for subproject in subprojects {
+            for sourceSet in subproject.sourceSets where sourceSet.sourceDirs.contains(where: { Self.directoryPath($0) == path }) {
+                lists.append(Set(sourceSet.sourceExcludes))
+            }
+        }
+        guard var common = lists.first else { return [] }
+        for list in lists.dropFirst() { common.formIntersection(list) }
+        return common.sorted()
+    }
+
+    /// Ant-style pattern matching for source excludes (`**`, `*`, `?`, literal text).
+    public static func matches(pattern: String, path: String) -> Bool {
+        var pattern = pattern.replacingOccurrences(of: "\\", with: "/")
+        while pattern.hasPrefix("/") { pattern.removeFirst() }
+        if pattern.hasPrefix("./") { pattern.removeFirst(2) }
+        var regex = "^"
+        var index = pattern.startIndex
+        while index < pattern.endIndex {
+            if pattern[index...].hasPrefix("**/") {
+                regex += "(?:.*/)?"
+                index = pattern.index(index, offsetBy: 3)
+            } else if pattern[index...].hasPrefix("**") {
+                regex += ".*"
+                index = pattern.index(index, offsetBy: 2)
+            } else {
+                let character = pattern[index]
+                if character == "*" { regex += "[^/]*" }
+                else if character == "?" { regex += "[^/]" }
+                else if ".+()^$|[]{}\\".contains(character) { regex += "\\\(character)" }
+                else { regex.append(character) }
+                index = pattern.index(after: index)
+            }
+        }
+        regex += "$"
+        return path.range(of: regex, options: .regularExpression) != nil
     }
 
     /// The language level of the module `file` belongs to: its source set's subproject, else the
@@ -511,7 +581,8 @@ extension JavaGradleProjectModel {
             !regular.contains { candidate.path == $0.path || candidate.path.hasPrefix($0.path + "/") }
         }
         return regular.map { directory in
-            (SourceRoot(directory: directory) as any JavaIndexableRoot, paths.projectSourcesShard(for: directory))
+            (SourceRoot(directory: directory, excludes: sourceExcludes(forDirectory: directory)) as any JavaIndexableRoot,
+             paths.projectSourcesShard(for: directory))
         } + generated.map { directory in
             (SourceRoot(directory: directory, isGenerated: true) as any JavaIndexableRoot, paths.projectSourcesShard(for: directory))
         }

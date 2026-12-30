@@ -70,7 +70,8 @@ public enum JavacInvocationBuilder {
                 processorJars: [], languageLevel: nil, packageName: packageName
             )
         case .gradle(let model):
-            guard let match = model.sourceSet(containing: file) else { return nil }
+            guard let match = model.sourceSet(containing: file),
+                  !JavaGradleProjectModel.isSourceFileExcluded(file, in: match.sourceSet) else { return nil }
             var sourcepath = match.sourceSet.sourceDirs + match.sourceSet.generatedSourceDirs
             // Test (and other) source sets see their module's main classes.
             if match.sourceSet.name != "main",
@@ -83,9 +84,10 @@ public enum JavacInvocationBuilder {
                     ?? target.sourceSets.first { $0.name == "main" }
                 if let set { sourcepath += set.sourceDirs + set.generatedSourceDirs }
             }
+            let outputs = projectOutputs(for: match.subproject, sourceSet: match.sourceSet, in: model)
             return JavacResolvedSettings(
                 moduleId: "\(match.subproject.path):\(match.sourceSet.name)",
-                classpath: match.sourceSet.compileClasspathJars, sourcepath: sourcepath,
+                classpath: match.sourceSet.compileClasspathJars + outputs, sourcepath: sourcepath,
                 processorJars: match.sourceSet.annotationProcessorJars + processorOutputs(of: match.sourceSet, in: model),
                 languageLevel: match.subproject.languageLevel, packageName: packageName,
                 addModules: match.sourceSet.addModules,
@@ -93,6 +95,39 @@ public enum JavacInvocationBuilder {
                 compilerOptions: match.sourceSet.compilerOptions
             )
         }
+    }
+
+    /// The compiled outputs of the project dependencies (and the module's own main output for a
+    /// test source set). Gradle puts these on the compile classpath as file collections rather than
+    /// jars, so the model records them separately; without them a file that refers to a class whose
+    /// source is not on the source path (or is generated) does not resolve. Transitive project
+    /// dependencies are followed once each.
+    private static func projectOutputs(
+        for subproject: JavaGradleProjectModel.Subproject, sourceSet: JavaGradleProjectModel.SourceSet,
+        in model: JavaGradleProjectModel
+    ) -> [URL] {
+        var outputs: [URL] = []
+        var seen = Set<String>()
+        func add(_ urls: [URL]) {
+            for url in urls where seen.insert(url.standardizedFileURL.path).inserted {
+                outputs.append(url)
+            }
+        }
+        if sourceSet.name != "main",
+           let main = subproject.sourceSets.first(where: { $0.name == "main" }) {
+            add(main.outputDirs)
+        }
+        var queue = sourceSet.projectDependencies
+        while !queue.isEmpty {
+            let dependency = queue.removeFirst()
+            guard let target = model.subprojects.first(where: { $0.path == dependency.projectPath }) else { continue }
+            let set = target.sourceSets.first { $0.name == dependency.sourceSetName }
+                ?? target.sourceSets.first { $0.name == "main" }
+            guard let set else { continue }
+            add(set.outputDirs)
+            queue.append(contentsOf: set.projectDependencies)
+        }
+        return outputs
     }
 
     /// Where the source set's processor projects compile to. Their dependencies are already among the jars.

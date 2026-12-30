@@ -903,8 +903,10 @@ final class IDEJavaSupport {
             while isCurrent(generation), !pendingStubRefresh.isEmpty {
                 let directories = pendingStubRefresh
                 pendingStubRefresh = []
+                let model = projectModel
                 let targets: [(root: any JavaIndexableRoot, shardURL: URL)] = directories.map {
-                    (SourceRoot(directory: $0), paths.projectSourcesShard(for: $0))
+                    let excludes = model?.sourceExcludes(forDirectory: $0) ?? []
+                    return (SourceRoot(directory: $0, excludes: excludes), paths.projectSourcesShard(for: $0))
                 }
                 for await _ in await scheduler.index(targets, force: true) {}
                 guard isCurrent(generation) else { break }

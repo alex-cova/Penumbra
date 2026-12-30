@@ -11,7 +11,7 @@ import Foundation
 enum GradleProjectModelScript {
     /// Bumped whenever the emitted model shape or dependency semantics change; mirrored in
     /// ``JavaGradleProjectModel/formatVersion``.
-    static let formatVersion = 11
+    static let formatVersion = 12
 
     /// Groovy, not Kotlin DSL: a Groovy init script doesn't need the `kotlin-dsl` plugin resolved
     /// first, which keeps this working on older Gradle versions with no extra project-side setup.
@@ -210,6 +210,14 @@ enum GradleProjectModelScript {
         return new ArrayList(options)
     }
 
+    def umbraSourceExcludes = { ss ->
+        def excludes = [] as LinkedHashSet
+        try {
+            ss.java.excludes?.each { excludes.add(it.toString()) }
+        } catch (Exception ignored) {}
+        return new ArrayList(excludes)
+    }
+
     def umbraDescribeSourceSet = { p, ss ->
         def described = [
             name: ss.name,
@@ -223,6 +231,7 @@ enum GradleProjectModelScript {
             annotationProcessorJars: [],
             annotationProcessorProjects: [],
             compilerOptions: umbraCompilerOptions(p, ss),
+            sourceExcludes: umbraSourceExcludes(ss),
             addModules: umbraCompileAddModules(p, ss),
             compiler: umbraCompilerSettings(p, ss),
             unresolved: []
