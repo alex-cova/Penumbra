@@ -22,6 +22,22 @@ enum JavaExtractField {
         }
     }
 
+    /// The field alone, without a value, and its imports: for an edit that writes the assignment itself (the
+    /// `.field` postfix template). Nil when the field can't be introduced.
+    static func declaration(
+        source: String, selection: Selection, url: URL, name: String, index: JavaIndex
+    ) async -> [WorkspaceEditPlanEntry]? {
+        let request = JavaExtractFieldSite.Request(source: source, url: url, name: name, index: index)
+        do {
+            let site = try await JavaExtractFieldSite.find(request, selection: selection, title: "Extract Field")
+            try checkTarget(site)
+            let type = try await site.declaredType(isStatic: false, subject: "a field")
+            return type.imports + [site.declarationEntry("private \(type.text) \(name);", description: "Insert field")]
+        } catch {
+            return nil
+        }
+    }
+
     private static func plan(_ site: JavaExtractFieldSite) async throws -> WorkspaceEditPlan {
         try checkTarget(site)
         let type = try await site.declaredType(isStatic: false, subject: "a field")

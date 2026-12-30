@@ -44,27 +44,57 @@ struct JavaPostfixTemplates {
         var result: [CompletionItem] = []
         for (position, candidate) in candidates.enumerated() where !candidate.isTypeReference && candidate.type != .void {
             let name = unique(Self.variableName(forExpression: candidate.text, type: candidate.type))
-            let start = JavaImportInserter.textPosition(forByteOffset: candidate.range.lowerBound, in: sourceBytes)
-            let end = JavaImportInserter.textPosition(forByteOffset: candidate.range.upperBound, in: sourceBytes)
-            let selection = Selection(range: TextRange(start: start, end: end))
-            // The live buffer stops at the typed key (`user.field`), which tree-sitter reads as a
-            // type name. The repaired buffer (`user.field__penumbra__;`) is the parse completion
-            // already uses, and every edit we keep sits before the dummy, so its offsets match
-            // the live buffer.
-            let plan = await JavaExtractField.plan(
-                source: source, selection: selection, url: fileURL, name: name, index: index
-            )
-            guard !plan.isBlocked else { continue }
-            var edits = plan.entries.filter { $0.description != "Replace expression" && !$0.isReadOnly }.map {
-                TextEdit(range: $0.range, replacement: $0.newText)
+            let request = FieldRequest(candidate: candidate, name: name, source: source, url: fileURL, index: index)
+            guard let field = await introducedField(request, sourceBytes: sourceBytes) else {
+                continue
             }
-            edits.append(deleteReceiverEdit(candidate.range))
             add(
-                "field", "Introduce field", "\(Self.snippetText(name))$0", edits: edits,
+                "field", "Introduce field", field.body, edits: field.edits + [deleteReceiverEdit(candidate.range)],
                 expression: candidate.range, index: position, count: candidates.count, detail: candidate.text, into: &result
             )
         }
         return result
+    }
+
+    private struct FieldRequest {
+        let candidate: JavaPostfixCandidate
+        let name: String
+        let source: String
+        let url: URL
+        let index: JavaIndex
+    }
+
+    /// What `.field` writes where the receiver was, and the edits elsewhere. An expression that is the whole
+    /// statement becomes the assignment; one inside a statement becomes the field, assigned before it.
+    private func introducedField(_ request: FieldRequest, sourceBytes: [UInt8]) async -> (body: String, edits: [TextEdit])? {
+        let range = request.candidate.range
+        let selection = Selection(range: TextRange(
+            start: JavaImportInserter.textPosition(forByteOffset: range.lowerBound, in: sourceBytes),
+            end: JavaImportInserter.textPosition(forByteOffset: range.upperBound, in: sourceBytes)
+        ))
+        func edits(_ entries: [WorkspaceEditPlanEntry]) -> [TextEdit] {
+            entries.map { TextEdit(range: $0.range, replacement: $0.newText) }
+        }
+        if Self.startsStatement(bytes: bytes, at: range.lowerBound) {
+            guard let declaration = await JavaExtractField.declaration(
+                source: request.source, selection: selection, url: request.url, name: request.name, index: request.index
+            ) else {
+                return nil
+            }
+            let body = "\(Self.snippetText(request.name)) = \(Self.snippetText(request.candidate.text));$0"
+            return (body, edits(declaration))
+        }
+        // The live buffer stops at the typed key (`user.field`), which tree-sitter reads as a type name. The
+        // repaired buffer (`user.field__penumbra__;`) is the parse completion already uses, and every edit we
+        // keep sits before the dummy, so its offsets match the live buffer.
+        let plan = await JavaExtractField.plan(
+            source: request.source, selection: selection, url: request.url, name: request.name, index: request.index
+        )
+        guard !plan.isBlocked else {
+            return nil
+        }
+        let kept = plan.entries.filter { $0.description != "Replace expression" && !$0.isReadOnly }
+        return ("\(Self.snippetText(request.name))$0", edits(kept))
     }
 
     private func emitBuiltins(

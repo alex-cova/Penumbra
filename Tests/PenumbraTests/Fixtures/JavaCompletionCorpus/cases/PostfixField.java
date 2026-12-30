@@ -1,5 +1,5 @@
 //! applies: field
-//! yields: private User user1 = user;
+//! yields: private User user1;\n\n    void test(User user, List<User> users, UserService service) {\n        user1 = user;\n    }
 package com.acme.cases;
 
 import com.acme.model.*;
