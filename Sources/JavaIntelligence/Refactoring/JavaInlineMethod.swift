@@ -1,15 +1,19 @@
 import EditorIntelligence
 import Foundation
 
+/// Replaces every call of a private method with its body, only when the program behaves the same
+/// afterwards; otherwise the plan says why not. It refuses a value-returning body that does anything
+/// besides return, control flow that can't move to the caller, arguments whose evaluation the inlined
+/// code would drop, repeat, reorder or make conditional, locals at a call site that would capture the
+/// method's fields, and callers it can't rewrite (references, other objects, other classes, frameworks).
 enum JavaInlineMethod {
     static func isAvailable(
         source: String, context: RefactoringContext, url: URL, index: JavaIndex, cacheRoot: URL
     ) async -> Bool {
-        guard context.selection.additionalRanges.isEmpty else { return false }
-        guard let target = await resolveTarget(
-            source: source, context: context, url: url, index: index, cacheRoot: cacheRoot
-        ) else { return false }
-        return await analyze(target: target, source: source, url: url, index: index, cacheRoot: cacheRoot).blockingError == nil
+        guard context.selection.additionalRanges.isEmpty,
+              let target = await resolveTarget(source: source, context: context, url: url, index: index, cacheRoot: cacheRoot)
+        else { return false }
+        return target.method.hasModifier("private") && target.method.child(byFieldName: "body") != nil
     }
 
     static func plan(
@@ -24,52 +28,65 @@ enum JavaInlineMethod {
         ) else {
             return WorkspaceEditPlan(blockingError: "Place the caret on a private method or one of its calls.", title: title)
         }
-        let analysis = await analyze(target: target, source: source, url: url, index: index, cacheRoot: cacheRoot)
-        if let blocking = analysis.blockingError {
-            return WorkspaceEditPlan(blockingError: blocking, title: title)
-        }
-        guard let info = analysis.info else {
+        do {
+            let replacements = try await analyze(target: target, source: source, url: url, index: index, cacheRoot: cacheRoot)
+            var entries = replacements.map { replacement in
+                JavaRefactoringText.planEntry(
+                    url: url, byteRange: replacement.range, oldText: target.tree.text(in: replacement.range),
+                    newText: replacement.text, source: source, description: "Inline call"
+                )
+            }
+            let removal = removalRange(of: target.method, tree: target.tree)
+            entries.append(JavaRefactoringText.planEntry(
+                url: url, byteRange: removal, oldText: target.tree.text(in: removal), newText: "",
+                source: source, description: "Remove method"
+            ))
+            return WorkspaceEditPlan(entries: entries, title: title)
+        } catch let refusal as Refusal {
+            return WorkspaceEditPlan(blockingError: refusal.reason, title: title)
+        } catch {
             return WorkspaceEditPlan(blockingError: "Could not inline this method.", title: title)
         }
-
-        var entries: [WorkspaceEditPlanEntry] = []
-        for replacement in info.callReplacements {
-            entries.append(JavaRefactoringText.planEntry(
-                url: url, byteRange: replacement.range, oldText: replacement.oldText, newText: replacement.newText,
-                source: source, description: "Inline call"
-            ))
-        }
-        entries.append(JavaRefactoringText.planEntry(
-            url: url, byteRange: info.methodRemovalRange, oldText: info.methodRemovalText, newText: "",
-            source: source, description: "Remove method"
-        ))
-        return WorkspaceEditPlan(entries: entries, title: title)
     }
 
-    // MARK: - Analysis
+    // MARK: - Model
+
+    struct Refusal: Error {
+        let reason: String
+        init(_ reason: String) { self.reason = reason }
+    }
 
     private struct Target {
         let tree: JavaSyntaxTree
         let methodID: JavaSymbolID
-        let methodNode: SyntaxNode
+        let method: SyntaxNode
     }
 
-    private struct CallReplacement {
+    struct Replacement {
         let range: Range<Int>
-        let oldText: String
-        let newText: String
+        let text: String
     }
 
-    private struct MethodInfo {
-        let callReplacements: [CallReplacement]
-        let methodRemovalRange: Range<Int>
-        let methodRemovalText: String
+    struct Parameter {
+        let name: String
+        let typeText: String
+        let nameRange: Range<Int>
     }
 
-    private struct Analysis {
-        var info: MethodInfo?
-        var blockingError: String?
+    /// Everything about the method that each call site is checked against.
+    struct Method {
+        let name: String
+        let node: SyntaxNode
+        let body: SyntaxNode
+        let parameters: [Parameter]
+        let returnTypeText: String?
+        let typeVariables: Set<String>
+        let classBody: Range<Int>
+        let className: String
+        let isStatic: Bool
     }
+
+    // MARK: - Target
 
     private static func resolveTarget(
         source: String, context: RefactoringContext, url: URL, index: JavaIndex, cacheRoot: URL
@@ -77,245 +94,158 @@ enum JavaInlineMethod {
         guard let tree = JavaSyntaxParser().parse(source),
               let offset = JavaRefactoringText.caretUTF16Offset(in: context.cursor, source: source) else { return nil }
         let environment = JavaReferenceEnvironment(index: index, cacheRoot: cacheRoot)
-        guard let id = await JavaSymbolIdentity.symbolID(
-            at: offset, in: source, url: url, environment: environment
-        ), case .method = id else { return nil }
-        guard let methodNode = methodDeclaration(for: id, in: tree) else { return nil }
-        guard let typeDecl = JavaExtractExpression.enclosingTypeDeclaration(for: methodNode),
-              let enclosingType = enclosingTypeName(typeDecl: typeDecl, tree: tree, url: url) else { return nil }
-        guard case .method(let declaringClass, _, _) = id, declaringClass == enclosingType else { return nil }
-        return Target(tree: tree, methodID: id, methodNode: methodNode)
+        guard let id = await JavaSymbolIdentity.symbolID(at: offset, in: source, url: url, environment: environment),
+              case .method(let declaringClass, _, _) = id,
+              let method = methodDeclaration(for: id, in: tree),
+              let typeDecl = JavaExtractExpression.enclosingTypeDeclaration(for: method),
+              enclosingTypeName(typeDecl: typeDecl, tree: tree, url: url) == declaringClass else { return nil }
+        return Target(tree: tree, methodID: id, method: method)
     }
+
+    // MARK: - Analysis
 
     private static func analyze(
         target: Target, source: String, url: URL, index: JavaIndex, cacheRoot: URL
-    ) async -> Analysis {
-        guard case .method(_, let name, _) = target.methodID else {
-            return Analysis(blockingError: "Only methods can be inlined.")
-        }
-        guard isPrivateMethod(target.methodNode) else {
-            return Analysis(blockingError: "Only private methods can be inlined.")
-        }
-        guard let body = target.methodNode.child(byFieldName: "body") else {
-            return Analysis(blockingError: "The method has no body.")
-        }
-        if containsRecursiveCall(to: name, in: body) {
-            return Analysis(blockingError: "Recursive methods cannot be inlined.")
-        }
-        let returnStatements = returnStatements(in: body)
-        if returnStatements.count > 1 {
-            return Analysis(blockingError: "Methods with multiple return statements cannot be inlined yet.")
-        }
-
+    ) async throws -> [Replacement] {
+        let method = try describe(target)
         let environment = JavaReferenceEnvironment(index: index, cacheRoot: cacheRoot)
-        let usages = await JavaFileUsageResolver.usages(
-            of: target.methodID, source: source, url: url, environment: environment
-        )
+        let usages = await JavaFileUsageResolver.usages(of: target.methodID, source: source, url: url, environment: environment)
+        if usages.contains(where: { $0.kind == .methodReference }) {
+            throw Refusal("'\(method.name)' is used as a method reference, which can't be inlined.")
+        }
         let calls = usages.filter { $0.kind == .call && JavaNavigationText.sameFile($0.url, url) }
-        if calls.isEmpty {
-            return Analysis(blockingError: "There are no calls to inline.")
-        }
+        if calls.isEmpty { throw Refusal("There are no calls to inline.") }
         if calls.contains(where: { $0.confidence == .ambiguous }) {
-            return Analysis(blockingError: "Some calls could not be tied to this overload.")
+            throw Refusal("Some calls could not be tied to this overload.")
         }
-
-        let parameters = formalParameters(in: target.methodNode)
-        var replacements: [CallReplacement] = []
-        for call in calls {
-            guard let invocation = methodInvocation(at: call.byteRange.lowerBound, in: target.tree) else { continue }
-            guard let replacement = inlineCall(
-                invocation, parameters: parameters, body: body, returnStatements: returnStatements,
-                tree: target.tree, source: source, url: url
-            ) else {
-                return Analysis(blockingError: "Could not inline a call site.")
+        let invocations = try calls.map { call -> SyntaxNode in
+            guard let invocation = methodInvocation(at: call.byteRange.lowerBound, in: target.tree),
+                  invocation.child(byFieldName: "name")?.text == method.name else {
+                throw Refusal("A call of '\(method.name)' could not be located.")
             }
-            replacements.append(replacement)
+            return invocation
         }
-        guard let removal = memberRemoval(for: target.methodNode, in: source) else {
-            return Analysis(blockingError: "Could not remove the method.")
+        for invocation in invocations where invocations.contains(where: { outer in
+            outer.byteRange != invocation.byteRange && outer.startByte <= invocation.startByte && invocation.endByte <= outer.endByte
+        }) {
+            throw Refusal("Calls of '\(method.name)' nested inside each other can't be inlined at once.")
         }
-        return Analysis(info: MethodInfo(
-            callReplacements: replacements.sorted { $0.range.lowerBound > $1.range.lowerBound },
-            methodRemovalRange: removal.range,
-            methodRemovalText: removal.text
-        ))
-    }
 
-    // MARK: - Inlining
-
-    private static func inlineCall(
-        _ invocation: SyntaxNode,
-        parameters: [(name: String, declarationRange: Range<Int>)],
-        body: SyntaxNode,
-        returnStatements: [SyntaxNode],
-        tree: JavaSyntaxTree,
-        source: String,
-        url: URL
-    ) -> CallReplacement? {
-        guard let arguments = invocation.child(byFieldName: "arguments")?.namedChildren else { return nil }
-        guard arguments.count == parameters.count else { return nil }
-
-        if let returnStatement = returnStatements.first,
-           let value = returnStatement.child(byFieldName: "value") ?? returnStatement.namedChild(at: 0) {
-            let substituted = substituteParameters(
-                in: value.byteRange, parameters: parameters, arguments: arguments, source: source, url: url, body: body
+        let fileStubs = JavaSourceStubBuilder.build(tree: target.tree, url: url)
+        var replacements: [Replacement] = []
+        for invocation in invocations {
+            let arguments = try checkCall(invocation, method: method)
+            let site = CallSite(
+                invocation: invocation, arguments: arguments,
+                visibleLocals: Set(target.tree.visibleLocals(atByteOffset: invocation.startByte).map(\.name))
             )
-            let replacementText = replacementForCall(
-                invocation, expression: parenthesizedIfNeeded(substituted), tree: tree
-            )
-            return CallReplacement(
-                range: replacementText.range, oldText: replacementText.oldText, newText: replacementText.newText
-            )
-        }
-
-        let statements = bodyStatements(in: body)
-        let callIndent = leadingIndent(for: invocation, in: source)
-        let inlined = statements.map { statement in
-            let text = substituteParameters(
-                in: statement.byteRange, parameters: parameters, arguments: arguments, source: source, url: url, body: body
-            )
-            return JavaExtractExpression.reindentedBody(
-                text.hasSuffix("\n") ? text : text + "\n", bodyIndent: callIndent
-            )
-        }.joined()
-        let replacementText = replacementForCall(invocation, expression: inlined, tree: tree)
-        return CallReplacement(
-            range: replacementText.range, oldText: replacementText.oldText, newText: replacementText.newText
-        )
-    }
-
-    private static func replacementForCall(
-        _ invocation: SyntaxNode, expression: String, tree: JavaSyntaxTree
-    ) -> (range: Range<Int>, oldText: String, newText: String) {
-        if let statement = invocation.ancestor(ofType: "expression_statement") {
-            return (statement.byteRange, tree.text(in: statement.byteRange), expression.hasSuffix(";") ? expression : expression + ";")
-        }
-        return (invocation.byteRange, tree.text(in: invocation.byteRange), expression)
-    }
-
-    private static func substituteParameters(
-        in targetRange: Range<Int>,
-        parameters: [(name: String, declarationRange: Range<Int>)],
-        arguments: [SyntaxNode],
-        source: String,
-        url: URL,
-        body: SyntaxNode
-    ) -> String {
-        var replacements: [(Range<Int>, String)] = []
-        for (parameter, argument) in zip(parameters, arguments) {
-            let paramID: JavaSymbolID = .local(file: url.standardizedFileURL, declarationRange: parameter.declarationRange)
-            for usage in JavaLocalUsages.usages(of: paramID, in: source) where usage.kind != .declaration {
-                guard body.byteRange.contains(usage.byteRange), targetRange.contains(usage.byteRange) else { continue }
-                replacements.append((usage.byteRange, parenthesizedIfNeeded(argument.text)))
-            }
-        }
-        var localBytes = Array(String(decoding: Array(source.utf8)[targetRange], as: UTF8.self).utf8)
-        let offset = targetRange.lowerBound
-        for (range, replacement) in replacements.sorted(by: { $0.0.lowerBound > $1.0.lowerBound }) {
-            let local = (range.lowerBound - offset)..<(range.upperBound - offset)
-            localBytes.replaceSubrange(local, with: Array(replacement.utf8))
-        }
-        return String(decoding: localBytes, as: UTF8.self)
-    }
-
-    // MARK: - Tree helpers
-
-    private static func methodDeclaration(for id: JavaSymbolID, in tree: JavaSyntaxTree) -> SyntaxNode? {
-        guard case .method(let declaringClass, let name, let keys) = id else { return nil }
-        let ranges = JavaDeclarationLocator.methodRanges(
-            declaringClass: declaringClass, name: name, parameterKeys: keys, isConstructor: false, in: tree
-        )
-        guard ranges.count == 1, let range = ranges.first else { return nil }
-        return tree.node(atByteOffset: range.lowerBound).ancestor(ofType: "method_declaration")
-    }
-
-    private static func methodInvocation(at byteOffset: Int, in tree: JavaSyntaxTree) -> SyntaxNode? {
-        let token = tree.node(atByteOffset: byteOffset)
-        return token.ancestor(ofType: "method_invocation")
-    }
-
-    private static func enclosingTypeName(typeDecl: SyntaxNode, tree: JavaSyntaxTree, url: URL) -> String? {
-        let fileStubs = JavaSourceStubBuilder.build(tree: tree, url: url)
-        let context = JavaCompletionProvider.resolutionContext(
-            in: tree, fileStubs: fileStubs, atByteOffset: typeDecl.startByte
-        )
-        return context.enclosingTypeQualifiedNames.first
-    }
-
-    private static func isPrivateMethod(_ method: SyntaxNode) -> Bool {
-        method.hasModifier("private")
-    }
-
-    private static func formalParameters(in method: SyntaxNode) -> [(name: String, declarationRange: Range<Int>)] {
-        guard let parameters = method.child(byFieldName: "parameters") else { return [] }
-        return parameters.namedChildren.compactMap { child in
-            guard child.type == "formal_parameter",
-                  let nameNode = child.child(byFieldName: "name") else { return nil }
-            return (nameNode.text, nameNode.byteRange)
-        }
-    }
-
-    private static func bodyStatements(in body: SyntaxNode) -> [SyntaxNode] {
-        body.namedChildren.filter { $0.type != "{" && $0.type != "}" }
-    }
-
-    private static func returnStatements(in body: SyntaxNode) -> [SyntaxNode] {
-        var found: [SyntaxNode] = []
-        collectReturnStatements(in: body, into: &found)
-        return found
-    }
-
-    private static func collectReturnStatements(in node: SyntaxNode, into found: inout [SyntaxNode]) {
-        if node.type == "return_statement" { found.append(node) }
-        for child in node.namedChildren where child.type != "lambda_expression" {
-            collectReturnStatements(in: child, into: &found)
-        }
-    }
-
-    private static func containsRecursiveCall(to name: String, in body: SyntaxNode) -> Bool {
-        var stack = [body]
-        while let node = stack.popLast() {
-            if node.type == "method_invocation",
-               node.child(byFieldName: "name")?.text == name,
-               node.child(byFieldName: "object") == nil {
-                return true
-            }
-            stack.append(contentsOf: node.namedChildren)
-        }
-        return false
-    }
-
-    private static func memberRemoval(for method: SyntaxNode, in source: String) -> (range: Range<Int>, text: String)? {
-        let bytes = Array(source.utf8)
-        var start = method.startByte
-        var end = method.endByte
-        while end < bytes.count, bytes[end].asciiLineBreak { end += 1 }
-        while start > 0, bytes[start - 1].asciiLineBreak {
-            let lineStart = start
-            var scan = start - 1
-            while scan > 0, !bytes[scan - 1].asciiLineBreak { scan -= 1 }
-            let linePrefix = String(decoding: bytes[scan..<lineStart], as: UTF8.self)
-            if linePrefix.allSatisfy({ $0.isWhitespace }) {
-                start = scan
+            if method.returnTypeText == nil {
+                replacements.append(try inlineStatements(site, method: method, source: source, url: url, tree: target.tree))
             } else {
-                break
+                let resolution = JavaCompletionProvider.resolutionContext(
+                    in: target.tree, fileStubs: fileStubs, atByteOffset: method.body.startByte
+                )
+                replacements.append(try await inlineExpression(
+                    site, method: method, source: source, url: url, typing: (context: resolution, index: index)
+                ))
             }
         }
-        guard start < end else { return nil }
-        return (start..<end, String(decoding: bytes[start..<end], as: UTF8.self))
+        return replacements
     }
 
-    private static func leadingIndent(for node: SyntaxNode, in source: String) -> String {
-        JavaExtractExpression.leadingIndent(forNode: node, in: source)
+    /// The method, refused when its own shape already rules inlining out.
+    private static func describe(_ target: Target) throws -> Method {
+        let node = target.method
+        guard case let .method(declaringClass, name, _) = target.methodID else {
+            throw Refusal("Only methods can be inlined.")
+        }
+        let className = String(declaringClass.split(separator: ".").last ?? "")
+        let body = try inlinableBody(of: node, name: name, className: className)
+        let type = node.child(byFieldName: "type")
+        let isVoid = type?.type == "void_type"
+        try checkReturns(in: body, isVoid: isVoid, name: name)
+        let typeParameters = node.child(byFieldName: "type_parameters")?.namedChildren(ofType: "type_parameter") ?? []
+        return Method(
+            name: name, node: node, body: body, parameters: try parameters(of: node),
+            returnTypeText: isVoid ? nil : type?.text, typeVariables: Set(typeParameters.compactMap { $0.namedChildren.first?.text }),
+            classBody: classBodyRange(around: node) ?? node.byteRange,
+            className: className, isStatic: node.hasModifier("static")
+        )
     }
 
-    private static func parenthesizedIfNeeded(_ expression: String) -> String {
-        let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("("), trimmed.hasSuffix(")"), trimmed.count > 2 { return trimmed }
-        return "(\(trimmed))"
+    private static func inlinableBody(of node: SyntaxNode, name: String, className: String) throws -> SyntaxNode {
+        guard node.hasModifier("private") else {
+            throw Refusal("Only private methods can be inlined.")
+        }
+        guard let body = node.child(byFieldName: "body") else {
+            throw Refusal("The method has no body.")
+        }
+        if containsRecursiveCall(to: name, className: className, in: body) {
+            throw Refusal("Recursive methods cannot be inlined.")
+        }
+        if node.hasModifier("synchronized") {
+            throw Refusal("'\(name)' is synchronized: inlining it would drop the lock.")
+        }
+        if let annotation = annotations(of: node).first(where: { !harmlessAnnotations.contains($0) }) {
+            throw Refusal("'\(name)' is annotated @\(annotation), so a framework or tool may call it by name.")
+        }
+        return body
     }
-}
 
-private extension UInt8 {
-    var asciiLineBreak: Bool { self == 10 || self == 13 }
+    private static func parameters(of method: SyntaxNode) throws -> [Parameter] {
+        guard let list = method.child(byFieldName: "parameters") else {
+            throw Refusal("The method has no parameter list.")
+        }
+        if list.namedChildren.contains(where: { $0.type == "spread_parameter" }) {
+            throw Refusal("Varargs methods can't be inlined yet.")
+        }
+        return list.namedChildren.compactMap { child -> Parameter? in
+            guard child.type == "formal_parameter", let nameNode = child.child(byFieldName: "name"),
+                  let type = child.child(byFieldName: "type") else {
+                return nil
+            }
+            let dimensions = child.child(byFieldName: "dimensions")?.text ?? ""
+            return Parameter(name: nameNode.text, typeText: type.text + dimensions, nameRange: nameNode.byteRange)
+        }
+    }
+
+    private static func checkReturns(in body: SyntaxNode, isVoid: Bool, name: String) throws {
+        let returns = returnStatements(in: body)
+        if !isVoid, returns.count > 1 {
+            throw Refusal("Methods with multiple return statements cannot be inlined yet.")
+        }
+        if isVoid, returns.contains(where: { !isTrailingBareReturn($0, of: body) }) {
+            throw Refusal("A return in the middle of '\(name)' can't move into the caller.")
+        }
+    }
+
+    private static let harmlessAnnotations: Set<String> = ["SuppressWarnings", "Deprecated", "SafeVarargs"]
+
+    private static func annotations(of node: SyntaxNode) -> [String] {
+        let modifiers = node.namedChildren.first { $0.type == "modifiers" }
+        return (modifiers?.namedChildren ?? [])
+            .filter { $0.type == "annotation" || $0.type == "marker_annotation" }
+            .compactMap { $0.child(byFieldName: "name")?.text.split(separator: ".").last.map(String.init) }
+    }
+
+    struct CallSite {
+        let invocation: SyntaxNode
+        let arguments: [SyntaxNode]
+        let visibleLocals: Set<String>
+    }
+
+    private static func checkCall(_ invocation: SyntaxNode, method: Method) throws -> [SyntaxNode] {
+        if let receiver = invocation.child(byFieldName: "object"), receiver.type != "this",
+           !(method.isStatic && receiver.text == method.className) {
+            throw Refusal("A call on another object (\(receiver.text).\(method.name)) can't be inlined.")
+        }
+        if classBodyRange(around: invocation) != method.classBody {
+            throw Refusal("'\(method.name)' is called from a nested or anonymous class, which can't be inlined into.")
+        }
+        let arguments = invocation.callArguments
+        guard arguments.count == method.parameters.count else {
+            throw Refusal("A call of '\(method.name)' doesn't match its parameters.")
+        }
+        return arguments
+    }
 }
