@@ -1,0 +1,76 @@
+# Capability matrix
+
+Scale: 0 missing, 1 experimental, 2 partial, 3 works for common cases, 4 production-ready, 5 comparable to IntelliJ. No area gets 5 without behavioral comparison with IntelliJ, and none has been run yet.
+
+Evidence levels:
+
+- **Run**: exercised by a test or a run in this initiative.
+- **Suite**: covered by tests that passed in the baseline (see `BASELINE.md`), not inspected for depth.
+- **Earlier audit**: from `audit/intellij/INTELLIJ_PARITY.md` (revision `14ea19a2`), not re-run.
+
+A score marked "provisional" rests on the suite or the earlier audit only.
+
+| | Area | Score | Evidence | Main limits |
+|---|---|---|---|---|
+| A | Editor | 3, provisional | Suite, earlier audit | Multi-caret, very long lines and memory not re-measured (Task 23) |
+| B | Java semantics and diagnostics | 2 | Run | Known false errors (DIAG-004 to DIAG-008); Lombok gaps in the native checker |
+| C | Completion | 3 | Suite, `docs/JAVA_COMPLETION_QUALITY.md` | COMP-001 to COMP-004; latency and top-5 not measured |
+| D | Navigation and search | 3 | Earlier audit, code reading | NAV-001, NAV-002; Search Everywhere never driven by a test |
+| E | Refactoring | 3 | Run | Rename and Change Signature conflicts (REF-009, 012, 014 to 017); apply is not atomic (REF-005, 006); pull up, push down, extract superclass, move members and rename package are missing |
+| F | Inspections and quick fixes | 3, provisional | Suite, earlier audit | Warnings never compared with IntelliJ (Task 14) |
+| G | Debugging | 3, provisional | Suite, earlier audit | Not re-run (Task 20) |
+| H | Spring Boot | 2, provisional | Suite | No behavioral run on a Spring project (Task 21) |
+| I | Gradle and build | 3, provisional | Suite, earlier audit | Very large logs not measured |
+| J | Git | 3, provisional | Suite, earlier audit | Shelve missing |
+| K | Database | 3, provisional | Suite | Live servers not run |
+| L | AI agents (ACP) | 3, provisional | Suite | Live agents not run |
+| M | Language servers | 2, provisional | Suite | Live servers not run |
+| N | macOS experience | 3, provisional | Suite | 53 window-server UI tests are opt-in and not run |
+| O | Reliability and security | 3 | Run, suite | Non-atomic multi-file apply |
+
+## Per-area notes
+
+### A. Editor
+Source: `Sources/Penumbra` (text view, piece tree, Metal renderer), `Sources/PenumbraLanguages`. Tests: `Tests/PenumbraTests/{EditingScenarios,Indentation,Enter,CharacterPairs,TagClosing}`. Earlier measurement: `insertText` p50 0.85 ms and max 4.7 ms on a Release build while Gradle synced.
+
+### B. Java semantics and diagnostics
+Source: `Sources/JavaIntelligence/{Diagnostics,AnalysisServer,Syntax,Semantics}`, app `Intelligence/IDEDiagnosticsController.swift`. This initiative fixed processor-generated sources, Lombok classes that are not open, unreported unchecked files and module-id collisions in the `javac` server. The editor does not yet use the new `analyzed` flag, and native compile errors are not removed when `javac` disagrees.
+
+### C. Completion
+Source: `Sources/JavaIntelligence/Completion`, `Sources/Penumbra/EditorIntelligenceAdapter`. Last recorded quality (gson and jackson-core, one-character prefix): Recall@1 55.6%, Recall@8 93.7%, MRR 0.704. Not re-run here. Missing keywords and override stubs that may not compile are the main gaps.
+
+### D. Navigation and search
+Source: `Sources/JavaIntelligence/{Navigation,References,Hierarchy,Structural}`, app `Workspace/IDEPaletteController.swift`. Go to Implementation skips library types, lambdas and method references; Find Usages appears only when the whole search ends.
+
+### E. Refactoring
+Source: `Sources/JavaIntelligence/Refactoring`, app `Workspace/IDEWorkspaceEditApplier.swift`. Encapsulate Field, Inline Method, Inline Variable, the extract refactorings, Move Class, Safe Delete and Optimize Imports now pass behavior tests that compile and run the program before and after (see `FINDINGS.md`). Refusals replace several transformations IntelliJ performs with a conflict dialog.
+
+### F. Inspections and quick fixes
+Source: `Sources/JavaIntelligence/{Inspections,CodeActions}`. The earlier audit reported no false positives for the two compiler-shaped rules on 168 compiling files.
+
+### G. Debugging
+Source: app `Debug`, `Tools/JavaDebugAdapter`. Earlier audit: conditional, field, method and exception breakpoints, evaluate, Smart Step Into and attach passed.
+
+### H. Spring Boot
+Source: `Sources/SpringIntelligence`, app `Spring`. Tests: `Tests/PenumbraTests/SpringIntelligence`.
+
+### I. Gradle and build
+Source: `Sources/JavaIntelligence/{Gradle,Maven}`, app `Projects`, `Run`, `Languages`. Earlier audit: build errors in Problems open at the right line and column.
+
+### J. Git
+Source: `Packages/GitIntelligence`, app `Git`, `GitWorkspace`, `Diff`, `LocalHistory`. Earlier audit: hunk staging and Local History restore measured.
+
+### K. Database
+Source: `Packages/DatabaseKit`, app `Database`.
+
+### L. AI agents
+Source: `Packages/AgentKit*`, app `Agent`, `MCPServer`. CI never runs paid agents.
+
+### M. Language servers
+Source: `Sources/EditorIntelligenceLSP`, app `LanguageServers`.
+
+### N. macOS experience
+Source: app `DesignSystem`, `Settings`, `Explorer`, `Workspace`.
+
+### O. Reliability and security
+Source: `Packages/SubprocessKit`, app `Projects/IDEProjectTrustGate.swift`, `Recovery`. Repository Git config is already neutralized and non-UTF-8 diff saves are refused.

@@ -1,0 +1,24 @@
+# Progress
+
+Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have not been pushed. Task numbers refer to `IMPLEMENTATION_PLAN.md`.
+
+| Task | What | Status |
+|---|---|---|
+| 1 | Baseline | Build and tests done (`BASELINE.md`); performance measurements pending |
+| 2 | Security and data-loss leads | Done |
+| 3 | Atomic apply for multi-file edits | Designed, not started |
+| 4 | Encapsulate Field and Inline Method | Done |
+| 5 | Inline Variable and the extract refactorings | Done |
+| 6 | Move Class, Safe Delete, Optimize Imports | Done, except REF-024 (auto-import can still collapse into `p.*`) |
+| 7 | Rename and Change Signature conflicts | Not started |
+| 8 | False-error sweep | Not started |
+| 9 | Analysis server with annotation processors | Done; the editor does not use `analyzed` until Task 11 |
+| 10 to 25 | Diagnostics inputs, error ownership, Lombok, grammar, warnings, completion, navigation, missing refactorings, debugging, Spring, other tools, editor, macOS, journeys, report | Not started |
+
+## Notes for the next person
+
+- Behavior tests compile and run a Java fixture before and after a refactoring: `Tests/PenumbraTests/JavaIntelligence/Support/JavaBehaviorProbe.swift`.
+- Run tests with `JAVA_HOME` set to a JDK 24 or later. Set `PENUMBRA_LOMBOK_JAR` to a Lombok jar (1.18.34 or later) to run the Lombok server test; the jar is not in the repository.
+- After editing the analysis server, rebuild the committed jar with `Umbra/Sources/Umbra/Tools/JavaAnalysisServer/build.sh`.
+- `Scripts/check-lint.sh 9031fdf6` reports violations added since the start of the branch.
+- Scratch material (baseline logs, drafts for Task 3) is in `.build-audit/intellij-parity/`, which Git ignores.

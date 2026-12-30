@@ -66,7 +66,7 @@ Paths without a directory are under `Sources/JavaIntelligence/`. "App" paths are
 
 | ID | Sev | Finding | Where | Fix | Status |
 |---|---|---|---|---|---|
-| SEC-001 | P2 | A run configuration committed to a repository (`.umbra/runConfigurations`) launches its VM options and environment without project trust | App `Languages/IDEJavaRunProvider+Pipeline.swift` | Require trust for project-file configurations. `IDERunConfigurationTrustTests` | Not verified |
-| G-01 | P0 | Repository Git config could run commands on open | `Packages/GitIntelligence` | Already fixed at `HEAD` (`core.fsmonitor=false`, trust gate) | Not verified (tests run in the baseline) |
-| G-05 | P0 | Diff save corrupted non-UTF-8 files | App `Diff/IDEDiffSession.swift` | Already fixed at `HEAD` (refuses a non-UTF-8 file) | Not verified (tests run in the baseline) |
+| SEC-001 | P2 | A run configuration committed to a repository (`.umbra/runConfigurations`) launches its VM options and environment without project trust | App `Languages/IDEJavaRunProvider+Pipeline.swift` | Project-file configurations require folder trust (`run-trust.json`), on run, debug, rerun and before-launch. `IDERunConfigurationTrustTests` | Verified (the untrusted case ran the program with the gate disabled). Fixed |
+| G-01 | P0 | Repository Git config could run commands on open | `Packages/GitIntelligence` | Already fixed at `HEAD` (`core.fsmonitor=false`, trust gate) | Verified by the baseline tests |
+| G-05 | P0 | Diff save corrupted non-UTF-8 files | App `Diff/IDEDiffSession.swift` | Already fixed at `HEAD` (refuses a non-UTF-8 file) | Verified by the baseline tests |
 | R-01 | P3 | An edit made while an input method composes is refused with a message; save actions skip silently | `TextEditApplicator` | No data loss: the refusal protects the composition. Closed as UX | Partially verified (existing `IDEWorkspaceEditCompositionTests`) |
