@@ -149,6 +149,10 @@ extension IDEJavaRunProvider {
         _ configuration: JavaRunConfiguration, progress: LaunchProgress, chain: inout Set<UUID>, includesBuild: Bool = true
     ) async -> Bool {
         guard let host else { return false }
+        guard await confirmRunTrust(configuration) else {
+            progress.fail(Self.untrustedMessage(configuration))
+            return false
+        }
         for step in configuration.beforeLaunch {
             guard progress.isActive() else { return false }
             switch step {
@@ -181,6 +185,11 @@ extension IDEJavaRunProvider {
                 }
                 guard !chain.contains(other.id) else {
                     progress.fail("“\(other.displayName)” runs this configuration first, so they wait on each other.")
+                    return false
+                }
+                // Its Gradle and Maven steps don't pass through this check themselves.
+                guard await confirmRunTrust(other) else {
+                    progress.fail(Self.untrustedMessage(other))
                     return false
                 }
                 progress.note("Before launch: run “\(other.displayName)”")
@@ -237,7 +246,7 @@ extension IDEJavaRunProvider {
     /// (a Gradle task, tests), then `proceed`. A failing step is reported in the Gradle console and
     /// the launch does not happen; Stop cancels a wait. With no steps `proceed` runs at once.
     func runBeforeLaunchSteps(for configuration: JavaRunConfiguration, then proceed: @escaping @MainActor () -> Void) {
-        guard !configuration.beforeLaunch.isEmpty else {
+        guard !configuration.beforeLaunch.isEmpty || needsRunTrust(configuration) else {
             proceed()
             return
         }

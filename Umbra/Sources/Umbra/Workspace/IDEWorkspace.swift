@@ -568,6 +568,7 @@ public final class IDEWorkspace {
     /// instances, so one window's change is neither lost nor missed by another.
     /// Replaceable so a test does not write to the real store.
     @ObservationIgnored var runConfigurationStore = IDESharedServices.shared.runConfigurations
+    let runTrust = IDESharedServices.shared.runTrust
     let bookmarkStore = IDESharedServices.shared.bookmarks
     /// The project's bookmarks and bookmark lists, mirrored from `bookmarkStore` (which is not
     /// observable) for the Bookmarks tab. Refreshed by `refreshBookmarks()` after every change.

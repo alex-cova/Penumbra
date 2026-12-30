@@ -32,6 +32,9 @@ final class IDESharedServices {
     /// Which repositories the user trusted to run their own hooks and config-named programs (clean
     /// filters, credential helpers…) when Umbra stages, commits or syncs. Its own file.
     let gitTrust: ProjectTrustStore
+    /// Which folders the user trusted to run the configurations they ship in `.umbra/runConfigurations`. A
+    /// configuration chooses VM options, environment and JDK, which can run any program.
+    let runTrust: ProjectTrustStore
     /// Runs git for whatever has no window's Git model at hand, with the same protection (`IDEGitTrustRunner`).
     private(set) lazy var protectedGitRunner = IDEGitTrustRunner(base: IDEGitSupport.runner, trust: gitTrust)
     let jdkSelection: JDKSelectionStore
@@ -61,6 +64,8 @@ final class IDESharedServices {
             .deletingLastPathComponent().appendingPathComponent("docker-trust.json")))
         gitTrust = ProjectTrustStore(storeURL: store(IDEGradleProjectSystem.defaultTrustStoreURL
             .deletingLastPathComponent().appendingPathComponent("git-trust.json")))
+        runTrust = ProjectTrustStore(storeURL: store(IDEGradleProjectSystem.defaultTrustStoreURL
+            .deletingLastPathComponent().appendingPathComponent("run-trust.json")))
         jdkSelection = JDKSelectionStore(storeURL: store(IDEJDKSelection.defaultStoreURL))
         runConfigurations = JavaRunConfigurationCatalog(
             store: JavaRunConfigurationStore(storeURL: store(IDEWorkspace.defaultRunConfigurationsURL))

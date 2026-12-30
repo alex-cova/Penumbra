@@ -17,6 +17,21 @@ extension IDEWorkspace: IDEJavaRunHost {
         bottomTabs.show(.run)
     }
 
+    func isRunTrusted(_ root: URL) -> Bool {
+        runTrust.isTrusted(root)
+    }
+
+    func confirmRunTrust(for root: URL) async -> Bool {
+        let gate = IDEProjectTrustGate(store: runTrust) { [weak self] url in
+            await self?.promptProjectTrust(
+                message: "Trust and run configurations from “\(url.lastPathComponent)”?",
+                detail: "This run configuration is stored in the project (.umbra/runConfigurations). Its VM options, "
+                    + "environment and JDK can run any program. Trust this folder only if you trust its contents."
+            ) ?? false
+        }
+        return await gate.confirmTrust(for: root)
+    }
+
     func showGradleConsole() {
         showGradleOutput()
     }

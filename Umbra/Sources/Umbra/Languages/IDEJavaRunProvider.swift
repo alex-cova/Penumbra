@@ -300,6 +300,10 @@ final class IDEJavaRunProvider: IDERunProvider {
             debugLaunch(configuration)
             return
         }
+        if needsRunTrust(configuration) {
+            withRunTrust(configuration) { [weak self] in self?.launch(configuration) }
+            return
+        }
         if case .gradleRun(let projectPath, let taskName) = configuration.target {
             runBeforeLaunchSteps(for: configuration) { [self] in
                 launchGradleRun(configuration, projectPath: projectPath, taskName: taskName ?? "run")

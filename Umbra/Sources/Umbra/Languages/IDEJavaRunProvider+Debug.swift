@@ -21,6 +21,12 @@ extension IDEJavaRunProvider {
             host.reportRunProblem("“\(configuration.displayName)” can't be debugged yet.")
             return
         }
+        if needsRunTrust(configuration) {
+            withRunTrust(configuration) { [weak self] in
+                self?.debugLaunch(configuration, skippingBeforeLaunch: skippingBeforeLaunch)
+            }
+            return
+        }
         // Gradle launches have no run session to carry the before-launch steps; do them here first.
         if !skippingBeforeLaunch,
            configuration.kind == .gradle || configuration.kind == .junit || configuration.kind == .maven,

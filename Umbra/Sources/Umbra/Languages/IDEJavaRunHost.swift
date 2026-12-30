@@ -29,6 +29,10 @@ protocol IDEJavaRunHost: IDEProjectRoot, IDEProblemReporting {
     func noteBuildDiagnostics(_ diagnostics: [URL: [Diagnostic]], source: String, texts: [URL: String])
     /// Re-reads the project's configurations and the last one into the picker.
     func refreshLastRunConfiguration()
+    /// Whether `root` may run the configurations it ships.
+    func isRunTrusted(_ root: URL) -> Bool
+    /// Asks whether `root` may run its own configurations, unless it already may.
+    func confirmRunTrust(for root: URL) async -> Bool
     func showRunTab()
     func showGradleConsole()
     func showMavenConsole()
