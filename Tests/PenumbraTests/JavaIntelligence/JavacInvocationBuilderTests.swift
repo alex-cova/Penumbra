@@ -300,4 +300,51 @@ extension JavacInvocationBuilderTests {
             )).moduleId
         )
     }
+
+    private func processorProject(compilerOptions: [String], toolchain: Int = 21) -> JavaGradleProjectModel {
+        let processor = JavaGradleProjectModel.Subproject(
+            path: ":processor", directory: URL(fileURLWithPath: "/p/processor"),
+            sourceSets: [.init(
+                name: "main", sourceDirs: [URL(fileURLWithPath: "/p/processor/src/main/java")],
+                outputDirs: [URL(fileURLWithPath: "/p/processor/build/classes/java/main")]
+            )]
+        )
+        let app = JavaGradleProjectModel.Subproject(
+            path: ":app", directory: URL(fileURLWithPath: "/p/app"),
+            sourceSets: [.init(
+                name: "main", sourceDirs: [URL(fileURLWithPath: "/p/app/src/main/java")],
+                annotationProcessorJars: [URL(fileURLWithPath: "/jars/javapoet.jar")],
+                annotationProcessorProjects: [.init(projectPath: ":processor", sourceSetName: "main")],
+                compilerOptions: compilerOptions,
+                compiler: JavaCompilerSettings(toolchainVersion: toolchain)
+            )]
+        )
+        return model([app, processor])
+    }
+
+    private var appFile: URL { URL(fileURLWithPath: "/p/app/src/main/java/Foo.java") }
+
+    func testProcessorProjectsAndCompilerOptionsReachJavac() throws {
+        let jdk = try makeJDK(feature: 21)
+        let kind = JavacProjectKind.gradle(processorProject(compilerOptions: ["-Afixture.suffix=Info", "--enable-preview"]))
+        let module = try XCTUnwrap(JavacInvocationBuilder.serverModule(file: appFile, text: "class Foo {}", kind: kind, jdk: jdk))
+        XCTAssertEqual(module.processorPath.map(\.path), ["/jars/javapoet.jar", "/p/processor/build/classes/java/main"])
+        XCTAssertTrue(module.options.contains("-Afixture.suffix=Info"), "\(module.options)")
+        XCTAssertTrue(module.options.contains("--enable-preview"), "\(module.options)")
+        XCTAssertEqual(module.release, 21, "preview features need the release named")
+        let invocation = try XCTUnwrap(JavacInvocationBuilder.build(
+            file: appFile, text: "class Foo {}", kind: kind, jdk: jdk, workDirectory: work
+        ))
+        XCTAssertEqual(value(after: "--release", in: invocation.arguments), "21")
+        XCTAssertEqual(
+            value(after: "-processorpath", in: invocation.arguments), "/jars/javapoet.jar:/p/processor/build/classes/java/main"
+        )
+    }
+
+    func testPreviewCodeIsNotCheckedWithAnotherJDK() throws {
+        let jdk = try makeJDK(feature: 25)
+        let kind = JavacProjectKind.gradle(processorProject(compilerOptions: ["--enable-preview"]))
+        XCTAssertNil(JavacInvocationBuilder.serverModule(file: appFile, text: "class Foo {}", kind: kind, jdk: jdk))
+        XCTAssertNil(JavacInvocationBuilder.build(file: appFile, text: "class Foo {}", kind: kind, jdk: jdk, workDirectory: work))
+    }
 }

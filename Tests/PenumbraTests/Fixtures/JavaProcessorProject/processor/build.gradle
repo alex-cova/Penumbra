@@ -1,0 +1,1 @@
+// The fixture's own annotation processor, used by :app through `annotationProcessor project(':processor')`.

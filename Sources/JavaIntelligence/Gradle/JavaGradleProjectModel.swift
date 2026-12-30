@@ -58,6 +58,12 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
         public let generatedSourceDirs: [URL]
         /// Jars on the source set's `annotationProcessor` configuration (Lombok, MapStruct, …).
         public let annotationProcessorJars: [URL]
+        /// Projects on the `annotationProcessor` configuration. Their output folders belong on the processor path.
+        /// Empty for a model synced before format version 11.
+        public let annotationProcessorProjects: [ProjectDependency]
+        /// The compile task's `-A` processor options and `--enable-preview`, which change what `javac` reports.
+        /// Empty for a model synced before format version 11.
+        public let compilerOptions: [String]
         /// Module roots the project's `JavaCompile` passes via `--add-modules` (e.g.
         /// `jdk.incubator.vector`). `--add-modules` is the one compile-time module flag that
         /// composes with `--release`; `--add-exports` is rejected alongside it and
@@ -79,6 +85,8 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
             runtimeProjectDependencies: [ProjectDependency] = [],
             generatedSourceDirs: [URL] = [],
             annotationProcessorJars: [URL] = [],
+            annotationProcessorProjects: [ProjectDependency] = [],
+            compilerOptions: [String] = [],
             addModules: [String] = [],
             compiler: JavaCompilerSettings? = nil
         ) {
@@ -92,6 +100,8 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
             self.runtimeProjectDependencies = runtimeProjectDependencies
             self.generatedSourceDirs = generatedSourceDirs
             self.annotationProcessorJars = annotationProcessorJars
+            self.annotationProcessorProjects = annotationProcessorProjects
+            self.compilerOptions = compilerOptions
             self.addModules = addModules
         }
 
@@ -106,6 +116,9 @@ public struct JavaGradleProjectModel: Codable, Sendable, Equatable {
             runtimeProjectDependencies = try container.decodeIfPresent([ProjectDependency].self, forKey: .runtimeProjectDependencies) ?? []
             generatedSourceDirs = try container.decodeIfPresent([URL].self, forKey: .generatedSourceDirs) ?? []
             annotationProcessorJars = try container.decodeIfPresent([URL].self, forKey: .annotationProcessorJars) ?? []
+            annotationProcessorProjects =
+                try container.decodeIfPresent([ProjectDependency].self, forKey: .annotationProcessorProjects) ?? []
+            compilerOptions = try container.decodeIfPresent([String].self, forKey: .compilerOptions) ?? []
             addModules = try container.decodeIfPresent([String].self, forKey: .addModules) ?? []
             compiler = try container.decodeIfPresent(JavaCompilerSettings.self, forKey: .compiler)
         }

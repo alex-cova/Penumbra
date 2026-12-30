@@ -38,11 +38,14 @@ public struct JavacResolvedSettings: Sendable, Equatable {
     public let addModules: [String]
     /// The platform API the build compiles against; decides `--release` versus `-source`.
     public let platform: JavaPlatformAPI
+    /// `-A` processor options and `--enable-preview`, as the build passes them.
+    public let compilerOptions: [String]
 
     public init(
         moduleId: String, classpath: [URL], sourcepath: [URL], processorJars: [URL], languageLevel: Int?,
-        packageName: String?, addModules: [String] = [], platform: JavaPlatformAPI? = nil
+        packageName: String?, addModules: [String] = [], platform: JavaPlatformAPI? = nil, compilerOptions: [String] = []
     ) {
+        self.compilerOptions = compilerOptions
         self.platform = platform ?? .legacy(languageLevel: languageLevel)
         self.moduleId = moduleId
         self.classpath = classpath
@@ -83,12 +86,45 @@ public enum JavacInvocationBuilder {
             return JavacResolvedSettings(
                 moduleId: "\(match.subproject.path):\(match.sourceSet.name)",
                 classpath: match.sourceSet.compileClasspathJars, sourcepath: sourcepath,
-                processorJars: match.sourceSet.annotationProcessorJars,
+                processorJars: match.sourceSet.annotationProcessorJars + processorOutputs(of: match.sourceSet, in: model),
                 languageLevel: match.subproject.languageLevel, packageName: packageName,
                 addModules: match.sourceSet.addModules,
-                platform: JavaGradleProjectModel.platformAPI(subproject: match.subproject, sourceSet: match.sourceSet)
+                platform: JavaGradleProjectModel.platformAPI(subproject: match.subproject, sourceSet: match.sourceSet),
+                compilerOptions: match.sourceSet.compilerOptions
             )
         }
+    }
+
+    /// Where the source set's processor projects compile to. Their dependencies are already among the jars.
+    private static func processorOutputs(
+        of sourceSet: JavaGradleProjectModel.SourceSet, in model: JavaGradleProjectModel
+    ) -> [URL] {
+        sourceSet.annotationProcessorProjects.flatMap { dependency -> [URL] in
+            let target = model.subprojects.first { $0.path == dependency.projectPath }
+            let set = target?.sourceSets.first { $0.name == dependency.sourceSetName }
+            return set?.outputDirs ?? []
+        }
+    }
+
+    /// The platform flags and options javac gets, or nil when the build uses preview features of a JDK other than
+    /// `jdk`: preview code compiles only with the compiling JDK's own language level named.
+    private static func compileFlags(
+        _ settings: JavacResolvedSettings, jdk: JDKInstallation
+    ) -> (release: Int?, options: [String])? {
+        var flags = platformFlags(settings.platform, jdkFeatureVersion: jdk.featureVersion)
+        if settings.compilerOptions.contains("--enable-preview") {
+            let source = flags.options.firstIndex(of: "-source").flatMap { flags.options.indices.contains($0 + 1) ? flags.options[$0 + 1] : nil }
+            if let release = flags.release, release != jdk.featureVersion {
+                return nil
+            }
+            if let source, Int(source) != jdk.featureVersion {
+                return nil
+            }
+            if flags.release == nil, source == nil {
+                flags.release = jdk.featureVersion
+            }
+        }
+        return (flags.release, flags.options + settings.compilerOptions)
     }
 
     /// The analysis-server module for a file: the resolved jars and dirs, `--release` capped at
@@ -101,10 +137,10 @@ public enum JavacInvocationBuilder {
     public static func serverModule(
         file: URL, text: String, kind: JavacProjectKind, jdk: JDKInstallation, projectRoot: URL? = nil
     ) -> JavaAnalysisServerModule? {
-        guard let settings = resolve(file: file, text: text, kind: kind) else { return nil }
+        guard let settings = resolve(file: file, text: text, kind: kind),
+              let flags = compileFlags(settings, jdk: jdk) else { return nil }
         let classpath = unique(settings.classpath)
         let processorPath = resolvedProcessorJars(settings: settings, classpath: classpath)
-        let flags = platformFlags(settings.platform, jdkFeatureVersion: jdk.featureVersion)
         return JavaAnalysisServerModule(
             moduleId: projectRoot.map { "\($0.standardizedFileURL.path)|\(settings.moduleId)" } ?? settings.moduleId,
             classpath: classpath, sourcepath: unique(settings.sourcepath),
@@ -123,7 +159,8 @@ public enum JavacInvocationBuilder {
         workDirectory: URL
     ) -> JavacInvocation? {
         guard let javac = jdk.javac else { return nil }
-        guard let settings = resolve(file: file, text: text, kind: kind) else { return nil }
+        guard let settings = resolve(file: file, text: text, kind: kind),
+              let flags = compileFlags(settings, jdk: jdk) else { return nil }
 
         let packagePath = settings.packageName?.replacingOccurrences(of: ".", with: "/") ?? ""
         let bufferFile = workDirectory
@@ -144,7 +181,6 @@ public enum JavacInvocationBuilder {
             "-XDshould-stop.at=FLOW", "-XDshouldStopPolicyIfNoError=FLOW",
             "-d", workDirectory.appendingPathComponent("classes", isDirectory: true).path,
         ]
-        let flags = platformFlags(settings.platform, jdkFeatureVersion: jdk.featureVersion)
         if let release = flags.release {
             arguments += ["--release", String(release)]
         }

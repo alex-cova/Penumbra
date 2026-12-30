@@ -11,7 +11,7 @@ import Foundation
 enum GradleProjectModelScript {
     /// Bumped whenever the emitted model shape or dependency semantics change; mirrored in
     /// ``JavaGradleProjectModel/formatVersion``.
-    static let formatVersion = 10
+    static let formatVersion = 11
 
     /// Groovy, not Kotlin DSL: a Groovy init script doesn't need the `kotlin-dsl` plugin resolved
     /// first, which keeps this working on older Gradle versions with no extra project-side setup.
@@ -192,6 +192,24 @@ enum GradleProjectModelScript {
         return new ArrayList(modules)
     }
 
+    // `-A` processor options and `--enable-preview`, from `compilerArgs` and argument providers: javac reports
+    // different errors without them.
+    def umbraCompilerOptions = { p, ss ->
+        def options = [] as LinkedHashSet
+        def add = { raw ->
+            def arg = raw?.toString()
+            if (arg != null && (arg.startsWith('-A') || arg == '--enable-preview')) { options.add(arg) }
+        }
+        try {
+            def compileTask = p.tasks.findByName(ss.compileJavaTaskName)
+            compileTask?.options?.compilerArgs?.each(add)
+            compileTask?.options?.compilerArgumentProviders?.each { provider ->
+                try { provider.asArguments().each(add) } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        return new ArrayList(options)
+    }
+
     def umbraDescribeSourceSet = { p, ss ->
         def described = [
             name: ss.name,
@@ -204,6 +222,7 @@ enum GradleProjectModelScript {
             generatedSourceDirs: [],
             annotationProcessorJars: [],
             annotationProcessorProjects: [],
+            compilerOptions: umbraCompilerOptions(p, ss),
             addModules: umbraCompileAddModules(p, ss),
             compiler: umbraCompilerSettings(p, ss),
             unresolved: []
@@ -228,7 +247,6 @@ enum GradleProjectModelScript {
             'runtimeClasspathJars', 'runtimeProjectDependencies')
         umbraResolveClasspath(p, ss, ss.annotationProcessorConfigurationName, 'annotation processors', described,
             'annotationProcessorJars', 'annotationProcessorProjects')
-        described.remove('annotationProcessorProjects')
         return described
     }
 

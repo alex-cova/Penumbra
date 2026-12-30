@@ -1,0 +1,26 @@
+dependencies {
+    compileOnly 'org.projectlombok:lombok:1.18.38'
+    annotationProcessor 'org.projectlombok:lombok:1.18.38'
+    testCompileOnly 'org.projectlombok:lombok:1.18.38'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.38'
+    annotationProcessor 'org.projectlombok:lombok-mapstruct-binding:0.2.0'
+
+    implementation 'org.slf4j:slf4j-api:2.0.17'
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+    implementation 'com.google.dagger:dagger:2.57'
+    annotationProcessor 'com.google.dagger:dagger-compiler:2.57'
+    compileOnly 'org.immutables:value-annotations:2.10.1'
+    annotationProcessor 'org.immutables:value:2.10.1'
+    implementation 'jakarta.persistence:jakarta.persistence-api:3.1.0'
+    annotationProcessor 'org.hibernate.orm:hibernate-jpamodelgen:6.6.29.Final'
+
+    compileOnly project(':processor')
+    annotationProcessor project(':processor')
+
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.12.2'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['--enable-preview', '-Amapstruct.defaultComponentModel=default', '-Afixture.suffix=Info']
+}
