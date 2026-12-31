@@ -152,6 +152,39 @@ public final class CommandPaletteController {
 
     var flatItems: [PaletteItem] { currentSections.flatMap(\.items) }
 
+
+    /// Read-only snapshot of the rows the palette currently lists, for the window audit probe.
+    /// It never triggers a search or changes selection; `selectedIndex` is relative to the flat
+    /// list (`currentSections` in section order, items in ranked order).
+    public struct AuditRow: Sendable, Equatable {
+        public let section: String
+        public let title: String
+        public let subtitle: String?
+        public let score: Int
+        public let location: String?
+        public let fileURL: URL?
+        public let isSelected: Bool
+    }
+
+    public var auditRows: [AuditRow] {
+        // A query in flight shows the previous query's rows until its answer arrives; the probe
+        // must wait for rows that belong to the query it typed, not read stale ones.
+        guard isStaticList || displayedQuery == paletteModel.query else { return [] }
+        let selected = paletteModel.selectedIndex
+        var offset = 0
+        var rows: [AuditRow] = []
+        for section in currentSections {
+            for item in section.items {
+                rows.append(AuditRow(
+                    section: section.title, title: item.title, subtitle: item.subtitle, score: item.score,
+                    location: item.location, fileURL: item.fileURL, isSelected: offset == selected
+                ))
+                offset += 1
+            }
+        }
+        return rows
+    }
+
     public var isPresented: Bool { paletteModel.isPresented }
 
     /// Tabs the strip currently offers — only those whose source the host has wired.

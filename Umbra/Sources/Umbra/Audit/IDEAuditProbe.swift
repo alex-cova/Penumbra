@@ -670,6 +670,55 @@ enum IDEAuditProbe {
                 "status": workspace.findInFiles.status
             ]
 
+        case "paletteRows":
+            // Opens the palette, types the query, waits for rows, and reads them without confirming
+            // one. Read-only: the palette is dismissed afterwards.
+            switch step.action {
+            case "searchEverywhere":
+                workspace.palette.current?.presentSearchEverywhere()
+            case "findAction":
+                workspace.palette.showCommandPalette()
+            case "goToFile":
+                workspace.palette.showQuickOpen()
+            case "recentFiles":
+                workspace.palette.current?.presentRecentFiles()
+            case "goToClass":
+                workspace.palette.current?.presentClasses()
+            case "goToSymbol":
+                workspace.palette.showGoToSymbol()
+            default:
+                throw ProbeError("paletteRows needs a supported action")
+            }
+            guard let palette = workspace.palette.current, let window = workspace.window, let query = step.text else {
+                throw ProbeError("paletteRows needs a window and query")
+            }
+            await waitUntil(seconds: 2) { (window.firstResponder as? NSTextView)?.isFieldEditor == true }
+            guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else {
+                return ["ok": false, "error": "The palette query field did not get focus"]
+            }
+            let started = DispatchTime.now().uptimeNanoseconds
+            // An empty query (Recent Files) is already in the field: typing nothing would reset the
+            // initial "select the previous file" state a keyboard user gets on ⌘E.
+            if !query.isEmpty {
+                editor.selectAll(nil)
+                editor.insertText(query, replacementRange: editor.selectedRange())
+            }
+            await waitUntil(seconds: 1) { palette.paletteModel.query == query }
+            await waitUntil(seconds: step.seconds ?? 5) { !palette.auditRows.isEmpty }
+            let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+            let rows = palette.auditRows.map { row -> [String: Any] in
+                var entry: [String: Any] = [
+                    "section": row.section, "title": row.title, "score": row.score, "selected": row.isSelected
+                ]
+                if let subtitle = row.subtitle { entry["subtitle"] = subtitle }
+                if let location = row.location { entry["location"] = location }
+                if let fileURL = row.fileURL { entry["file"] = fileURL.lastPathComponent }
+                return entry
+            }
+            let selected = palette.auditRows.firstIndex(where: \.isSelected)
+            palette.dismiss()
+            return ["ok": !rows.isEmpty, "query": query, "rows": rows, "selected": selected ?? -1, "milliseconds": elapsed]
+
         case "palette":
             let terminalWasVisible = workspace.bottomPanel.isVisible
             switch step.action {

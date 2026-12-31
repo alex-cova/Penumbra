@@ -2364,6 +2364,55 @@ def evaluate_palette(report, project, release):
               result.get("ok") and result.get("file") == "PaletteUniqueType.java" and result.get("line") == line, str(result))
 
 
+def steps_search_everywhere(project):
+    root = f"{project}/search-fixture"
+    os.makedirs(f"{root}/demo", exist_ok=True)
+    files = []
+    for name in ("AlphaService", "Alphabet", "BetaService", "alpine"):
+        path = f"{root}/demo/{name}.java"
+        files.append(path)
+        with open(path, "w") as file:
+            file.write(f"package demo;\n\npublic class {name} {{\n    int compute{name}() {{ return 1; }}\n}}\n")
+    return [
+        {"op": "openFolder", "path": root},
+        {"op": "open", "path": files[1], "label": "open-alphabet"},
+        {"op": "open", "path": files[0], "label": "open-alpha"},
+        {"op": "waitIndexed", "name": "demo.AlphaService", "seconds": 30},
+        {"op": "waitIndexed", "name": "demo.BetaService", "seconds": 10},
+        {"op": "paletteRows", "action": "searchEverywhere", "text": "Alph", "label": "everywhere-alph"},
+        {"op": "paletteRows", "action": "searchEverywhere", "text": "computeBetaService", "label": "everywhere-symbol"},
+        {"op": "paletteRows", "action": "goToFile", "text": "alps", "label": "files-fuzzy"},
+        {"op": "paletteRows", "action": "recentFiles", "text": "", "label": "recent"},
+    ]
+
+
+def evaluate_search_everywhere(report, project, release):
+    rows = by_label(report)
+    for label in ("everywhere-alph", "everywhere-symbol", "files-fuzzy", "recent"):
+        result = rows[label]
+        listed = result.get("rows") or []
+        check(f"{label}: palette returned ranked rows", result.get("ok") and len(listed) > 0, str(result)[:300])
+        if listed:
+            info(f"{label}: top3 " + ", ".join(f"{row.get('section')}:{row.get('title')}" for row in listed[:3])
+                 + f" in {result.get('milliseconds', 0):.1f} ms")
+    alph = rows["everywhere-alph"].get("rows") or []
+    alph_classes = [row.get("title") for row in alph if row.get("section") == "Classes"]
+    check("searchEverywhere ranks the matching classes alphabetically and keeps only matches",
+          len(alph_classes) >= 2 and alph_classes[:2] == ["Alphabet", "AlphaService"]
+          and all(row.get("title", "").lower().startswith("alph") or row.get("title", "") == "Alphabet.java"
+                  or row.get("title", "") == "AlphaService.java" for row in alph[:4]), str(alph[:5]))
+    symbols = rows["everywhere-symbol"].get("rows") or []
+    check("searchEverywhere puts the exact symbol name first",
+          bool(symbols) and symbols[0].get("title") == "computeBetaService", str(symbols[:5]))
+    files = rows["files-fuzzy"].get("rows") or []
+    check("go to file fuzzy-matches the camel humps",
+          bool(files) and files[0].get("title") == "AlphaService.java", str(files[:5]))
+    recent = rows["recent"].get("rows") or []
+    check("recent files puts the active file first and selects the previous one",
+          len(recent) >= 2 and recent[0].get("title") == "AlphaService.java" and rows["recent"].get("selected") == 1,
+          str(recent[:5]) + f" selected={rows['recent'].get('selected')}")
+
+
 def steps_editor_basics(project):
     root = f"{project}/editor-basics"
     os.makedirs(root)
@@ -4664,6 +4713,7 @@ def serve_screenshots(root, folder):
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
              ("project-replace", steps_project_replace, evaluate_project_replace),
              ("palette", steps_palette, evaluate_palette),
+             ("search-everywhere", steps_search_everywhere, evaluate_search_everywhere),
              ("editor-highlighting", steps_editor_highlighting, evaluate_editor_highlighting),
              ("java-navigation", steps_java_navigation, evaluate_java_navigation),
              ("editor-appearance", steps_editor_appearance, evaluate_editor_appearance),

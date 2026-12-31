@@ -14,8 +14,8 @@ A score marked "provisional" rests on the suite or the earlier audit only.
 |---|---|---|---|---|
 | A | Editor | 3, provisional | Suite, earlier audit | Multi-caret, very long lines and memory not re-measured (Task 23) |
 | B | Java semantics and diagnostics | 2 | Run | Known false errors (DIAG-004 to DIAG-008); Lombok gaps in the native checker |
-| C | Completion | 3 | Suite, `docs/JAVA_COMPLETION_QUALITY.md` | COMP-001 to COMP-004; latency and top-5 not measured |
-| D | Navigation and search | 3 | Earlier audit, code reading | NAV-001, NAV-002; Search Everywhere never driven by a test |
+| C | Completion | 3 | Run, suite | Declaration keywords, annotation values, case lists and compiling override stubs fixed; top-1/top-5 against IntelliJ not measured (Task 16) |
+| D | Navigation and search | 3 | Run | Streaming Find Usages, kind grouping, lambdas/method refs/library implementations and Search Everywhere/Recent Files probe fixed; top ranks measured in the probe |
 | E | Refactoring | 3 | Run | Pull up, push down, extract superclass, move members and rename package are missing. Rename and Change Signature refuse some cases IntelliJ rewrites (method references on a changed interface method) or allows (competing overloads that no call would switch) |
 | F | Inspections and quick fixes | 3, provisional | Suite, earlier audit | Warnings never compared with IntelliJ (Task 14) |
 | G | Debugging | 3, provisional | Suite, earlier audit | Not re-run (Task 20) |
