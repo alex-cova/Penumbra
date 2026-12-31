@@ -3662,7 +3662,7 @@ public final class EditorIntelligenceController {
             parameterHintsView,
             near: textView.selectedRange.location,
             in: textView,
-            size: NSSize(width: 360, height: 28),
+            size: NSSize(width: 420, height: ParameterHintsView.preferredHeight(for: model)),
             preferAbove: true
         )
         parameterHintsView.isHidden = false
@@ -3673,6 +3673,9 @@ public final class EditorIntelligenceController {
         parameterHintsView.isHidden = true
         updateOverlayVisibility()
     }
+
+    /// Whether the parameter info popup is on screen (used by the UI tests).
+    var isShowingParameterHints: Bool { !parameterHintsView.isHidden }
 
     /// Asks the provider for the signatures around the caret. A manual request (Parameter Info)
     /// says so when there is no call to show; the automatic one after `(` and `,` stays silent.
@@ -3692,9 +3695,11 @@ public final class EditorIntelligenceController {
             await MainActor.run {
                 if let model {
                     self.showParameterHints(model)
-                } else if isManual {
+                } else {
                     self.hideParameterHints()
-                    self.showTransientHint("No parameter info here")
+                    if isManual {
+                        self.showTransientHint("No parameter info here")
+                    }
                 }
             }
         }
@@ -4230,7 +4235,9 @@ public final class EditorIntelligenceController {
         if shouldTriggerSignatureHelp(for: text) {
             requestSignatureHelp()
         } else if text == ")" {
-            hideParameterHints()
+            // A `)` may close a nested call inside the argument list; ask the provider again so
+            // only leaving the call (or closing its own `)`) hides the hints.
+            requestSignatureHelp()
         }
 
         if isIdentifierText(text) {
