@@ -33,6 +33,29 @@ enum SpringAnnotationRegistry {
         ]
     }()
 
+    /// Library interfaces Spring Data scans and turns into repository proxies. A project interface
+    /// extending one is a bean even though it has no stereotype annotation and no implementation.
+    static let springDataRepositoryInterfaces: Set<String> = [
+        "org.springframework.data.repository.Repository",
+        "org.springframework.data.repository.CrudRepository",
+        "org.springframework.data.repository.ListCrudRepository",
+        "org.springframework.data.repository.PagingAndSortingRepository",
+        "org.springframework.data.repository.ListPagingAndSortingRepository",
+        "org.springframework.data.repository.ReactiveCrudRepository",
+        "org.springframework.data.repository.ReactiveSortingRepository",
+        "org.springframework.data.jpa.repository.JpaRepository",
+        "org.springframework.data.jpa.repository.JpaRepositoryImplementation",
+        "org.springframework.data.mongodb.repository.MongoRepository",
+        "org.springframework.data.mongodb.repository.ReactiveMongoRepository",
+        "org.springframework.data.r2dbc.repository.R2dbcRepository",
+        "org.springframework.data.neo4j.repository.Neo4jRepository",
+        "org.springframework.data.neo4j.repository.ReactiveNeo4jRepository",
+        "org.springframework.data.elasticsearch.repository.ElasticsearchRepository",
+        "org.springframework.data.cassandra.repository.CassandraRepository",
+        "org.springframework.data.keyvalue.repository.KeyValueRepository",
+        "org.springframework.data.ldap.repository.LdapRepository",
+    ]
+
     static let beanMethod = "org.springframework.context.annotation.Bean"
     static let autowired = "org.springframework.beans.factory.annotation.Autowired"
     static let qualifier = "org.springframework.beans.factory.annotation.Qualifier"

@@ -308,4 +308,28 @@ final class SpringModelTests: XCTestCase {
         m = await store.model()
         XCTAssertTrue(m.beans.isEmpty)
     }
+
+    func testSpringDataRepositoryInterfaceIsABeanAndResolvesInjection() async {
+        let m = await model([
+            "Repo": """
+            package p;
+            import org.springframework.data.jpa.repository.JpaRepository;
+            interface OwnerRepository extends JpaRepository<Owner, Integer> {}
+            """,
+            "Owner": "package p; class Owner {}",
+            "Service": """
+            package p;
+            import org.springframework.stereotype.Service;
+            @Service class Owners {
+                private final OwnerRepository repository;
+                Owners(OwnerRepository repository) { this.repository = repository; }
+            }
+            """
+        ])
+        XCTAssertTrue(m.beans.contains { $0.name == "ownerRepository" && $0.stereotypes.contains(.repository) }, "\(m.beans.map(\.name))")
+        XCTAssertTrue(m.diagnostics.isEmpty, "\(m.diagnostics.map(\.message))")
+        let point = m.injectionPoints.first { $0.name == "repository" }
+        XCTAssertNotNil(point)
+        if let point, case .resolved = m.resolutions[point] {} else { XCTFail("OwnerRepository should resolve") }
+    }
 }

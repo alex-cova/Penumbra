@@ -95,3 +95,9 @@ Paths without a directory are under `Sources/JavaIntelligence/`. "App" paths are
 | G-01 | P0 | Repository Git config could run commands on open | `Packages/GitIntelligence` | Already fixed at `HEAD` (`core.fsmonitor=false`, trust gate) | Verified by the baseline tests |
 | G-05 | P0 | Diff save corrupted non-UTF-8 files | App `Diff/IDEDiffSession.swift` | Already fixed at `HEAD` (refuses a non-UTF-8 file) | Verified by the baseline tests |
 | R-01 | P3 | An edit made while an input method composes is refused with a message; save actions skip silently | `TextEditApplicator` | No data loss: the refusal protects the composition. Closed as UX | Partially verified (existing `IDEWorkspaceEditCompositionTests`) |
+
+## Spring
+
+| ID | Sev | Expected | Actual and reproduction | Root cause | Fix and test | Status |
+|---|---|---|---|---|---|---|
+| SPRING-001 | P1 | Spring Data repository interfaces are beans | On petclinic, `OwnerRepository`, `PetTypeRepository` and `VetRepository` produced "No matching bean candidate" false errors | `SpringModelBuilder` skipped every interface, including interfaces extending `org.springframework.data.repository.Repository` | Recognize project interfaces extending Spring Data repository base interfaces (transitively) as repository proxy beans. `SpringModelTests.testSpringDataRepositoryInterfaceIsABeanAndResolvesInjection`, `SpringPetclinicTests` (opt-in `SPRING_PETCLINIC_MODEL`) | Verified (red on petclinic, green after). Fixed |

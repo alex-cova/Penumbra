@@ -23,7 +23,8 @@ Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have no
 | 17 | Navigation and usages | Done. Find Usages streams partial results; Usages panel groups by kind (read/write/call/implementation); Go to Implementation includes lambdas, method references and library implementations with attached sources |
 | 18 | Search Everywhere and recent files | Done. Read-only `paletteRows` probe action and `search-everywhere` scenario pass: class order, exact symbol first, fuzzy file match, and Recent Files putting the active file first and selecting the previous one (0 failures) |
 | 19 | Missing refactorings (pull up, push down, extract superclass, move members, rename package) | Done. All five are wired through the provider, editor actions and Java Refactor menu; behavior tests compile and run before/after, unsafe moves refuse; preview and undo use the existing preview sheet and refactoring transaction |
-| 20–25 | Debugging/Gradle/tests, Spring, other tools, editor/perf/memory, macOS/accessibility/security, journeys/report | Not started |
+| 21 | Spring Boot | Done. Petclinic opt-in test navigates beans, endpoints and properties; Spring Data repository interfaces are recognized as beans (false "No matching bean" errors removed). Spring suites: 106 tests pass |
+| 20, 22–25 | Debugging/Gradle/tests, Git/database/ACP/LSP, editor/perf/memory, macOS/accessibility/security, journeys/report | In progress / see notes |
 
 ## Notes for the next person
 

@@ -19,7 +19,7 @@ A score marked "provisional" rests on the suite or the earlier audit only.
 | E | Refactoring | 3 | Run | Pull up, push down, extract superclass, move members and rename package added with behavior tests and conservative refusals; Rename and Change Signature still refuse some cases IntelliJ rewrites |
 | F | Inspections and quick fixes | 3, provisional | Suite, earlier audit | Warnings never compared with IntelliJ (Task 14) |
 | G | Debugging | 3, provisional | Suite, earlier audit | Not re-run (Task 20) |
-| H | Spring Boot | 2, provisional | Suite | No behavioral run on a Spring project (Task 21) |
+| H | Spring Boot | 3 | Run | Petclinic beans, endpoints and properties checked (`SpringPetclinicTests`); Spring Data repository proxies recognized. Configuration metadata coverage depends on jars on the classpath |
 | I | Gradle and build | 3, provisional | Suite, earlier audit | Very large logs not measured |
 | J | Git | 3, provisional | Suite, earlier audit | Shelve missing |
 | K | Database | 3, provisional | Suite | Live servers not run |

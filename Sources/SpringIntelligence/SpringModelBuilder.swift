@@ -319,6 +319,21 @@ struct SpringModelBuilder {
         return result
     }
 
+    /// Whether a project interface extends a Spring Data repository interface, directly or
+    /// through other project interfaces, and is therefore a repository proxy bean.
+    private func isSpringDataRepositoryInterface(_ type: JavaAnnotatedType, ctx: Context, visiting: Set<String> = []) -> Bool {
+        var visiting = visiting
+        guard type.kind == .interfaceKind, visiting.insert(type.qualifiedName).inserted else { return false }
+        for ref in type.interfaces {
+            let resolved = resolve(ref, ctx, enclosing: type.qualifiedName)
+            guard resolved.isResolved else { continue }
+            if SpringAnnotationRegistry.springDataRepositoryInterfaces.contains(resolved.name) { return true }
+            if let entry = typeIndex[resolved.name],
+               isSpringDataRepositoryInterface(entry.type, ctx: entry.ctx, visiting: visiting) { return true }
+        }
+        return false
+    }
+
     /// The first annotation on `annotations` that yields stereotypes, with them.
     private mutating func stereotypeAnnotation(
         _ annotations: [JavaAnnotationUse], _ ctx: Context
@@ -413,15 +428,22 @@ struct SpringModelBuilder {
                     }
                     if q == SpringAnnotationRegistry.importResource { opaqueRegistration = true }
                 }
+                let repositoryInterface = isSpringDataRepositoryInterface(type, ctx: ctx)
                 var stereotype = stereotypeAnnotation(type.annotations, ctx)
                 if stereotype == nil, scope.imports(type.qualifiedName), type.kind == .classKind {
                     // `@Import(Plain.class)` registers a class that carries no stereotype at all.
                     stereotype = (JavaAnnotationUse(name: "Import", arguments: [:], byteRange: 0..<0),
                                   SpringAnnotationRegistry.importAnnotation, [.component])
                 }
+                if repositoryInterface, stereotype == nil {
+                    // Spring Data scans repository interfaces and registers a proxy bean for each.
+                    stereotype = (JavaAnnotationUse(name: "Repository", arguments: [:], byteRange: 0..<0),
+                                  "org.springframework.stereotype.Repository", [.repository, .component])
+                }
                 guard let (sa, saName, kinds) = stereotype,
-                      type.kind != .annotationKind, type.kind != .interfaceKind,
-                      !type.modifiers.contains(.abstractFlag) else {
+                      type.kind != .annotationKind,
+                      type.kind != .interfaceKind || repositoryInterface,
+                      !type.modifiers.contains(.abstractFlag) || repositoryInterface else {
                     continue
                 }
                 if kinds.contains(.configuration) || scope.imports(type.qualifiedName) {
