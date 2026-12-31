@@ -36,6 +36,56 @@ final class JavaAnalysisServerProcessorTests: XCTestCase {
         XCTAssertEqual(errors(report), [])
     }
 
+    func testAProcessorReadingAMissingOutputResourceDoesNotSeeAnEmptyFile() async throws {
+        let client = try XCTUnwrap(client)
+        let source = write("probesrc/x/ResourceProbe.java", """
+        package x;
+        import java.util.Set;
+        import javax.annotation.processing.*;
+        import javax.lang.model.SourceVersion;
+        import javax.lang.model.element.TypeElement;
+        @SupportedAnnotationTypes("*")
+        public class ResourceProbe extends AbstractProcessor {
+            private boolean done;
+            @Override public SourceVersion getSupportedSourceVersion() { return SourceVersion.latestSupported(); }
+            @Override public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
+                if (done) return false;
+                done = true;
+                try {
+                    var file = processingEnv.getFiler().getResource(
+                            javax.tools.StandardLocation.CLASS_OUTPUT, "", "META-INF/missing.json");
+                    try (var stream = file.openInputStream()) {
+                        throw new IllegalStateException("a missing output resource opened as an empty file");
+                    }
+                } catch (java.io.IOException expected) {}
+                try (var writer = processingEnv.getFiler().createSourceFile("gen.Made").openWriter()) {
+                    writer.write("package gen; public class Made { public static int value() { return 1; } }");
+                } catch (java.io.IOException failure) {
+                    throw new java.io.UncheckedIOException(failure);
+                }
+                return false;
+            }
+        }
+        """)
+        let out = work.appendingPathComponent("resource-processor")
+        _ = write("resource-processor/META-INF/services/javax.annotation.processing.Processor", "x.ResourceProbe\n")
+        let javac = Process()
+        javac.executableURL = try XCTUnwrap(environment?.jdk.javac)
+        javac.arguments = ["-proc:none", "-d", out.path, source.path]
+        try javac.run()
+        javac.waitUntilExit()
+        XCTAssertEqual(javac.terminationStatus, 0)
+        try await client.configure(JavaAnalysisServerModule(moduleId: "resource", sourcepath: [], processorPath: [out]))
+
+        let report = try await client.checkReport(
+            moduleId: "resource", file: write("UseResource.java", ""),
+            text: "public class UseResource { int v = gen.Made.value(); }\n"
+        )
+
+        XCTAssertTrue(report.analyzed)
+        XCTAssertEqual(errors(report), [])
+    }
+
     func testABufferThatDoesNotParseDoesNotHideTheFileBeingChecked() async throws {
         let client = try XCTUnwrap(client)
         try await client.configure(JavaAnalysisServerModule(moduleId: "plain", sourcepath: []))
@@ -92,6 +142,42 @@ final class JavaAnalysisServerProcessorTests: XCTestCase {
         XCTAssertEqual(errors(report), [])
     }
 
+    func testLombokSupertypeLoadedFromTheSourcepathGetsProcessed() async throws {
+        guard let lombok = ProcessInfo.processInfo.environment["PENUMBRA_LOMBOK_JAR"],
+              FileManager.default.fileExists(atPath: lombok) else {
+            throw XCTSkip("set PENUMBRA_LOMBOK_JAR to a Lombok jar")
+        }
+        let client = try XCTUnwrap(client)
+        let jar = URL(fileURLWithPath: lombok)
+        let sources = work.appendingPathComponent("src2")
+        _ = write("src2/p/Base.java", """
+        package p;
+        import lombok.Data;
+        @Data
+        public class Base {
+            private String baseName;
+        }
+        """)
+        _ = write("src2/p/Child.java", """
+        package p;
+        import lombok.Data;
+        @Data
+        public class Child extends Base {
+            private String childName;
+        }
+        """)
+        try await client.configure(JavaAnalysisServerModule(
+            moduleId: "lombok-super", classpath: [jar], sourcepath: [sources], processorPath: [jar]
+        ))
+        let report = try await client.checkReport(
+            moduleId: "lombok-super", file: sources.appendingPathComponent("p/User.java"),
+            text: "package p;\npublic class User { String f() { return new Child().getBaseName() + new Child().getChildName(); } }\n"
+        )
+        XCTAssertTrue(report.analyzed)
+        XCTAssertEqual(errors(report), [])
+    }
+
+    // MARK: - Helpers
     // MARK: - Helpers
 
     private func errors(_ report: JavaAnalysisCheck) -> [String] {

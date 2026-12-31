@@ -248,7 +248,8 @@ public final class JavaAnalysisServer {
     }
 
     private static final class MemoryFile extends SimpleJavaFileObject {
-        private byte[] content = new byte[0];
+        /** Null until something writes the file: an untouched output resource does not exist. */
+        private byte[] content;
 
         MemoryFile(URI uri, Kind kind) {
             super(uri, kind);
@@ -271,17 +272,19 @@ public final class JavaAnalysisServer {
         }
 
         @Override
-        public InputStream openInputStream() {
+        public InputStream openInputStream() throws IOException {
+            if (content == null) throw new java.io.FileNotFoundException(uri.toString());
             return new ByteArrayInputStream(content);
         }
 
         @Override
-        public Reader openReader(boolean ignoreEncodingErrors) {
+        public Reader openReader(boolean ignoreEncodingErrors) throws IOException {
             return new InputStreamReader(openInputStream(), StandardCharsets.UTF_8);
         }
 
         @Override
-        public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+        public CharSequence getCharContent(boolean ignoreEncodingErrors) throws IOException {
+            if (content == null) throw new java.io.FileNotFoundException(uri.toString());
             return new String(content, StandardCharsets.UTF_8);
         }
     }
@@ -437,7 +440,7 @@ public final class JavaAnalysisServer {
                 }
             });
             javac.call();
-            List<MemorySource> missing = ++round < 4
+            List<MemorySource> missing = ++round < 8
                     ? lombokSources(module, diagnostics.getDiagnostics(), included) : List.of();
             if (missing.isEmpty()) break;
             units.addAll(missing);
@@ -465,17 +468,20 @@ public final class JavaAnalysisServer {
         List<MemorySource> result = new ArrayList<>();
         if (module.processorPath.isEmpty()) return result;
         for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
+            if (diagnostic.getKind() != Diagnostic.Kind.ERROR) continue;
             String code = String.valueOf(diagnostic.getCode());
-            if (diagnostic.getKind() != Diagnostic.Kind.ERROR
-                    || !(code.startsWith("compiler.err.cant.resolve")
-                            || code.startsWith("compiler.err.cant.apply")
-                            || code.startsWith("compiler.err.non-static.cant.be.ref"))) {
-                continue;
+            // A diagnostic can point at a Lombok class loaded from the sourcepath (its generated
+            // members are missing): compile that file explicitly so Lombok runs on it.
+            JavaFileObject diagnosticSource = diagnostic.getSource();
+            if (diagnosticSource instanceof MemorySource memory && memory.path != null) {
+                addLombokSupertypeChain(module, memory.path, included, result);
+            } else if (diagnosticSource != null && "file".equals(diagnosticSource.toUri().getScheme())) {
+                addLombokSupertypeChain(module, Path.of(diagnosticSource.toUri()), included, result);
             }
             Matcher named = NAMED_CLASS.matcher(diagnostic.getMessage(Locale.ENGLISH));
             while (named.find()) {
                 Path source = sourceOf(module.sourcepath, named.group(1));
-                addLombokSource(source, included, result);
+                addLombokSupertypeChain(module, source, included, result);
             }
             if (code.startsWith("compiler.err.non-static.cant.be.ref")) {
                 // "non-static method shout(...) cannot be referenced from a static context" does not name
@@ -485,8 +491,60 @@ public final class JavaAnalysisServer {
                     if (source != null && addLombokSource(source, included, result)) break;
                 }
             }
+            // An abstract method missing on a subclass of a Lombok class lives on the superclass:
+            // javac loads that superclass from the sourcepath, where Lombok never generated it.
         }
         return result;
+    }
+
+    /**
+     * Adds the Lombok-annotated superclass chain of a source file: a subclass's generated members
+     * that override or complete the superclass's need the superclass's Lombok members too.
+     */
+    private static void addLombokSupertypeChain(
+            Module module, Path source, Set<Path> included, List<MemorySource> result) {
+        Path current = source;
+        Set<String> walked = new HashSet<>();
+        while (current != null && walked.add(current.toString())) {
+            addLombokSource(current, included, result);
+            Path parent = superclassSource(module, current);
+            current = parent;
+        }
+    }
+
+    /** The sourcepath source of `source`'s `extends` superclass, resolved through its own imports. */
+    private static Path superclassSource(Module module, Path source) {
+        String text;
+        try {
+            text = Files.readString(source, StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            return null;
+        }
+        Matcher packageMatcher = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;").matcher(text);
+        String packageName = packageMatcher.find() ? packageMatcher.group(1) : "";
+        Matcher imports = Pattern.compile("(?m)^\\s*import\\s+(?:static\\s+)?([\\w.]+)\\s*;").matcher(text);
+        Map<String, String> bySimpleName = new HashMap<>();
+        while (imports.find()) {
+            String qualified = imports.group(1);
+            if (qualified.endsWith(".*")) continue;
+            int dot = qualified.lastIndexOf('.');
+            bySimpleName.put(qualified.substring(dot + 1), qualified);
+        }
+        // Skip annotations, modifiers, type parameters and `implements` after the class name.
+        Matcher header = Pattern.compile(
+                "\\b(?:class|interface|record|enum)\\s+[A-Za-z_$][\\w$]*\\s*(?:<[^>]*>)?\\s+extends\\s+([A-Za-z_$][\\w.$]*)")
+                .matcher(text);
+        if (!header.find()) return null;
+        String name = header.group(1);
+        if (name.contains(".")) {
+            Path direct = sourceOf(module.sourcepath, name);
+            if (direct != null) return direct;
+        }
+        String qualified = bySimpleName.get(name);
+        if (qualified == null) qualified = packageName.isEmpty() ? name : packageName + "." + name;
+        Path found = sourceOf(module.sourcepath, qualified);
+        if (found == source) return null;
+        return found;
     }
 
     private static boolean addLombokSource(Path source, Set<Path> included, List<MemorySource> result) {
