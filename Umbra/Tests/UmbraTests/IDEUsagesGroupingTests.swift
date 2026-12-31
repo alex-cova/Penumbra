@@ -1,6 +1,6 @@
 import EditorIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 @MainActor
 final class IDEUsagesGroupingTests: XCTestCase {
@@ -22,7 +22,7 @@ final class IDEUsagesGroupingTests: XCTestCase {
             location("write", line: 1, url: a),
             location("read", line: 2, url: a),
             location("write", line: 3, url: a),
-            location("call", line: 4, url: b),
+            location("call", line: 4, url: b)
         ])
         XCTAssertEqual(store.files.map(\.url.lastPathComponent), ["A.java", "B.java"])
         XCTAssertEqual(store.files[0].groups.map(\.kindLabel), ["write", "read"])

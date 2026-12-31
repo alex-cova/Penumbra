@@ -115,7 +115,7 @@ enum JavaRenamePackage {
         for stub in await index.projectClassStubs() {
             if case .source(let fileURL, _) = stub.origin { referenceURLs.insert(fileURL.standardizedFileURL) }
         }
-        let movedTexts = Dictionary(moved.map { ($0.url, ($0.text, $0.tree)) }, uniquingKeysWith: { first, _ in first })
+        let movedTexts = Dictionary(moved.map { ($0.url, ($0.text, $0.tree)) }) { first, _ in first }
         for file in referenceURLs.sorted(by: { $0.path < $1.path }) {
             let text: String
             var fileTree: JavaSyntaxTree?

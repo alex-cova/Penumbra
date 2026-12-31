@@ -1,6 +1,6 @@
 import EditorIntelligence
-import XCTest
 @testable import JavaIntelligence
+import XCTest
 
 final class JavaPullUpTests: XCTestCase {
     private var fixture: JavaReferenceFixture!
@@ -23,8 +23,8 @@ final class JavaPullUpTests: XCTestCase {
         let source = try XCTUnwrap(fixture.sources[file])
         let plan = await JavaPullUp.plan(
             source: source, caretOffset: try XCTUnwrap(markers[file]), url: fixture.url(file),
-            index: environment.index, isReadOnly: { _ in false }
-        )
+            index: environment.index
+        ) { _ in false }
         return (plan, environment)
     }
 
@@ -107,8 +107,8 @@ final class JavaPullUpTests: XCTestCase {
             let source = marked.replacingOccurrences(of: "€", with: "")
             let environment = try await fixture.build()
             let plan = await JavaPullUp.plan(
-                source: source, caretOffset: offset, url: child, index: environment.index, isReadOnly: { _ in false }
-            )
+                source: source, caretOffset: offset, url: child, index: environment.index
+            ) { _ in false }
             XCTAssertNotNil(plan.blockingError, "\(label) should be refused: \(plan.entries.map(\.description))")
         }
     }

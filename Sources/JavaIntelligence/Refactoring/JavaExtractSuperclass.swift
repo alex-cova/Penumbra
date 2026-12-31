@@ -81,7 +81,6 @@ enum JavaExtractSuperclass {
 
         let members = movableMembers(of: type)
         if members.isEmpty { return blocked("There are no non-private instance members to move.") }
-        let movedNames = Set(members.flatMap(\.names))
         let movedNodeRanges = Set(members.map { $0.node.byteRange })
         let body = type.node.child(byFieldName: "body")
         let remainingNames = Set((body?.namedChildren ?? []).filter {

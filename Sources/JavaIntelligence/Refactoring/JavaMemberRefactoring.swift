@@ -136,7 +136,7 @@ enum JavaMemberRefactoring {
             }
         }
         let lineStartOffset = lineStart(before: start, in: bytes)
-        let ownLine = bytes[lineStartOffset..<start].allSatisfy({ $0 == 32 || $0 == 9 })
+        let ownLine = bytes[lineStartOffset..<start].allSatisfy { $0 == 32 || $0 == 9 }
         let oldIndent = ownLine ? String(decoding: bytes[lineStartOffset..<start], as: UTF8.self) : ""
         var end = member.endByte
         if ownLine {
@@ -158,8 +158,7 @@ enum JavaMemberRefactoring {
         guard start <= end, end <= bytes.count else { return false }
         var newlines = 0
         for byte in bytes[start..<end] {
-            if byte == 10 { newlines += 1 }
-            else if byte != 32 && byte != 9 && byte != 13 { return false }
+            if byte == 10 { newlines += 1 } else if byte != 32 && byte != 9 && byte != 13 { return false }
         }
         return newlines <= 1
     }
@@ -415,7 +414,7 @@ enum JavaMemberRefactoring {
     }
 
     static func packageDeclarationRange(in tree: JavaSyntaxTree) -> Range<Int>? {
-        tree.rootNode.namedChildren.first(where: { $0.type == "package_declaration" })?.byteRange
+        tree.rootNode.namedChildren.first { $0.type == "package_declaration" }?.byteRange
     }
 
     static func resolveTypeName(_ type: JavaTypeRef, context: JavaResolutionContext, index: JavaIndex) async -> String? {

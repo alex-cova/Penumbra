@@ -1,7 +1,7 @@
 import EditorIntelligence
 import JavaIntelligence
-import XCTest
 @testable import SpringIntelligence
+import XCTest
 
 /// Opt-in real-project check on spring-petclinic: set `SPRING_PETCLINIC_MODEL` to its saved
 /// Gradle model JSON (and optionally `SPRING_PETCLINIC_PROJECT` to the project folder).

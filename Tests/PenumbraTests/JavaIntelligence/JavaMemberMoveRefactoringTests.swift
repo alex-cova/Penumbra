@@ -1,6 +1,6 @@
 import EditorIntelligence
-import XCTest
 @testable import JavaIntelligence
+import XCTest
 
 final class JavaMemberMoveRefactoringTests: XCTestCase {
     private var fixture: JavaReferenceFixture!
@@ -81,8 +81,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, caret, url) = try context("p/Base.java", environment: environment)
         let plan = await JavaPushDown.plan(
             source: source, caretOffset: caret, url: url, index: environment.index,
-            environment: environment, roots: [fixture.root], isReadOnly: { _ in false }
-        )
+            environment: environment, roots: [fixture.root]
+        ) { _ in false }
         XCTAssertNil(plan.blockingError, plan.blockingError ?? "")
         let changed = try assertBehaviorPreserved(plan, fixture: fixture)
         let base = try XCTUnwrap(changed["p/Base.java"])
@@ -110,8 +110,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, caret, url) = try context("p/Base.java", environment: environment)
         let plan = await JavaPushDown.plan(
             source: source, caretOffset: caret, url: url, index: environment.index,
-            environment: environment, roots: [fixture.root], isReadOnly: { _ in false }
-        )
+            environment: environment, roots: [fixture.root]
+        ) { _ in false }
         XCTAssertNotNil(plan.blockingError)
         XCTAssertTrue(plan.blockingError?.contains("outside") == true, plan.blockingError ?? "")
     }
@@ -137,8 +137,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, caret, url) = try context("p/A.java", environment: environment)
         let plan = await JavaMoveMembers.plan(
             source: source, caretOffset: caret, url: url, targetName: "B", index: environment.index,
-            environment: environment, isReadOnly: { _ in false }
-        )
+            environment: environment
+        ) { _ in false }
         XCTAssertNil(plan.blockingError, plan.blockingError ?? "")
         let changed = try apply(plan)
         let a = try XCTUnwrap(changed["p/A.java"])
@@ -162,8 +162,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, caret, url) = try context("p/A.java", environment: environment)
         let plan = await JavaMoveMembers.plan(
             source: source, caretOffset: caret, url: url, targetName: "B", index: environment.index,
-            environment: environment, isReadOnly: { _ in false }
-        )
+            environment: environment
+        ) { _ in false }
         XCTAssertNotNil(plan.blockingError)
     }
 
@@ -191,8 +191,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, caret, url) = try context("p/Sub.java", environment: environment)
         let plan = await JavaExtractSuperclass.plan(
             source: source, caretOffset: caret, url: url, request: .init(superName: "Base"),
-            index: environment.index, isReadOnly: { _ in false }
-        )
+            index: environment.index
+        ) { _ in false }
         XCTAssertNil(plan.blockingError, plan.blockingError ?? "")
         let created = try XCTUnwrap(plan.fileCreations.first)
         XCTAssertTrue(created.url.path.hasSuffix("/p/Base.java"), created.url.path)
@@ -219,8 +219,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, caret, url) = try context("p/Sub.java", environment: environment)
         let plan = await JavaExtractSuperclass.plan(
             source: source, caretOffset: caret, url: url, request: .init(superName: "Base"),
-            index: environment.index, isReadOnly: { _ in false }
-        )
+            index: environment.index
+        ) { _ in false }
         XCTAssertNotNil(plan.blockingError)
     }
 
@@ -245,8 +245,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, _, url) = try context("p/Util.java", environment: environment)
         let plan = await JavaRenamePackage.plan(
             source: source, url: url, targetPackage: "acme.core", index: environment.index,
-            environment: environment, isReadOnly: { _ in false }
-        )
+            environment: environment
+        ) { _ in false }
         XCTAssertNil(plan.blockingError, plan.blockingError ?? "")
         XCTAssertEqual(plan.fileRenames.map { $0.from.lastPathComponent }.sorted(), ["Extra.java", "Util.java"])
         let changed = try apply(plan)
@@ -271,8 +271,8 @@ final class JavaMemberMoveRefactoringTests: XCTestCase {
         let (source, _, url) = try context("p/Util.java", environment: environment)
         let plan = await JavaRenamePackage.plan(
             source: source, url: url, targetPackage: "q", index: environment.index,
-            environment: environment, isReadOnly: { _ in false }
-        )
+            environment: environment
+        ) { _ in false }
         XCTAssertNotNil(plan.blockingError)
     }
 
