@@ -12,21 +12,21 @@ A score marked "provisional" rests on the suite or the earlier audit only.
 
 | | Area | Score | Evidence | Main limits |
 |---|---|---|---|---|
-| A | Editor | 3, provisional | Suite, earlier audit | Multi-caret, very long lines and memory not re-measured (Task 23) |
+| A | Editor | 3 | Run, suite | 1 MiB lines and 1,000 carets measured in Release (PERFORMANCE_AFTER.md); Java eager parse of a single 1 MiB line stays unready |
 | B | Java semantics and diagnostics | 2 | Run | Known false errors (DIAG-004 to DIAG-008); Lombok gaps in the native checker |
-| C | Completion | 3 | Run, suite | Declaration keywords, annotation values, case lists and compiling override stubs fixed; top-1/top-5 against IntelliJ not measured (Task 16) |
+| C | Completion | 3 | Run, suite | Declaration keywords, annotation values, case lists and compiling override stubs fixed; parameter info shows up to six overloads; IntelliJ top-5 manual check remains (Task 16) |
 | D | Navigation and search | 3 | Run | Streaming Find Usages, kind grouping, lambdas/method refs/library implementations and Search Everywhere/Recent Files probe fixed; top ranks measured in the probe |
 | E | Refactoring | 3 | Run | Pull up, push down, extract superclass, move members and rename package added with behavior tests and conservative refusals; Rename and Change Signature still refuse some cases IntelliJ rewrites |
-| F | Inspections and quick fixes | 3, provisional | Suite, earlier audit | Warnings never compared with IntelliJ (Task 14) |
+| F | Inspections and quick fixes | 3, provisional | Suite, sweep | Sweeps report zero compile errors on all test projects; warning comparison with IntelliJ Inspect Code is blocked on the user closing IntelliJ (Task 14) |
 | G | Debugging | 3, provisional | Suite, earlier audit | Not re-run (Task 20) |
 | H | Spring Boot | 3 | Run | Petclinic beans, endpoints and properties checked (`SpringPetclinicTests`); Spring Data repository proxies recognized. Configuration metadata coverage depends on jars on the classpath |
 | I | Gradle and build | 3, provisional | Suite, earlier audit | Very large logs not measured |
 | J | Git | 3, provisional | Suite, earlier audit | Shelve missing |
 | K | Database | 3, provisional | Suite | Live servers not run |
-| L | AI agents (ACP) | 3, provisional | Suite | Live agents not run |
-| M | Language servers | 2, provisional | Suite | Live servers not run |
+| L | AI agents (ACP) | 3 | Suite, run | ACP local fixture suites pass (99 ACP/LSP/Git workspace tests); live paid agents not run |
+| M | Language servers | 2 | Suite, run | LSP suites 91 pass (1 live skipped); live external servers not run |
 | N | macOS experience | 3, provisional | Suite | 53 window-server UI tests are opt-in and not run |
-| O | Reliability and security | 3 | Run, suite | None open at P0 or P1 |
+| O | Reliability and security | 3 | Run, suite | Deep-tree, trust-boundary and accessibility/keyboard suites pass; halo 0 false errors; VoiceOver manual session with the user remains |
 
 ## Per-area notes
 
