@@ -785,6 +785,21 @@ public final class EditorIntelligenceController {
                         parameters: ["targetPackage": package ?? ""]
                     )
                 }
+            } else if descriptor.parameterKeys == ["targetClass"] {
+                guard let prompt = self.onRequestRefactoringName else {
+                    self.showTransientHint("Refactoring isn't set up in this app")
+                    return
+                }
+                let suggested = descriptor.suggestedParameters["targetClass"] ?? ""
+                prompt(descriptor.title, suggested, { name in
+                    name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Enter a target class." : nil
+                }) { [weak self] target in
+                    guard let self else { return }
+                    self.planRefactoring(
+                        provider: refactoringProvider, context: context, id: id,
+                        parameters: ["targetClass": target ?? ""]
+                    )
+                }
             } else if !descriptor.parameterKeys.isEmpty {
                 guard let prompt = self.onRequestRefactoringParameters else {
                     self.showTransientHint("Refactoring isn't set up in this app")
@@ -1251,6 +1266,16 @@ public final class EditorIntelligenceController {
             return performRefactoring(.extractInterface)
         case .safeDelete:
             return performRefactoring(.safeDelete)
+        case .pullUp:
+            return performRefactoring(.pullUp)
+        case .pushDown:
+            return performRefactoring(.pushDown)
+        case .moveMembers:
+            return performRefactoring(.moveMembers)
+        case .extractSuperclass:
+            return performRefactoring(.extractSuperclass)
+        case .renamePackage:
+            return performRefactoring(.renamePackage)
         case .findInFiles:
             guard let onRequestProjectSearch else {
                 return false

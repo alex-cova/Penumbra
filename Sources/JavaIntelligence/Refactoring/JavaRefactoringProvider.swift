@@ -157,6 +157,33 @@ public actor JavaRefactoringProvider: RefactoringProviding {
         ) {
             descriptors.append(RefactoringDescriptor(id: .safeDelete, title: "Safe Delete", requiresSelection: false))
         }
+        if await JavaPullUp.isAvailable(source: source, caretOffset: context.cursor.position.utf16Offset, url: url, index: index) {
+            descriptors.append(RefactoringDescriptor(id: .pullUp, title: "Pull Up…", requiresSelection: false))
+        }
+        if await JavaPushDown.isAvailable(source: source, caretOffset: context.cursor.position.utf16Offset, url: url, index: index) {
+            descriptors.append(RefactoringDescriptor(id: .pushDown, title: "Push Down…", requiresSelection: false))
+        }
+        if JavaMoveMembers.isAvailable(source: source, caretOffset: context.cursor.position.utf16Offset, url: url) {
+            descriptors.append(RefactoringDescriptor(
+                id: .moveMembers, title: "Move Members…", requiresSelection: false,
+                parameterKeys: ["targetClass"], suggestedParameters: ["targetClass": ""]
+            ))
+        }
+        if let extract = await JavaExtractSuperclass.options(
+            source: source, caretOffset: context.cursor.position.utf16Offset, url: url, index: index
+        ) {
+            descriptors.append(RefactoringDescriptor(
+                id: .extractSuperclass, title: "Extract Superclass…", requiresSelection: false,
+                parameterKeys: ["name"], suggestedParameters: ["name": "Abstract\(extract.className)"]
+            ))
+        }
+        if JavaRenamePackage.isAvailable(source: source) {
+            descriptors.append(RefactoringDescriptor(
+                id: .renamePackage, title: "Rename Package…", requiresSelection: false,
+                parameterKeys: ["targetPackage"],
+                suggestedParameters: ["targetPackage": JavaRenamePackage.packageName(of: source) ?? context.document.url?.lastPathComponent ?? ""]
+            ))
+        }
         return descriptors
     }
 
@@ -251,6 +278,34 @@ public actor JavaRefactoringProvider: RefactoringProviding {
                 source: source, caretOffset: context.cursor.position.utf16Offset, url: url,
                 index: index, candidates: candidates, roots: roots,
                 environment: makeEnvironment(for: context), isReadOnly: readOnlyChecker
+            )
+        case .pullUp:
+            return await JavaPullUp.plan(
+                source: source, caretOffset: context.cursor.position.utf16Offset, url: url,
+                index: index, isReadOnly: readOnlyChecker
+            )
+        case .pushDown:
+            return await JavaPushDown.plan(
+                source: source, caretOffset: context.cursor.position.utf16Offset, url: url,
+                index: index, environment: makeEnvironment(for: context), roots: roots,
+                isReadOnly: readOnlyChecker
+            )
+        case .moveMembers:
+            return await JavaMoveMembers.plan(
+                source: source, caretOffset: context.cursor.position.utf16Offset, url: url,
+                targetName: parameters["targetClass"] ?? "", index: index,
+                environment: makeEnvironment(for: context), isReadOnly: readOnlyChecker
+            )
+        case .extractSuperclass:
+            return await JavaExtractSuperclass.plan(
+                source: source, caretOffset: context.cursor.position.utf16Offset, url: url,
+                request: .init(superName: parameters["name"] ?? ""), index: index,
+                isReadOnly: readOnlyChecker
+            )
+        case .renamePackage:
+            return await JavaRenamePackage.plan(
+                source: source, url: url, targetPackage: parameters["targetPackage"] ?? "",
+                index: index, environment: makeEnvironment(for: context), isReadOnly: readOnlyChecker
             )
         default:
             return WorkspaceEditPlan(blockingError: "That refactoring is not supported.", title: "Refactoring")

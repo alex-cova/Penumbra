@@ -303,7 +303,12 @@ private struct IDEJavaRefactorItems: View {
         Button("Encapsulate Field", action: { workspace?.refactorings.perform(.encapsulateField) })
             .menuShortcut(.encapsulateField, in: preset)
         Divider()
+        Button("Pull Up…", action: { workspace?.refactorings.perform(.pullUp) })
+        Button("Push Down…", action: { workspace?.refactorings.perform(.pushDown) })
+        Button("Move Members…", action: { workspace?.refactorings.perform(.moveMembers) })
+        Button("Extract Superclass…", action: { workspace?.refactorings.perform(.extractSuperclass) })
         Button("Move Class…", action: { workspace?.refactorings.perform(.moveClass) })
+        Button("Rename Package…", action: { workspace?.refactorings.perform(.renamePackage) })
         Button("Safe Delete", action: { workspace?.refactorings.perform(.safeDelete) })
     }
 }

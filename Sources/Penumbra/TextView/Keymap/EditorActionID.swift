@@ -248,6 +248,16 @@ public extension EditorActionID {
     static let extractInterface = EditorActionID("extractInterface")
     /// Deletes the symbol at the caret when it has no usages.
     static let safeDelete = EditorActionID("safeDelete")
+    /// Moves a method or field from a class to its superclass.
+    static let pullUp = EditorActionID("pullUp")
+    /// Moves a method or field from an abstract class into its direct subclasses.
+    static let pushDown = EditorActionID("pushDown")
+    /// Moves a method or field to another class.
+    static let moveMembers = EditorActionID("moveMembers")
+    /// Extracts the non-private instance members of a class into a new superclass.
+    static let extractSuperclass = EditorActionID("extractSuperclass")
+    /// Renames the file's package and its subpackages.
+    static let renamePackage = EditorActionID("renamePackage")
     /// Completions of the expected type. Bound to Control-Shift-Space.
     static let triggerSmartCompletion = EditorActionID("triggerSmartCompletion")
 
@@ -361,6 +371,11 @@ public extension EditorActionID {
         .moveClass: "Move Class…",
         .extractInterface: "Extract Interface…",
         .safeDelete: "Safe Delete",
+        .pullUp: "Pull Up…",
+        .pushDown: "Push Down…",
+        .moveMembers: "Move Members…",
+        .extractSuperclass: "Extract Superclass…",
+        .renamePackage: "Rename Package…",
         .typeHierarchy: "Type Hierarchy",
         .methodHierarchy: "Method Hierarchy",
         .callHierarchy: "Call Hierarchy",
