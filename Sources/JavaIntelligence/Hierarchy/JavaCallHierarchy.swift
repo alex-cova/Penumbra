@@ -44,11 +44,25 @@ public actor JavaCallHierarchyProvider {
     private var jdkHome: URL?
     private var referenceGraph: JavaReferenceGraph?
     private var openBuffer: (@Sendable (URL) async -> String?)?
+    private var nameIndex: JavaNameIndex?
+    private var roleIndex: JavaRoleIndex?
 
-    public init(index: JavaIndex, indexPaths: JavaIndexPaths, findUsages: JavaFindUsagesProvider) {
+    public init(
+        index: JavaIndex, indexPaths: JavaIndexPaths, findUsages: JavaFindUsagesProvider,
+        nameIndex: JavaNameIndex? = nil, roleIndex: JavaRoleIndex? = nil
+    ) {
         self.index = index
         self.indexPaths = indexPaths
         self.findUsages = findUsages
+        self.nameIndex = nameIndex
+        self.roleIndex = roleIndex
+    }
+
+    /// The identifier and role indexes the window maintains, so callers are found from their
+    /// postings instead of scanning every project source file.
+    public func setIndexes(nameIndex: JavaNameIndex?, roleIndex: JavaRoleIndex?) {
+        self.nameIndex = nameIndex
+        self.roleIndex = roleIndex
     }
 
     public func setProjectRoots(_ roots: [URL]) {
@@ -107,7 +121,7 @@ public actor JavaCallHierarchyProvider {
         var seen = Set<String>()
         let searchRoots = roots.isEmpty ? (file.map { [$0] } ?? []) : roots
         let scan = JavaTextScanCandidateSource(textProvider: openBuffer, extraFiles: file.map { [$0] } ?? [])
-        let candidates = JavaIndexedOrScanningCandidates(nameIndex: nil, scan: scan)
+        let candidates = JavaIndexedOrScanningCandidates(nameIndex: nameIndex, roleIndex: roleIndex, scan: scan)
         for target in targets {
             let usages = await JavaUsageSearch.collect(
                 target, candidates: candidates, roots: searchRoots, environment: environment, includeDeclarations: false

@@ -257,4 +257,57 @@ final class JavaFindUsagesProviderTests: XCTestCase {
         XCTAssertEqual(lines.count, 1)
         XCTAssertTrue(lines[0].hasPrefix("App.java"))
     }
+
+    // MARK: - Incremental results
+
+    private func context(_ provider: JavaFindUsagesProvider, _ fixture: JavaReferenceFixture) throws -> NavigationContext {
+        let caret = try XCTUnwrap(fixture.caretLocation)
+        let text = try XCTUnwrap(fixture.sources[caret.file])
+        let position = JavaNavigationText.position(utf16Offset: caret.utf16Offset, in: text)
+        let document = Document(
+            url: fixture.url(caret.file), displayName: caret.file, contentSnapshot: TextSnapshot(version: 0, text: text),
+            selection: Selection(range: TextRange(start: position, end: position)), cursor: Cursor(position: position),
+            viewport: Viewport(x: 0, y: 0, width: 10, height: 10), languageIdentifier: "java"
+        )
+        return NavigationContext(document: document, cursor: document.cursor, selection: document.selection, kind: .references)
+    }
+
+    func testStreamYieldsPartialUsagesBeforeTheFinalAnswer() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("Runner.java", "interface Runner { void €run(); }")
+        try fixture.add("A.java", {
+            var lines = "class A { void go(Runner r) {\n"
+            for _ in 0..<12 { lines += "    r.run();\n" }
+            return lines + "} }"
+        }())
+        let provider = try await makeProvider(fixture)
+        let navigation = try context(provider, fixture)
+        let optionalStream = await provider.stream(context: navigation)
+        let stream = try XCTUnwrap(optionalStream)
+        var counts: [Int] = []
+        for await result in stream {
+            counts.append(result.locations.count)
+        }
+        XCTAssertGreaterThanOrEqual(counts.count, 3, "expected intermediate updates, got \(counts)")
+        XCTAssertLessThan(try XCTUnwrap(counts.first), try XCTUnwrap(counts.last), "\(counts)")
+        XCTAssertEqual(counts, counts.sorted(), "counts only grow: \(counts)")
+        XCTAssertEqual(counts.last, 12)
+    }
+
+    func testStreamIsNilForOtherSymbolsAndFallsBackToProvide() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("A.java", "class A { void go() { int €n = 1; n++; System.out.println(n); } }")
+        let provider = try await makeProvider(fixture)
+        let navigation = try context(provider, fixture)
+        let optionalStream = await provider.stream(context: navigation)
+        let stream = try XCTUnwrap(optionalStream)
+        var last: NavigationResult?
+        for await result in stream { last = result }
+        let provided = await provider.provide(context: navigation)
+        XCTAssertEqual(last?.locations.count, provided?.locations.count)
+        XCTAssertEqual(last?.locations.count, 2)
+        let definition = NavigationContext(document: navigation.document, cursor: navigation.cursor, selection: navigation.selection, kind: .definition)
+        let definitionStream = await provider.stream(context: definition)
+        XCTAssertNil(definitionStream)
+    }
 }

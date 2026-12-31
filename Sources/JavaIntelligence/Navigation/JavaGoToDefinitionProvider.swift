@@ -143,7 +143,8 @@ public actor JavaGoToDefinitionProvider: NavigationProvider {
                     index: self.index,
                     jdkHome: home,
                     cacheRoot: cacheRoot,
-                    openBuffer: lookup
+                    openBuffer: lookup,
+                    decompile: gate
                 )
             }
             return await JavaGoToDefinition.resolve(

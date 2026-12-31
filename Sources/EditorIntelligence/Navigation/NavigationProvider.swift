@@ -13,9 +13,14 @@ public protocol NavigationProvider: Sendable {
     /// asks only the primary providers, so a name-matching fallback can never answer for a
     /// language that has a real resolver, even when that resolver finds nothing.
     func isPrimary(for context: NavigationContext) -> Bool
+
+    /// Incremental results for a search that finds places over time (Find Usages). `nil` for a
+    /// provider that only answers once; the engine falls back to ``provide(context:)``.
+    func stream(context: NavigationContext) async -> AsyncStream<NavigationResult>?
 }
 
 public extension NavigationProvider {
+    func stream(context: NavigationContext) async -> AsyncStream<NavigationResult>? { nil }
     func isPrimary(for context: NavigationContext) -> Bool {
         false
     }

@@ -241,6 +241,87 @@ final class JavaGoToImplementationTests: XCTestCase {
         XCTAssertNil(result)
     }
 
+    // MARK: - Lambdas, method references and library implementations
+
+    func testLambdasAndMethodReferencesImplementTheInterfaceMethod() async throws {
+        let fn = try write("Fn.java", "interface Fn { int €apply(int a); }")
+        let use = try write("Use.java", """
+        interface Other { int other(int a); }
+        class Use {
+            Fn lambda = x -> x + 1;
+            Fn reference = Math::abs;
+            Other unrelated = x -> x * 2;
+        }
+        """)
+        let hits = try await implementations("interface Fn { int €apply(int a); }", url: fn.url, indexing: [fn, use])
+        XCTAssertEqual(hits.map { $0.location.url?.lastPathComponent }, ["Use.java", "Use.java"])
+        XCTAssertEqual(hits.count, 2)
+        XCTAssertTrue(hits.first?.location.displayName.contains("lambda") == true, "\(hits.map(\.location.displayName))")
+        XCTAssertTrue(hits.last?.location.displayName.contains("Math::abs") == true, "\(hits.map(\.location.displayName))")
+    }
+
+    func testLambdasImplementingATypeAreListedWithItsClasses() async throws {
+        let fn = try write("Fn.java", "interface Fn { int apply(int a); }")
+        let impl = try write("Impl.java", "class Impl implements Fn { public int apply(int a) { return a; } }")
+        let use = try write("Use.java", "class Use { Fn lambda = x -> x; }")
+        let hits = try await implementations("class T { €Fn f; }", indexing: [fn, impl, use])
+        XCTAssertEqual(hits.compactMap { $0.location.url?.lastPathComponent }.sorted(), ["Impl.java", "Use.java"])
+        XCTAssertTrue(hits.contains { $0.location.displayName.contains("lambda") }, "\(hits.map(\.location.displayName))")
+    }
+
+    func testLibraryImplementationsAppearWithAttachedSources() async throws {
+        let jdk = scratch.appendingPathComponent("jdk", isDirectory: true)
+        let moduleDir = jdk.appendingPathComponent("java.base/java/util", isDirectory: true)
+        try FileManager.default.createDirectory(at: moduleDir, withIntermediateDirectories: true)
+        let interfaceSource = "package java.util;\npublic interface Greeter {\n    String greet();\n}\n"
+        let classSource = "package java.util;\npublic class GreeterImpl implements Greeter {\n    public String greet() { return \"hi\"; }\n}\n"
+        try interfaceSource.write(to: moduleDir.appendingPathComponent("Greeter.java"), atomically: true, encoding: .utf8)
+        try classSource.write(to: moduleDir.appendingPathComponent("GreeterImpl.java"), atomically: true, encoding: .utf8)
+        let srcZip = jdk.appendingPathComponent("lib/src.zip")
+        try FileManager.default.createDirectory(at: srcZip.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = jdk
+        zip.arguments = ["-qr", srcZip.path, "java.base"]
+        try zip.run()
+        zip.waitUntilExit()
+        XCTAssertEqual(zip.terminationStatus, 0)
+
+        func ref(_ name: String) -> JavaTypeRef { .classType(qualifiedName: name, arguments: [], outer: nil) }
+        let greeter = JavaClassStub(
+            binaryName: "java.util.Greeter", qualifiedName: "java.util.Greeter", simpleName: "Greeter",
+            packageName: "java.util", kind: .interfaceKind, modifiers: [.publicFlag, .abstractFlag],
+            methods: [JavaMethodStub(name: "greet", parameters: [], returnType: .classType(qualifiedName: "java.lang.String", arguments: [], outer: nil), modifiers: [.publicFlag, .abstractFlag])],
+            origin: .jdkModule("java.base")
+        )
+        let impl = JavaClassStub(
+            binaryName: "java.util.GreeterImpl", qualifiedName: "java.util.GreeterImpl", simpleName: "GreeterImpl",
+            packageName: "java.util", kind: .classKind, modifiers: [.publicFlag], interfaces: [ref("java.util.Greeter")],
+            methods: [JavaMethodStub(name: "greet", parameters: [], returnType: .classType(qualifiedName: "java.lang.String", arguments: [], outer: nil), modifiers: [.publicFlag])],
+            origin: .jdkModule("java.base")
+        )
+        let paths = JavaIndexPaths(root: scratch.appendingPathComponent("cache", isDirectory: true))
+        let libraryShard = scratch.appendingPathComponent("jdk.idx")
+        try FileManager.default.createDirectory(at: libraryShard.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JavaIndexShardWriter().write([greeter, impl], stamp: JavaStamp(size: 0, modificationDate: 0), to: libraryShard)
+        let index = JavaIndex()
+        await index.setSources([.init(precedence: 3, reader: try JavaIndexShardReader(url: libraryShard))])
+        let provider = JavaGoToDefinitionProvider(index: index, indexPaths: paths)
+        await provider.setJDKHome(jdk)
+        let result = await provide("import java.util.Greeter; class T { €Greeter g; }", url: scratch.appendingPathComponent("T.java"), provider: provider)
+        let locations: [Location]
+        switch result {
+        case .single(let location)?: locations = [location]
+        case .multiple(let all)?: locations = all
+        case nil: return XCTFail("expected the library implementation")
+        }
+        XCTAssertEqual(locations.map { $0.displayName }, ["GreeterImpl"])
+        let url = try XCTUnwrap(locations.first?.url)
+        XCTAssertTrue(JavaAttachedSources.isExtractedSource(url))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("class GreeterImpl"), text)
+    }
+
     // MARK: - Ordering
 
     func testResultsAreInFileOrderNoMatterHowTheIndexHoldsThem() async throws {

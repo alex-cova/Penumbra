@@ -2,12 +2,49 @@ import EditorIntelligence
 import Observation
 import SwiftUI
 
+/// One usage kind's rows inside a file: IntelliJ's Find Usages groups a file's results by usage
+/// type (calls, reads, writes, implementations, …) instead of one flat list.
+struct IDEUsageGroup: Identifiable, Equatable {
+    let kindLabel: String
+    let usages: [Location]
+
+    var id: String { kindLabel }
+
+    /// A heading for the group; read and write access name the access, not the verb.
+    var title: String {
+        switch kindLabel {
+        case "implementation": return "Implementations"
+        case "call": return "Calls"
+        case "method ref": return "Method references"
+        case "new": return "Constructor calls"
+        case "type": return "Type references"
+        case "import": return "Imports"
+        case "read": return "Read access"
+        case "write": return "Write access"
+        case "": return "Usages"
+        default: return kindLabel.capitalized
+        }
+    }
+}
+
 /// One file's worth of usages in the Usages tab.
 struct IDEUsageFile: Identifiable {
     let url: URL
     let usages: [Location]
 
     var id: URL { url }
+
+    /// Usages grouped by kind, in the order each kind first appears in the file.
+    var groups: [IDEUsageGroup] {
+        var order: [String] = []
+        var byKind: [String: [Location]] = [:]
+        for usage in usages {
+            let kind = usage.usage?.kindLabel ?? ""
+            if byKind[kind] == nil { order.append(kind) }
+            byKind[kind, default: []].append(usage)
+        }
+        return order.map { IDEUsageGroup(kindLabel: $0, usages: byKind[$0] ?? []) }
+    }
 }
 
 /// What the Usages tab shows: the result of the last Find Usages, grouped by file.
@@ -69,7 +106,9 @@ struct IDEUsagesPanel: View {
 
     var body: some View {
         let store = workspace.usages
-        let flat = store.files.flatMap { file in collapsedFiles.contains(file.url) ? [] : file.usages }
+        let flat = store.files.flatMap { file in
+            collapsedFiles.contains(file.url) ? [] : file.groups.flatMap(\.usages)
+        }
         Group {
             if store.files.isEmpty {
                 IDEEmptyState(title: store.isSearching ? "Searching for usages…" : "No usages", isLoading: store.isSearching)
@@ -80,13 +119,18 @@ struct IDEUsagesPanel: View {
                         ForEach(store.files) { file in
                             fileHeader(file)
                             if !collapsedFiles.contains(file.url) {
-                                ForEach(file.usages) { location in
-                                    IDEUsageRowView(location: location, isSelected: selectedLocationID == location.id) {
-                                        selectedLocationID = location.id
-                                        isListFocused = true
-                                        _ = workspace.openNavigationLocation(location)
+                                ForEach(file.groups) { group in
+                                    if file.groups.count > 1 {
+                                        IDEUsageGroupHeader(title: group.title, count: group.usages.count)
                                     }
-                                    .id(location.id)
+                                    ForEach(group.usages) { location in
+                                        IDEUsageRowView(location: location, isSelected: selectedLocationID == location.id) {
+                                            selectedLocationID = location.id
+                                            isListFocused = true
+                                            _ = workspace.openNavigationLocation(location)
+                                        }
+                                        .id(location.id)
+                                    }
                                 }
                             }
                         }
@@ -159,6 +203,30 @@ struct IDEUsagesPanel: View {
         ) {
             if isCollapsed { collapsedFiles.remove(file.url) } else { collapsedFiles.insert(file.url) }
         }
+    }
+}
+
+/// Section header between a file's usage kinds.
+private struct IDEUsageGroupHeader: View {
+    let title: String
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: IDEAppearance.Spacing.xs) {
+            Text(title)
+                .font(IDEAppearance.Typography.caption.weight(.semibold))
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            Text("\(count)")
+                .font(IDEAppearance.Typography.monoSmall)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, IDEAppearance.Spacing.xl)
+        .padding(.trailing, IDEAppearance.Spacing.md)
+        .padding(.top, IDEAppearance.Spacing.sm)
+        .padding(.bottom, IDEAppearance.Spacing.hairline)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(count) \(count == 1 ? "usage" : "usages")")
     }
 }
 

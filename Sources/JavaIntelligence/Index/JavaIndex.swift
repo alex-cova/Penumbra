@@ -897,6 +897,52 @@ public actor JavaIndex {
         return results
     }
 
+    /// A library (jar or JDK) statement that `qualifiedName` is one of its supertypes, with the
+    /// shard it lives in so visibility is checked per query. Built lazily once per `sourcesVersion`.
+    private struct LibrarySubtypeEntry: Sendable {
+        let qualifiedName: String
+        let shardPath: String
+        let precedence: Int
+    }
+    private var librarySubtypeTable: (version: Int, map: [String: [LibrarySubtypeEntry]])?
+
+    /// Every library class whose supertypes include `qualifiedName` (directly or transitively).
+    /// JARs and the JDK are included for Go to Implementation: a library interface can be
+    /// implemented by library classes too. Decoding every library stub is an explicit action, so
+    /// the table is built once and kept until the index's sources change.
+    func librarySubtypes(of qualifiedName: String) -> [JavaClassStub] {
+        if librarySubtypeTable == nil || librarySubtypeTable?.version != sourcesVersion {
+            var map: [String: [LibrarySubtypeEntry]] = [:]
+            for source in sortedSources where source.precedence > 1 {
+                for name in source.reader.allQualifiedNames {
+                    guard let stub = source.reader.classStub(named: name) else { continue }
+                    let entry = LibrarySubtypeEntry(
+                        qualifiedName: stub.qualifiedName, shardPath: source.shardPath, precedence: source.precedence
+                    )
+                    var parents = Set<String>()
+                    for reference in ([stub.superclass].compactMap { $0 } + stub.interfaces) {
+                        if case .classType(let parent, _, _) = reference { parents.insert(parent) }
+                    }
+                    for parent in parents { map[parent, default: []].append(entry) }
+                }
+            }
+            librarySubtypeTable = (sourcesVersion, map)
+        }
+        guard let map = librarySubtypeTable?.map else { return [] }
+        var found: [JavaClassStub] = []
+        var visited: Set<String> = [qualifiedName]
+        var queue = [qualifiedName]
+        while let next = queue.popLast() {
+            for entry in map[next] ?? [] where isVisible(shardPath: entry.shardPath, precedence: entry.precedence) {
+                guard visited.insert(entry.qualifiedName).inserted,
+                      let stub = classStub(qualifiedName: entry.qualifiedName) else { continue }
+                found.append(stub)
+                queue.append(entry.qualifiedName)
+            }
+        }
+        return found.sorted { $0.qualifiedName < $1.qualifiedName }
+    }
+
     /// Every class defined by the project itself (open-document overlay and project source
     /// shards, precedence 1 or lower), never JARs or the JDK, deduplicated by qualified name with
     /// the overlay winning. Honors `queryScope`. Decodes one stub per class, so this is for

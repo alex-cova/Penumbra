@@ -12,16 +12,16 @@ enum JavaGoToImplementation {
         jdkHome: URL?,
         cacheRoot: URL,
         openBuffer: (@Sendable (URL) async -> String?)?,
-        tree knownTree: JavaSyntaxTree? = nil
+        tree knownTree: JavaSyntaxTree? = nil,
+        decompile: JavaDecompileGate = JavaDecompileGate(policy: .denied)
     ) async -> [JavaDefinitionHit] {
         // A caller resolving many declarations of one file passes the tree it already has.
         guard let tree = knownTree ?? JavaSyntaxParser().parse(source) else { return [] }
         let byteOffset = JavaNavigationText.utf8ByteOffset(forUTF16Offset: utf16Offset, in: source)
         guard let reference = JavaReferenceClassifier.classify(in: tree, atByteOffset: byteOffset) else { return [] }
-        // Implementations are project sources, so there is never a reason to decompile.
         let session = JavaNavigationSession(
             source: source, fileURL: fileURL, tree: tree, byteOffset: byteOffset,
-            index: index, jdkHome: jdkHome, cacheRoot: cacheRoot, openBuffer: openBuffer, decompile: JavaDecompileGate(policy: .denied)
+            index: index, jdkHome: jdkHome, cacheRoot: cacheRoot, openBuffer: openBuffer, decompile: decompile
         )
         return await session.implementationHits(reference)
     }
@@ -102,23 +102,46 @@ extension JavaNavigationSession {
                 for stub in await subtypes(of: qualifiedName) {
                     hits.append(contentsOf: await typeHits(qualifiedName: stub.qualifiedName))
                 }
+                for stub in await index.librarySubtypes(of: qualifiedName) {
+                    hits.append(contentsOf: await typeHits(qualifiedName: stub.qualifiedName))
+                }
+                hits.append(contentsOf: await functionalHits(for: target, arity: nil, owners: [qualifiedName], projectClasses: projectClasses))
             case .method(let method):
                 let ownerStub = await index.classStub(qualifiedName: method.declaringClass)
                     ?? currentClasses.first { $0.qualifiedName == method.declaringClass }
                 let variables = Set((ownerStub?.typeParameters ?? []).map(\.name) + method.method.typeParameters.map(\.name))
+                let overridden: (JavaClassStub, JavaMethodStub) -> Bool = { stub, candidate in
+                    candidate.name == method.method.name
+                        && !candidate.isConstructor
+                        && !candidate.modifiers.contains(.abstractFlag)
+                        && !candidate.modifiers.contains(.staticFlag)
+                        // An interface method without `default` is a redeclaration, not a body.
+                        && (stub.kind != .interfaceKind || candidate.modifiers.contains(.defaultMethod))
+                        && Self.overrides(candidate: JavaTypeKeys.keys(of: candidate), target: method.method, typeVariables: variables)
+                }
                 for stub in await subtypes(of: method.declaringClass) {
-                    let overrides = stub.methods.filter { candidate in
-                        candidate.name == method.method.name
-                            && !candidate.isConstructor
-                            && !candidate.modifiers.contains(.abstractFlag)
-                            && !candidate.modifiers.contains(.staticFlag)
-                            // An interface method without `default` is a redeclaration, not a body.
-                            && (stub.kind != .interfaceKind || candidate.modifiers.contains(.defaultMethod))
-                            && Self.overrides(candidate: JavaTypeKeys.keys(of: candidate), target: method.method, typeVariables: variables)
-                    }
-                    hits.append(contentsOf: await methodHits(overrides.map {
+                    let matches = stub.methods.filter { overridden(stub, $0) }
+                    hits.append(contentsOf: await methodHits(matches.map {
                         MethodTarget(declaringClass: stub.qualifiedName, method: $0)
                     }, qualifiedOwner: true))
+                }
+                for stub in await index.librarySubtypes(of: method.declaringClass) {
+                    let matches = stub.methods.filter { overridden(stub, $0) }
+                    guard !matches.isEmpty else { continue }
+                    hits.append(contentsOf: await methodHits(matches.map {
+                        MethodTarget(declaringClass: stub.qualifiedName, method: $0)
+                    }, qualifiedOwner: true))
+                }
+                let isInterfaceMethod = ownerStub?.kind == .interfaceKind
+                    && !method.method.isConstructor
+                    && !method.method.modifiers.contains(.staticFlag)
+                    && !method.method.modifiers.contains(.privateFlag)
+                    && !method.method.modifiers.contains(.defaultMethod)
+                if isInterfaceMethod {
+                    hits.append(contentsOf: await functionalHits(
+                        for: target, arity: method.method.parameters.count, owners: [method.declaringClass],
+                        projectClasses: projectClasses
+                    ))
                 }
             }
             hits.append(contentsOf: await anonymousHits(for: target, projectClasses: projectClasses, closure: closure))
@@ -166,6 +189,35 @@ extension JavaNavigationSession {
             }
         }
         return true
+    }
+
+    // MARK: - Lambdas and method references
+
+    /// Lambdas and method references that implement the target interface (or its abstract method),
+    /// scanning the project's known source files.
+    private func functionalHits(
+        for target: ImplementationTarget, arity: Int?, owners: Set<String>, projectClasses: [JavaClassStub]
+    ) async -> [JavaDefinitionHit] {
+        let environment = JavaReferenceEnvironment(
+            index: index, jdkHome: jdkHome, cacheRoot: cacheRoot, openBuffer: openBuffer
+        )
+        var files = Set<URL>()
+        if let fileURL { files.insert(fileURL.standardizedFileURL) }
+        for stub in projectClasses {
+            if case .source(let url, _) = stub.origin { files.insert(url.standardizedFileURL) }
+        }
+        let sites = JavaImplementationSites(environment: environment, candidates: JavaTextScanCandidateSource(), roots: [])
+        let found = await sites.functionalSites(arity: arity, owners: owners, files: Array(files))
+        var hits: [JavaDefinitionHit] = []
+        for site in found.lambdas + found.references {
+            let isLambda = site.node.type == "lambda_expression"
+            let marker: String? = isLambda ? "->" : "::"
+            let range = site.node.children.first(where: { $0.type == marker })?.byteRange
+                ?? site.node.byteRange
+            let display = isLambda ? "lambda" : site.node.text.replacingOccurrences(of: "\n", with: " ")
+            hits.append(hit(text: site.source, url: site.url, byteRange: range, displayName: display))
+        }
+        return hits
     }
 
     // MARK: - Anonymous classes and enum constant bodies

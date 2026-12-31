@@ -1327,6 +1327,32 @@ public final class EditorIntelligenceController {
                 trigger: .manual,
                 kind: kind
             )
+            if kind == .references {
+                var lastCount = 0
+                for await partial in await navigationEngine.stream(context: context) {
+                    guard !Task.isCancelled else { return }
+                    let kept = partial.discardingTargets(in: self?.textView, changedSince: generation) ?? partial
+                    let locations = kept.locations
+                    guard !locations.isEmpty, locations.count != lastCount else { continue }
+                    lastCount = locations.count
+                    await MainActor.run {
+                        guard let self, !Task.isCancelled, generation == self.textView?.contentGeneration else { return }
+                        if let onPresentNavigationChoices = self.onPresentNavigationChoices {
+                            onPresentNavigationChoices(kind, locations)
+                        } else if locations.count == 1 {
+                            self.focus(locations[0])
+                        }
+                    }
+                }
+                await MainActor.run {
+                    guard let self, !Task.isCancelled else { return }
+                    self.onNavigationSearchFinished?(kind)
+                    if lastCount == 0 {
+                        self.showTransientHint(Self.noResultText(for: kind, languageIdentifier: document.languageIdentifier))
+                    }
+                }
+                return
+            }
             let result = await navigationEngine.navigate(context: context)
             await MainActor.run {
                 guard let self else {

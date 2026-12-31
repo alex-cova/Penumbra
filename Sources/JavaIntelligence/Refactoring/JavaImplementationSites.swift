@@ -86,35 +86,54 @@ struct JavaImplementationSites {
         }
     }
 
-    /// Lambdas with `arity` parameters and method references that implement one of `owners`, which are interfaces.
-    func functionalSites(arity: Int, owners: Set<String>) async -> Functional {
-        let scan = JavaTextScanCandidateSource()
-        var files = Set(await scan.candidateFiles(containing: "->", in: roots))
-        files.formUnion(await scan.candidateFiles(containing: "::", in: roots))
+    /// Lambdas with `arity` parameters (any arity when nil) and method references that implement
+    /// one of `owners`, which are interfaces. `files` restricts the scan to known project files
+    /// instead of walking `roots`.
+    func functionalSites(arity: Int?, owners: Set<String>, files restricted: [URL]? = nil) async -> Functional {
+        let files: [URL]
+        if let restricted {
+            var seen = Set<String>()
+            files = restricted.map(\.standardizedFileURL).filter { seen.insert($0.path).inserted }
+        } else {
+            let scan = JavaTextScanCandidateSource()
+            var found = Set(await scan.candidateFiles(containing: "->", in: roots))
+            found.formUnion(await scan.candidateFiles(containing: "::", in: roots))
+            files = found.sorted { $0.path < $1.path }
+        }
         let simpleNames = owners.map { String($0.split(separator: ".").last ?? "") }
         var result = Functional()
-        for file in files.sorted(by: { $0.path < $1.path }) {
+        for file in files {
             guard let text = await environment.text(of: file), let tree = JavaSyntaxParser().parse(text) else {
                 continue
             }
             var nodes: [SyntaxNode] = []
             tree.rootNode.forEachDescendant { node in
                 let isLambda = node.type == "lambda_expression"
-                if node.type == "method_reference" || isLambda && JavaExpressionTyper.lambdaParameters(of: node).count == arity {
+                if node.type == "method_reference" || isLambda && (arity == nil || JavaExpressionTyper.lambdaParameters(of: node).count == arity) {
                     nodes.append(node)
                 }
             }
             for node in nodes {
                 let site = Site(url: file, source: text, tree: tree, node: node)
                 let targets = await targetNames(of: node, tree: tree, url: file)
-                if owners.isDisjoint(with: targets) {
-                    if targets.isEmpty, simpleNames.contains(where: text.contains) {
-                        result.unknown.append(site)
+                var matches = !owners.isDisjoint(with: targets)
+                if !matches, !targets.isEmpty {
+                    for target in targets {
+                        let closure = await JavaMemberLookup.supertypeClosure(of: target, index: index)
+                        if !owners.isDisjoint(with: closure) {
+                            matches = true
+                            break
+                        }
                     }
-                } else if node.type == "lambda_expression" {
-                    result.lambdas.append(site)
-                } else {
-                    result.references.append(site)
+                }
+                if matches {
+                    if node.type == "lambda_expression" {
+                        result.lambdas.append(site)
+                    } else {
+                        result.references.append(site)
+                    }
+                } else if targets.isEmpty, simpleNames.contains(where: text.contains) {
+                    result.unknown.append(site)
                 }
             }
         }

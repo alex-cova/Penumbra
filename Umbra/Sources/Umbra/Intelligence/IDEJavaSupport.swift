@@ -281,7 +281,10 @@ final class IDEJavaSupport {
         }
         hoverProvider = JavaHoverProvider(index: javaIndex, indexPaths: paths)
         hierarchyProvider = JavaTypeHierarchyProvider(index: javaIndex, indexPaths: paths)
-        callHierarchyProvider = JavaCallHierarchyProvider(index: javaIndex, indexPaths: paths, findUsages: findUsagesProvider)
+        callHierarchyProvider = JavaCallHierarchyProvider(
+            index: javaIndex, indexPaths: paths, findUsages: findUsagesProvider,
+            nameIndex: nameIndex, roleIndex: roleIndex
+        )
         bytecodeCallHierarchyProvider = JavaBytecodeCallHierarchyProvider(fallback: callHierarchyProvider, cacheRoot: paths.root)
         inspectionService = JavaInspectionService(index: javaIndex, parseCache: sharedParseCache, usageProvider: findUsagesProvider)
         semanticTokenProvider = JavaSemanticTokenProvider(index: javaIndex)

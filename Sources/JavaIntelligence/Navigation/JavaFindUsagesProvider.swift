@@ -74,6 +74,98 @@ public actor JavaFindUsagesProvider: NavigationProvider {
         return Self.result(for: found?.usages ?? [], implementations: implementations, texts: texts, document: context.document)
     }
 
+    /// Incremental Find Usages: yields partial results as candidate files finish, then the final
+    /// result with implementations. Gives up and yields nothing when the caret is not on a symbol.
+    public func stream(context: NavigationContext) async -> AsyncStream<NavigationResult>? {
+        guard context.kind == .references, context.document.languageIdentifier == "java" else { return nil }
+        let source = JavaNavigationText.fullText(of: context.document)
+        guard !source.isEmpty else { return nil }
+        let offset = context.cursor.position.utf16Offset
+        let environment = referenceEnvironment
+        let document = context.document
+        let url = context.document.url
+        let roots = self.roots.isEmpty ? (url.map { [$0] } ?? []) : self.roots
+        let scan = JavaTextScanCandidateSource(textProvider: openBuffer, extraFiles: url.map { [$0] } ?? [])
+        let candidates = JavaIndexedOrScanningCandidates(nameIndex: nameIndex, roleIndex: roleIndex, scan: scan)
+        return AsyncStream { continuation in
+            let task = Task {
+                guard let id = await JavaSymbolIdentity.symbolID(
+                    at: offset, in: source, url: url, environment: environment
+                ) else {
+                    continuation.finish()
+                    return
+                }
+                func sorted(_ usages: [JavaUsage]) -> [JavaUsage] {
+                    usages.filter { $0.kind != .declaration }.sorted {
+                        if $0.url.path != $1.url.path { return $0.url.path < $1.url.path }
+                        return $0.byteRange.lowerBound < $1.byteRange.lowerBound
+                    }
+                }
+                if case .local = id {
+                    let usages = JavaLocalUsages.usages(of: id, in: source)
+                    if let result = Self.result(for: sorted(usages), document: document) {
+                        continuation.yield(result)
+                    }
+                    continuation.finish()
+                    return
+                }
+                var targets = [id]
+                if let file = url {
+                    let scope = environment.queryScope(for: file)
+                    let reader = openBuffer
+                    targets = await JavaIndex.$queryScope.withValue(scope) {
+                        await JavaMemberLookup.$sourceTextProvider.withValue(reader) {
+                            await self.familyIDs(of: id)
+                        }
+                    }
+                }
+                var all: [JavaUsage] = []
+                var seen = Set<String>()
+                var yielded = 0
+                for target in targets {
+                    if Task.isCancelled { continuation.finish(); return }
+                    for await usage in JavaUsageSearch.search(
+                        target, candidates: candidates, roots: roots, environment: environment, includeDeclarations: false
+                    ) {
+                        if Task.isCancelled { continuation.finish(); return }
+                        let key = "\(usage.url.standardizedFileURL.path):\(usage.byteRange.lowerBound)"
+                        guard seen.insert(key).inserted else { continue }
+                        all.append(usage)
+                        if yielded == 0 || all.count - yielded >= 8 {
+                            yielded = all.count
+                            if let result = Self.result(for: sorted(all), document: document) {
+                                continuation.yield(result)
+                            }
+                        }
+                    }
+                }
+                if Task.isCancelled { continuation.finish(); return }
+                let ordered = sorted(all)
+                var implementations: [JavaDefinitionHit] = []
+                if targets.count > 1 || targets.first.map({ if case .method = $0 { return true }; return false }) == true {
+                    if url != nil {
+                        implementations = await JavaGoToImplementation.resolve(
+                            source: source, fileURL: url, utf16Offset: offset, index: index,
+                            jdkHome: jdkHome, cacheRoot: indexPaths.root, openBuffer: openBuffer
+                        )
+                    }
+                }
+                var texts: [URL: String] = [:]
+                for hit in implementations {
+                    guard let file = hit.url?.standardizedFileURL, texts[file] == nil, let text = await text(of: file) else { continue }
+                    texts[file] = text
+                }
+                if let result = Self.result(
+                    for: ordered, implementations: implementations, texts: texts, document: document
+                ), ordered.count != yielded || !implementations.isEmpty {
+                    continuation.yield(result)
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     /// Usages (declarations excluded) of the symbol at `utf16Offset`, sorted by file then position.
     public func findUsages(source: String, url: URL?, utf16Offset: Int) async -> [JavaUsage] {
         await declarationUsages(source: source, url: url, utf16Offset: utf16Offset)?.usages ?? []

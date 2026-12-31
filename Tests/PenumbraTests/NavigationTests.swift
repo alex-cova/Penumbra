@@ -159,6 +159,48 @@ final class NavigationTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(5))
     }
 
+    func testStreamYieldsAPartialProviderResultsAsTheyArrive() async {
+        let one = NavigationResult.single(makeLocation(name: "one"))
+        let two = NavigationResult.multiple([makeLocation(name: "one"), makeLocation(name: "two")])
+        let provider = StreamingNavigationProvider(updates: [one, two], delay: .milliseconds(20))
+        let fallback = MockNavigationProvider(name: "Fallback", result: .single(makeLocation(name: "fallback")))
+        let engine = NavigationEngine(providers: [fallback, provider])
+        var collected: [NavigationResult] = []
+        for await result in await engine.stream(context: makeNavigationContext(documentID: DocumentID(), text: "foo", offset: 0, kind: .references)) {
+            collected.append(result)
+        }
+        XCTAssertEqual(collected.count, 2)
+        XCTAssertEqual(collected.map(\.locations.count), [1, 2])
+        XCTAssertEqual(collected.last?.locations.map(\.displayName), ["one", "two"])
+    }
+
+    func testStreamFallsBackToAProviderThatDoesNotStream() async {
+        let provider = MockNavigationProvider(name: "Plain", result: .single(makeLocation(name: "plain")))
+        let engine = NavigationEngine(providers: [provider])
+        var collected: [NavigationResult] = []
+        for await result in await engine.stream(context: makeNavigationContext(documentID: DocumentID(), text: "foo", offset: 0, kind: .references)) {
+            collected.append(result)
+        }
+        XCTAssertEqual(collected.map { $0.locations.map(\.displayName) }, [["plain"]])
+    }
+
+    func testStreamStopsWhenTheConsumerCancels() async {
+        let updates = (0..<100).map { NavigationResult.single(makeLocation(name: "hit\($0)")) }
+        let provider = StreamingNavigationProvider(updates: updates, delay: .milliseconds(50))
+        let engine = NavigationEngine(providers: [provider])
+        let stream = await engine.stream(context: makeNavigationContext(documentID: DocumentID(), text: "foo", offset: 0, kind: .references))
+        let task = Task {
+            var count = 0
+            for await _ in stream {
+                count += 1
+                if count == 1 { break }
+            }
+            return count
+        }
+        let count = await task.value
+        XCTAssertEqual(count, 1)
+    }
+
     func testSymbolIndexPrefixAndExactSearch() async {
         let index = SymbolIndex()
         let documentID = DocumentID()
@@ -171,6 +213,39 @@ final class NavigationTests: XCTestCase {
 
         let exactResults = await index.search(exact: "beta")
         XCTAssertEqual(exactResults.map(\.name), ["beta"])
+    }
+}
+
+private actor StreamingNavigationProvider: NavigationProvider {
+    let name = "Streaming"
+    private let updates: [NavigationResult]
+    private let delay: Duration?
+
+    init(updates: [NavigationResult], delay: Duration? = nil) {
+        self.updates = updates
+        self.delay = delay
+    }
+
+    nonisolated func isPrimary(for context: NavigationContext) -> Bool { false }
+
+    func provide(context: NavigationContext) async -> NavigationResult? {
+        updates.last
+    }
+
+    func stream(context: NavigationContext) async -> AsyncStream<NavigationResult>? {
+        let updates = updates
+        let delay = delay
+        return AsyncStream { continuation in
+            let task = Task {
+                for update in updates {
+                    if let delay { try? await Task.sleep(for: delay) }
+                    if Task.isCancelled { break }
+                    continuation.yield(update)
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 }
 

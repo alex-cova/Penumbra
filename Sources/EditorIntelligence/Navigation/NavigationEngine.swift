@@ -82,6 +82,32 @@ public actor NavigationEngine {
         return answers.keys.sorted().compactMap { answers[$0] }
     }
 
+
+    /// A streaming search: the first provider with incremental results runs; its updates are
+    /// yielded as they arrive, and a provider that only answers once falls back to ``navigate``.
+    public func stream(context: NavigationContext) -> AsyncStream<NavigationResult> {
+        let providers = providers(for: context)
+        return AsyncStream { continuation in
+            let task = Task {
+                for provider in providers {
+                    if let updates = await provider.stream(context: context) {
+                        for await result in updates {
+                            if Task.isCancelled { break }
+                            continuation.yield(result)
+                        }
+                        continuation.finish()
+                        return
+                    }
+                }
+                if let result = await self.navigate(context: context) {
+                    continuation.yield(result)
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     private enum Arrival {
         case provider(Int, NavigationResult?)
         case graceElapsed
