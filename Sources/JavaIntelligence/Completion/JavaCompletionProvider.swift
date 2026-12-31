@@ -1002,7 +1002,7 @@ public actor JavaCompletionProvider: CompletionProvider {
             return stub.fields.filter { $0.modifiers.contains(.enumConstant) }.map { field in
                 CompletionItem(
                     label: field.name, insertText: showSimpleName ? "\(stub.simpleName).\(field.name)" : "\(stub.qualifiedName).\(field.name)",
-                    kind: .enumMember, range: request.factory.range, source: name,
+                    kind: .enumMember, range: request.factory.range, source: self.name,
                     detail: stub.simpleName, priority: JavaCompletionPriority.ownMember
                 )
             }
@@ -1027,7 +1027,7 @@ public actor JavaCompletionProvider: CompletionProvider {
             return []
         case .primitive(.boolean):
             return ["true", "false"].map { value in
-                CompletionItem(label: value, insertText: value, kind: .keyword, range: request.factory.range, source: name,
+                CompletionItem(label: value, insertText: value, kind: .keyword, range: request.factory.range, source: self.name,
                                priority: JavaCompletionPriority.keyword)
             }
         default:

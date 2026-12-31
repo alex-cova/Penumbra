@@ -991,6 +991,11 @@ final class IDEJavaSupport {
         logToConsole: Bool
     ) async {
         noteModelChanged()
+        // The inspections take the new module scopes before any suspension, while `projectModel`
+        // already names the new model: a pass that runs during the apply then reads as pending (its
+        // required shards are missing) instead of judging the file against the old/unscoped
+        // platform, which would report valid release-8 classes such as JAXB as missing.
+        await inspectionService.setSourceSetClasspath(model, indexPaths: paths)
         // Sources and dependencies count as building until this model's readers are published.
         let sourcesToken = activity.begin(.javaSources)
         var dependenciesToken: IDEIndexActivity.Token?
@@ -1000,11 +1005,6 @@ final class IDEJavaSupport {
         }
         await adoptLanguageLevelIfNeeded(model.maxLanguageLevel, generation: generation)
         guard isCurrent(generation) else { return }
-        // The inspections take the new module scopes now, before the new roots are indexed: a
-        // module whose new jars or sources are not in yet then reads as pending (its required
-        // shards are missing) instead of reporting their classes missing under the old scope, and
-        // the modules that did not change keep reporting.
-        await inspectionService.setSourceSetClasspath(model, indexPaths: paths)
 
         let diff = JavaGradleProjectModel.diff(old: previousModel, new: model)
         let sourceTargets = model.sourceIndexTargets(paths: paths)

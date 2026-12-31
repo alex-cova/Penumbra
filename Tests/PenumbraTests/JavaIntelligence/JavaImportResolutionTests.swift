@@ -151,26 +151,32 @@ final class JavaImportResolutionTests: XCTestCase {
     }
 }
 
-/// One import error, one row: a fresh `javac` key for any of the ways an import fails drops the
-/// inspection finding on the same line.
+/// One import error, one row: a fresh attributed `javac` result owns compile errors, so the
+/// inspection finding yields for any of the ways an import fails; an unattributed result
+/// suppresses nothing.
 final class JavaImportMergerTests: XCTestCase {
     private func diagnostic(_ code: String, line: Int) -> Diagnostic {
         let position = TextPosition(line: line, column: 0, utf16Offset: 0)
         return Diagnostic(id: UUID(), severity: .warning, message: code, range: TextRange(start: position, end: position), source: "t", code: code)
     }
 
-    func testImportFindingsYieldToEachJavacImportKey() {
+    func testImportFindingsYieldToFreshAttributedJavacResult() {
         for key in ["compiler.err.doesnt.exist", "compiler.err.not.def.public.cant.access", "compiler.err.report.access", "compiler.err.cant.resolve.location"] {
             let kept = JavaDiagnosticsMerger.filter(
                 inspections: [diagnostic("unresolved-import", line: 1)],
-                javac: [diagnostic("javac:\(key)", line: 1)], fresh: true
+                javac: [diagnostic("javac:\(key)", line: 1)], fresh: true, analyzed: true
             )
             XCTAssertEqual(kept.count, 0, key)
         }
-        let unrelated = JavaDiagnosticsMerger.filter(
+        let elsewhere = JavaDiagnosticsMerger.filter(
             inspections: [diagnostic("unresolved-import", line: 1)],
-            javac: [diagnostic("javac:compiler.err.doesnt.exist", line: 2)], fresh: true
+            javac: [diagnostic("javac:compiler.err.doesnt.exist", line: 2)], fresh: true, analyzed: true
         )
-        XCTAssertEqual(unrelated.count, 1, "another line's error suppresses nothing")
+        XCTAssertEqual(elsewhere.count, 0, "an attributed javac result owns compile errors on every line")
+        let unattributed = JavaDiagnosticsMerger.filter(
+            inspections: [diagnostic("unresolved-import", line: 1)],
+            javac: [diagnostic("javac:compiler.err.doesnt.exist", line: 1)], fresh: true, analyzed: false
+        )
+        XCTAssertEqual(unattributed.count, 1, "an unattributed javac result suppresses nothing")
     }
 }

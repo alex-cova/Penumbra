@@ -32,6 +32,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Extract Field… | `extractField` |  |  |  | ⌥⇧⌘F |
 | Extract Interface… | `extractInterface` |  |  |  |  |
 | Extract Method… | `extractMethod` |  |  |  | ⌥⌘M |
+| Extract Superclass… | `extractSuperclass` |  |  |  |  |
 | Extract Variable… | `extractVariable` |  |  |  | ⌥⌘V |
 | File Structure… | `goToFileSymbol` | ⌘F12 | ⌘F12 | ⇧⌘O | ⌘F12 |
 | Find in Files… | `findInFiles` |  | ⇧⌘F | ⇧⌘F | ⇧⌘F |
@@ -74,6 +75,7 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Move Class… | `moveClass` |  |  |  |  |
 | Move Line Down | `moveLineDown` | ⌥⇧↓ | ⌥⇧↓ | ⌥↓ | ⌥⇧↓ |
 | Move Line Up | `moveLineUp` | ⌥⇧↑ | ⌥⇧↑ | ⌥↑ | ⌥⇧↑ |
+| Move Members… | `moveMembers` |  |  |  |  |
 | Move Statement Down | `moveStatementDown` |  |  |  | ⇧⌘↓ |
 | Move Statement Up | `moveStatementUp` |  |  |  | ⇧⌘↑ |
 | Next Change | `nextChange` | F7 | F7 | F7 | ⌃⌥⇧↓ |
@@ -82,10 +84,13 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Parameter Info | `showParameterInfo` |  |  | ⇧⌘Space | ⌘P |
 | Previous Change | `previousChange` | ⇧F7 | ⇧F7 | ⇧F7 | ⌃⌥⇧↑ |
 | Previous Method | `previousMethod` |  |  |  | ⌃↑ |
+| Pull Up… | `pullUp` |  |  |  |  |
+| Push Down… | `pushDown` |  |  |  |  |
 | Quick Documentation | `quickDocumentation` | F1 | F1 | ⌘K ⌘I | F1 / ⌃J |
 | Recent Files | `recentFiles` |  | ⌘E | ⌘E | ⌘E |
 | Recent Locations | `recentLocations` |  |  |  | ⇧⌘E |
 | Reformat Code | `reformatCode` |  |  | ⌥⇧F | ⌥⌘L |
+| Rename Package… | `renamePackage` |  |  |  |  |
 | Rename… | `rename` | ⇧F6 | ⇧F6 | F2 | ⇧F6 |
 | Replace… | `toggleReplacePanel` | ⌥⌘F | ⌥⌘F | ⌥⌘F | ⌥⌘F |
 | Reverse Lines | `reverseLines` |  |  |  |  |
@@ -124,4 +129,4 @@ A blank cell means the preset leaves the command unbound. Several keys for one c
 | Unselect Last Occurrence | `unselectLastOccurrence` |  |  |  | ⌃⇧G |
 | Unwrap Brackets or Quotes | `unwrapSelection` |  |  |  |  |
 
-118 commands.
+123 commands.

@@ -81,9 +81,11 @@ final class IDEJavaPlatformReleaseIntegrationTests: XCTestCase, @unchecked Senda
         """
     }
 
-    private func rows(_ workspace: IDEWorkspace, _ name: String) -> [String] {
-        workspace.problems.inspectionDiagnostics.first { $0.key.lastPathComponent == name }?.value
-            .filter { $0.code?.hasPrefix("unresolved-") == true }.map(\.message).sorted() ?? []
+    /// The newest raw inspection publication for one file. Tests of the native resolution
+    /// checks read this rather than the Problems store: a fresh attributed `javac` result owns
+    /// compile errors there and hides these native compiler-shaped findings.
+    private func rows(_ recorder: Recorder, _ name: String) -> [String] {
+        recorder.publications[name]?.last ?? []
     }
 
     private func eventually(_ message: String, seconds: Double = 60, _ condition: () -> Bool) async {
@@ -125,11 +127,11 @@ final class IDEJavaPlatformReleaseIntegrationTests: XCTestCase, @unchecked Senda
         await workspace.openDocument(from: modern)
 
         // Release 8 has JAXB and no java.net.http; the JDK's own platform the reverse.
-        await eventually("legacy reports HttpClient only: \(rows(workspace, "Legacy.java")) \(recorder.publications)") {
-            mentions(rows(workspace, "Legacy.java"), "HttpClient") && !mentions(rows(workspace, "Legacy.java"), "JAXBContext")
+        await eventually("legacy reports HttpClient only: \(rows(recorder, "Legacy.java")) \(recorder.publications)") {
+            mentions(rows(recorder, "Legacy.java"), "HttpClient") && !mentions(rows(recorder, "Legacy.java"), "JAXBContext")
         }
-        await eventually("modern reports JAXBContext only: \(rows(workspace, "Modern.java"))") {
-            mentions(rows(workspace, "Modern.java"), "JAXBContext") && !mentions(rows(workspace, "Modern.java"), "HttpClient")
+        await eventually("modern reports JAXBContext only: \(rows(recorder, "Modern.java"))") {
+            mentions(rows(recorder, "Modern.java"), "JAXBContext") && !mentions(rows(recorder, "Modern.java"), "HttpClient")
         }
         XCTAssertFalse(mentions(recorder.everything(for: "Legacy.java"), "JAXBContext"), "never a transient JAXB false positive")
         XCTAssertFalse(mentions(recorder.everything(for: "Legacy.java"), "String"))
@@ -157,8 +159,8 @@ final class IDEJavaPlatformReleaseIntegrationTests: XCTestCase, @unchecked Senda
 
         // The build moves the legacy module to release 21: its results follow, without a reopen.
         try write("legacy/pom.xml", pom(artifact: "legacy", properties: "<maven.compiler.release>21</maven.compiler.release>"))
-        await eventually("legacy follows release 21: \(rows(workspace, "Legacy.java"))", seconds: 90) {
-            mentions(rows(workspace, "Legacy.java"), "JAXBContext") && !mentions(rows(workspace, "Legacy.java"), "HttpClient")
+        await eventually("legacy follows release 21: \(rows(recorder, "Legacy.java"))", seconds: 90) {
+            mentions(rows(recorder, "Legacy.java"), "JAXBContext") && !mentions(rows(recorder, "Legacy.java"), "HttpClient")
         }
     }
 

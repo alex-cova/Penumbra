@@ -101,10 +101,11 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
             + "published=\(recorder.publications) rows=\(workspace.problems.inspectionDiagnostics.mapValues { $0.map(\.message) })"
     }
 
-    private func rows(_ workspace: IDEWorkspace, _ name: String) -> [String] {
-        // Only the missing-class findings: the other rules (unused fields, …) are not under test.
-        workspace.problems.inspectionDiagnostics.first { $0.key.lastPathComponent == name }?.value
-            .filter { $0.code?.hasPrefix("unresolved-") == true }.map(\.message).sorted() ?? []
+    /// The newest raw inspection publication for one file. Tests of the native resolution
+    /// checks read this rather than the Problems store: a fresh attributed `javac` result owns
+    /// compile errors there and hides these native compiler-shaped findings.
+    private func rows(_ recorder: Recorder, _ name: String) -> [String] {
+        recorder.publications[name]?.last ?? []
     }
 
     private func eventually(_ message: String, seconds: Double = 40, _ condition: () -> Bool) async {
@@ -154,8 +155,8 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         workspace.openProjectFolder(directory)
         await workspace.openDocument(from: main)
 
-        await eventually("Main.java never got its genuine findings") { rows(workspace, "Main.java") == Self.expectedMain }
-        if rows(workspace, "Main.java") != Self.expectedMain {
+        await eventually("Main.java never got its genuine findings") { rows(recorder, "Main.java") == Self.expectedMain }
+        if rows(recorder, "Main.java") != Self.expectedMain {
             print("STATE \(await dump(workspace, recorder))")
             var options = JavaBatchInspector.Options(profile: .standard())
             options.onlyRules = [.unresolvedType, .unresolvedImport]
@@ -179,7 +180,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         let workspace = makeWorkspace(recorder)
         workspace.openProjectFolder(directory)
         await workspace.openDocument(from: main)
-        await eventually("Main.java never settled") { rows(workspace, "Main.java") == Self.expectedMain }
+        await eventually("Main.java never settled") { rows(recorder, "Main.java") == Self.expectedMain }
 
         // Unsaved: a new genuine miss appears, an existing valid type stays valid.
         let host = workspace.host(for: workspace.workbench.activePaneID)
@@ -188,15 +189,15 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         host.textView.selectedRange = NSRange(location: insertAt, length: 0)
         host.textView.insertText("    private AlsoMissing other;\n")
         await eventually("the unsaved edit was not re-inspected") {
-            rows(workspace, "Main.java") == (Self.expectedMain + ["Cannot resolve type 'AlsoMissing'"]).sorted()
+            rows(recorder, "Main.java") == (Self.expectedMain + ["Cannot resolve type 'AlsoMissing'"]).sorted()
         }
 
         // Another tab, then back: Main's findings stay those of its current (unsaved) text.
         await workspace.openDocument(from: helper)
-        await eventually("Helper.java should be clean") { rows(workspace, "Helper.java").isEmpty && recorder.publications["Helper.java"] != nil }
+        await eventually("Helper.java should be clean") { rows(recorder, "Helper.java").isEmpty && recorder.publications["Helper.java"] != nil }
         await workspace.openDocument(from: main)
         await eventually("Main.java did not return to current findings after switching tabs") {
-            rows(workspace, "Main.java") == (Self.expectedMain + ["Cannot resolve type 'AlsoMissing'"]).sorted()
+            rows(recorder, "Main.java") == (Self.expectedMain + ["Cannot resolve type 'AlsoMissing'"]).sorted()
                 && !workspace.problems.staleSources(for: main).contains(IDEProblemsStore.inspectionSource)
         }
         assertNoFalsePositives(recorder)
@@ -213,7 +214,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         let workspace = makeWorkspace(recorder)
         workspace.openProjectFolder(directory)
         await workspace.openDocument(from: main)
-        await eventually("Main.java never settled") { rows(workspace, "Main.java") == Self.expectedMain }
+        await eventually("Main.java never settled") { rows(recorder, "Main.java") == Self.expectedMain }
         let service = workspace.javaSupport.inspectionService
         await service.settle()
 
@@ -249,8 +250,8 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         await a.openDocument(from: main)
         await b.openDocument(from: otherMain)
 
-        await eventually("window A never settled") { rows(a, "Main.java") == Self.expectedMain }
-        await eventually("window B never settled") { rows(b, "Main.java") == ["Cannot resolve type 'Helper'"] }
+        await eventually("window A never settled") { rows(recorderA, "Main.java") == Self.expectedMain }
+        await eventually("window B never settled") { rows(recorderB, "Main.java") == ["Cannot resolve type 'Helper'"] }
         assertNoFalsePositives(recorderA)
         XCTAssertFalse(recorderB.everything(for: "Main.java").contains { $0.contains("'String'") })
     }
@@ -267,14 +268,14 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         let workspace = makeWorkspace(recorder)
         workspace.openProjectFolder(directory)
         await workspace.openDocument(from: main)
-        await eventually("first project never settled") { rows(workspace, "Main.java") == Self.expectedMain }
+        await eventually("first project never settled") { rows(recorder, "Main.java") == Self.expectedMain }
 
         workspace.closeFolder()
         workspace.openProjectFolder(second)
         await workspace.openDocument(from: secondMain)
         // `Helper` was the first project's class: in the second project it is genuinely missing.
         await eventually("the second project kept the first project's classes") {
-            rows(workspace, "Uses.java") == ["Cannot resolve type 'Helper'"]
+            rows(recorder, "Uses.java") == ["Cannot resolve type 'Helper'"]
         }
         XCTAssertFalse(recorder.everything(for: "Uses.java").contains { $0.contains("'String'") })
     }
@@ -285,10 +286,11 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
     func testProblemsPanelResolutionStatusSettlesToComplete() async throws {
         let main = try write("src/app/Main.java", Self.main)
         _ = try write("src/app/Helper.java", "package app;\npublic class Helper { }\n")
-        let workspace = makeWorkspace(Recorder())
+        let recorder = Recorder()
+        let workspace = makeWorkspace(recorder)
         workspace.openProjectFolder(directory)
         await workspace.openDocument(from: main)
-        await eventually("Main.java never settled") { rows(workspace, "Main.java") == Self.expectedMain }
+        await eventually("Main.java never settled") { rows(recorder, "Main.java") == Self.expectedMain }
         await eventually("the panel still says the checks are pending") { workspace.problems.resolutionSummary == .complete }
     }
 
@@ -303,7 +305,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         workspace.autosave.settings = { IDEAutosaveController.Settings(isEnabled: false) }
         workspace.openProjectFolder(directory)
         await workspace.openDocument(from: main)
-        await eventually("Main.java never reported the missing Widget") { rows(workspace, "Main.java") == ["Cannot resolve type 'Widget'"] }
+        await eventually("Main.java never reported the missing Widget") { rows(recorder, "Main.java") == ["Cannot resolve type 'Widget'"] }
 
         await workspace.openDocument(from: widget)
         let host = workspace.host(for: workspace.workbench.activePaneID)
@@ -313,9 +315,17 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         await eventually("the unsaved declaration never reached the overlay", seconds: 10) {
             workspace.workbench.activePane.selectedDocument?.isDirty == true
         }
-        await eventually("an unsaved declaration in another tab did not reach Main.java", seconds: 10) { rows(workspace, "Main.java").isEmpty }
-        let overlay = await workspace.javaSupport.javaIndex.classStub(qualifiedName: "app.Widget")
-        XCTAssertNotNil(overlay)
+        var overlay: JavaClassStub?
+        let overlayDeadline = Date().addingTimeInterval(10)
+        while Date() < overlayDeadline {
+            overlay = await workspace.javaSupport.javaIndex.classStub(qualifiedName: "app.Widget")
+            if overlay != nil { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNotNil(overlay, "the unsaved declaration never reached the overlay")
+        await eventually("an unsaved declaration in another tab did not reach Main.java", seconds: 10) {
+            rows(recorder, "Main.java").isEmpty
+        }
         let onDisk = try String(contentsOf: widget, encoding: .utf8)
         XCTAssertFalse(onDisk.contains("class Widget"), "the declaration must reach Main.java without being saved")
         XCTAssertFalse(recorder.everything(for: "Main.java").contains { $0.contains("'String'") })
