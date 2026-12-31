@@ -1996,6 +1996,8 @@ def steps_debug_single_file(project):
         {"op": "debugStep", "action": "stepInto", "seconds": 10, "label": "step-into"},
         {"op": "debugEvaluate", "text": "input", "label": "evaluate-callee"},
         {"op": "debugStep", "action": "stepOut", "seconds": 10, "label": "step-out"},
+        {"op": "debugWatch", "action": "add", "text": "value * 2", "label": "watch-add"},
+        {"op": "debugSetValue", "text": "value", "name": "10", "label": "set-value"},
         {"op": "stopDebug", "label": "stop"},
     ]
 
@@ -2025,6 +2027,13 @@ def evaluate_debug_single_file(report, project, release):
     check("debug (single file): Step Out returns to main",
           bool(frames) and frames[0].startswith("PauseHere.main:") and not any(f.startswith("PauseHere.adjust:") for f in frames),
           str(frames[:2]))
+    watch = steps["watch-add"].get("watches") or []
+    check("debug (single file): a watch shows its value at the stop",
+          any("value * 2 = 42" in entry for entry in watch), str(watch))
+    assigned = steps["set-value"]
+    check("debug (single file): Set Value changes the local and refreshes the watch",
+          assigned.get("ok") is True and assigned.get("evaluated") == "10"
+          and any("value * 2 = 20" in entry for entry in (assigned.get("watches") or [])), str(assigned))
     end = steps["stop"]
     check("debug (single file): Stop ends the session", not end.get("debugActive"), str(end.get("debugState")))
 
@@ -2573,6 +2582,49 @@ HIGHLIGHT_FIXTURES = {
     "ts": ('namespace highlight {\n    export function paint(input: string): string {\n'
            '        return "sample";\n    }\n}\n', "namespace", '"sample"', "highlight", "input"),
 }
+
+
+def steps_pull_up(project):
+    """Pull Up a method through the editor action: preview bypass applies the plan, then one undo restores both files."""
+    root = f"{project}/pull-up"
+    os.makedirs(root)
+    base = f"{root}/Base.java"
+    child = f"{root}/Child.java"
+    with open(base, "w") as file:
+        file.write("public class Base {\n    int base() { return 1; }\n}\n")
+    with open(child, "w") as file:
+        file.write("public class Child extends Base {\n    int add(int n) { return n + base(); }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": child, "label": "open-child"},
+        {"op": "waitIndexed", "name": "Base", "seconds": 15, "label": "indexed-base"},
+        {"op": "waitIndexed", "name": "Child", "seconds": 15, "label": "indexed-child"},
+        {"op": "refactor", "action": "pullUp", "name": "", "after": "int ", "seconds": 8, "label": "pull-up"},
+        {"op": "readFiles", "paths": [base, child], "label": "files-after"},
+        {"op": "undoRefactoring", "label": "undo"},
+        {"op": "readFiles", "paths": [base, child], "label": "files-undone"},
+    ]
+
+
+def evaluate_pull_up(report, project, release):
+    steps = by_label(report)
+    refactor = steps["pull-up"]
+    check("Pull Up previews and applies through the editor action",
+          refactor.get("ok") is True and refactor.get("previewSheetBypassed") is True and not refactor.get("failure"),
+          str(refactor))
+    root = f"{project}/pull-up"
+    after = steps["files-after"].get("files") or {}
+    base = (after.get(f"{root}/Base.java") or {}).get("disk", "")
+    child = (after.get(f"{root}/Child.java") or {}).get("text", "")
+    check("Pull Up moves the method into the superclass",
+          "int add(int n)" in base and "int add(int n)" not in child and "extends Base" in child,
+          f"base={base!r} child={child!r}")
+    undone = steps["files-undone"].get("files") or {}
+    base_before = (undone.get(f"{root}/Base.java") or {}).get("disk", "")
+    child_before = (undone.get(f"{root}/Child.java") or {}).get("text", "")
+    check("one Undo restores both files",
+          "int add(int n)" not in base_before and "int add(int n)" in child_before,
+          f"undone={undone!r}")
 
 
 def steps_editor_highlighting(project):
@@ -4718,6 +4770,7 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("java-navigation", steps_java_navigation, evaluate_java_navigation),
              ("editor-appearance", steps_editor_appearance, evaluate_editor_appearance),
              ("extract", steps_extract, evaluate_extract),
+             ("pull-up", steps_pull_up, evaluate_pull_up),
              ("completion-context", steps_completion_context, evaluate_completion_context),
              ("completion-chain", steps_completion_chain, evaluate_completion_chain),
              ("keybinding", steps_keybinding, evaluate_keybinding),

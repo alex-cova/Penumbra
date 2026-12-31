@@ -30,7 +30,7 @@ public extension CommandRegistry {
         .extractVariable, .extractField, .extractConstant, .extractMethod,
         .inlineVariable, .inlineMethod,
         .changeSignature, .encapsulateField, .generateAccessors, .generate,
-        .moveClass, .extractInterface, .safeDelete,
+        .moveClass, .extractInterface, .safeDelete, .pullUp, .pushDown, .moveMembers, .extractSuperclass, .renamePackage,
         .typeHierarchy, .methodHierarchy, .callHierarchy, .showSiblings, .copyReference,
         .applyInlayHint, .followInlayHintLink, .toggleInlayHints
     ]

@@ -1224,6 +1224,48 @@ enum IDEAuditProbe {
             state["evaluateMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
             return state
 
+        case "debugWatch":
+            let expression = step.text ?? ""
+            switch step.action ?? "add" {
+            case "add":
+                workspace.debugger.addWatch(expression)
+                if workspace.debugger.java.isStopped {
+                    await waitUntil(seconds: step.seconds ?? 3) {
+                        workspace.debugger.java.watchResults[expression] != nil
+                    }
+                }
+            case "remove":
+                workspace.debugger.removeWatch(expression)
+                await waitUntil(seconds: step.seconds ?? 2) {
+                    !workspace.debugger.watches.contains(expression)
+                }
+            default:
+                return ["ok": false, "error": "debugWatch needs add or remove"]
+            }
+            var state = debugState(in: workspace)
+            state["ok"] = workspace.debugger.watches.contains(expression) == ((step.action ?? "add") == "add")
+            state["action"] = step.action ?? "add"
+            state["expression"] = expression
+            return state
+
+        case "debugSetValue":
+            let target = step.text ?? ""
+            let value = step.name ?? ""
+            let outcome = await workspace.debugger.java.setValue(target: target, value: value)
+            var state: [String: Any] = ["target": target, "assigned": value]
+            switch outcome {
+            case .value(let assigned): state["ok"] = true; state["value"] = assigned.value
+            case .failure(let message): state["ok"] = false; state["failure"] = message
+            }
+            let evaluation = await workspace.debugger.java.evaluate(target, record: false)
+            switch evaluation {
+            case .value(let evaluated): state["evaluated"] = evaluated.value
+            case .failure(let message): state["evaluateFailure"] = message
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+            state.merge(debugState(in: workspace)) { _, new in new }
+            return state
+
         case "debugActiveFile":
             // The toolbar Debug button (`IDEWorkspace.debugActiveFile`).
             let canDebug = workspace.run.runFileCanDebug
@@ -2275,6 +2317,13 @@ enum IDEAuditProbe {
         state["inlineValues"] = hints
         state["debugConsole"] = String(session.console.chunks.map(\.text).joined().suffix(400))
         state["breakpointVerification"] = session.breakpointVerification.mapValues { $0 }.map { "\($0.key.uuidString.prefix(8)): \($0.value)" }
+        state["watches"] = workspace.debugger.watches.map { expression -> String in
+            switch session.watchResults[expression] {
+            case .value(let value)?: return "\(expression) = \(value.value)"
+            case .failure(let message)?: return "\(expression) = error: \(message)"
+            case nil: return "\(expression) = pending"
+            }
+        }
         return state
     }
 

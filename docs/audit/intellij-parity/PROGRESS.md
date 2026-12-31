@@ -11,7 +11,7 @@ Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have no
 | 5 | Inline Variable and the extract refactorings | Done |
 | 6 | Move Class, Safe Delete, Optimize Imports | Done |
 | 7 | Rename and Change Signature conflicts | Done. Renames that would change what runs or what a name means are refused or qualified |
-| 8 | False-error sweep | Done. balatro4j 0/0, petclinic 0/0, jhipster 0/0 after source excludes, processor fixture 0/0; halo Task 13 sweep found 513 errors caused by `javax` processor failures and Lombok sourcepath supertypes, fixed in the analysis server; all 156 error files recheck at 0 errors, full rerun pending |
+| 8 | False-error sweep | Done. balatro4j 0/0, petclinic 0/0, jhipster 0/0 after source excludes, processor fixture 0/0; halo full rerun: 1522 files, 0 errors, 1 unchecked (`ContentWrapper.java` timed out under concurrent load; manually checked with the server: analyzed with 0 errors) |
 | 9 | Analysis server with annotation processors | Done; the editor does not use `analyzed` until Task 11 |
 | 10 | `javac` build inputs | Done. Processor-project outputs must already have been built; the banner says so when they are not |
 | 11 | `javac` owns compile errors | Done. Fresh attributed results replace native compile-shaped findings in the editor and Problems; dependency epoch and banner wired. Quick fixes kept |
@@ -24,7 +24,11 @@ Branch `intellij-parity`, started from `9031fdf6`. Commits are local and have no
 | 18 | Search Everywhere and recent files | Done. Read-only `paletteRows` probe action and `search-everywhere` scenario pass: class order, exact symbol first, fuzzy file match, and Recent Files putting the active file first and selecting the previous one (0 failures) |
 | 19 | Missing refactorings (pull up, push down, extract superclass, move members, rename package) | Done. All five are wired through the provider, editor actions and Java Refactor menu; behavior tests compile and run before/after, unsafe moves refuse; preview and undo use the existing preview sheet and refactoring transaction |
 | 21 | Spring Boot | Done. Petclinic opt-in test navigates beans, endpoints and properties; Spring Data repository interfaces are recognized as beans (false "No matching bean" errors removed). Spring suites: 106 tests pass |
-| 20, 22–25 | Debugging/Gradle/tests, Git/database/ACP/LSP, editor/perf/memory, macOS/accessibility/security, journeys/report | In progress / see notes |
+| 20 | Debugging, Gradle, test runs | Done. Probe `debug-single-file` (watch, set value, inline values, steps), `java-test-debug` (Gradle test attach/debug), and existing debug scenarios pass; adapter attach covered by `debug-surfaces` |
+| 22 | Git, database, ACP, LSP | Done on local fixtures: GitIntelligence 8, DatabaseKit 45, SubprocessKit 60, LSP 91 (1 skipped live), ACP/LSP/Git workspace 99 tests pass |
+| 23 | Editor, performance, memory | In progress (Release PerfHarness measurements pending) |
+| 24 | macOS experience, accessibility, security | Keyboard/accessibility/security suites pass; VoiceOver with the user not run (blocked on user) |
+| 25 | Developer journeys and final report | In progress |
 
 ## Notes for the next person
 
